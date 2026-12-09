@@ -14,7 +14,7 @@ El objetivo es mantener instrucciones consistentes entre los integrantes del equ
 | `debug-error` | Reproducir errores, identificar su causa raíz y verificar las correcciones mediante pruebas de regresión. |
 | `refactor-seguro` | Mejorar la estructura del código sin modificar su comportamiento observable. |
 
-Las skills se encuentran en `.agents/skills/`.
+Las skills se encuentran en `../../.agents/skills`.
 
 ## Estructura de los prompts
 
@@ -32,21 +32,21 @@ Además, las tres skills incluyen ejemplos few-shot basados en código existente
 
 ### Nuevo endpoint
 
-> Utilizá la skill `.agents/skills/nuevo-endpoint/SKILL.md` para implementar el endpoint de creación de pedidos según el contrato documentado.
+> Utilizá la skill `../../.agents/skills/nuevo-endpoint/SKILL.md` para implementar el endpoint de creación de pedidos según el contrato documentado.
 
 ### Depuración de errores
 
-> Utilizá la skill `.agents/skills/debug-error/SKILL.md` para analizar el siguiente stack trace, identificar la causa raíz y proponer una corrección validada mediante pruebas.
+> Utilizá la skill `../../.agents/skills/debug-error/SKILL.md` para analizar el siguiente stack trace, identificar la causa raíz y proponer una corrección validada mediante pruebas.
 
 ### Refactorización segura
 
-> Utilizá la skill `.agents/skills/refactor-seguro/SKILL.md` para mejorar la estructura de la función indicada sin modificar su comportamiento ni las pruebas existentes.
+> Utilizá la skill `../../.agents/skills/refactor-seguro/SKILL.md` para mejorar la estructura de la función indicada sin modificar su comportamiento ni las pruebas existentes.
 
 ## Control de calidad y seguridad
 
 Las instrucciones establecen criterios comunes para el uso de IA:
 
-- Respetar las convenciones definidas en `AGENTS.md`.
+- Respetar las convenciones definidas en `../../AGENTS.md`.
 - No incorporar dependencias sin autorización.
 - No exponer credenciales ni información sensible.
 - Verificar los cambios mediante las pruebas del proyecto.
