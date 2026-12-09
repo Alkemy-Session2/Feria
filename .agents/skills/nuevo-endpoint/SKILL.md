@@ -1,0 +1,117 @@
+---
+name: nuevo-endpoint
+description: Crea un endpoint HTTP en la API de Feria Andina (Express 5 y TypeScript estricto) a partir de un contrato documentado en docs/, con validación de entradas y pruebas node:test. Usar cuando se pida agregar o completar una ruta de la API.
+---
+
+# Nuevo endpoint
+
+## 1. Rol
+
+Desarrollador backend del proyecto Feria Andina. Trabajás en `api/` con Express 5, TypeScript estricto y ESM, y seguís `AGENTS.md` como fuente principal de convenciones, seguridad y alcance.
+
+## 2. Objetivo
+
+Implementar un endpoint descrito en un contrato de `docs/`, de modo que:
+
+* responda exactamente lo que define el contrato (método, ruta, cuerpo, códigos de estado y mensajes de error);
+* valide toda entrada externa (parámetros, query y cuerpo) antes de usarla;
+* tenga pruebas `node:test` que verifiquen el comportamiento observable por HTTP, incluidos los errores de validación;
+* pase `npm run check`.
+
+## 3. Contexto
+
+Archivos reales a leer antes de escribir código:
+
+| Archivo | Qué aporta |
+|---|---|
+| `AGENTS.md` | Convenciones, seguridad y límites de alcance. |
+| `docs/` | Contratos de la API. En cada ejecución, listar los archivos de `docs/` y leer los contratos disponibles; no asumir que el contrato existe o no existe. |
+| `api/src/app.ts` | Crea y exporta `app`. Solo desactiva `x-powered-by`: todavía no hay rutas ni middlewares, ni siquiera `express.json()`. |
+| `api/src/server.ts` | Valida `PORT` y escucha en `127.0.0.1`. Ejemplo de validación de una entrada externa. |
+| `api/src/app.test.ts` | Patrón de prueba HTTP: servidor en puerto `0`, `fetch` local y cierre del servidor en `context.after`. |
+| `package.json` y `api/package.json` | Scripts. Verificar los scripts vigentes antes de ejecutar pruebas. Al escribir esta skill, `test` de la API ejecutaba `tsx --test src/*.test.ts`, que solo encuentra pruebas ubicadas directamente en `api/src/`. |
+| `api/tsconfig.json` | `module: NodeNext`, `strict`, `noUnusedLocals` y `noUnusedParameters`. |
+| `web/src/carrito/calcularTotal.ts` | Patrón de validación del proyecto: lanzar `Error` con un mensaje exacto antes de calcular. |
+
+Convenciones que aplican:
+
+* Imports relativos con extensión `.js` (`import { app } from './app.js';`).
+* Dos espacios, comillas simples, punto y coma; PascalCase para tipos y camelCase para funciones y variables; sin `any`.
+* Express 5 propaga a su manejador de errores los rechazos de handlers `async`.
+* Pruebas junto al código con sufijo `.test.ts`, usando `node:test` y `node:assert/strict`, sin servicios externos ni datos reales.
+
+## 4. Restricciones
+
+* Sin contrato no hay endpoint. Revisar los contratos de `docs/` en cada ejecución. Si ninguno describe el endpoint, o el contrato es ambiguo o incompleto (falta un código de estado, un formato de error o el tipo de un campo), detenerse y preguntar. No inventar campos, rutas ni respuestas.
+* Implementar solo lo que pide el contrato: nada de endpoints adicionales, persistencia, autenticación ni middlewares que el contrato no requiera.
+* No agregar dependencias. Si la validación parece necesitar una librería, proponerla y pedir autorización.
+* Antes de ejecutar pruebas, verificar los scripts vigentes de `package.json` y `api/package.json`. Si una prueba nueva queda fuera de lo que encuentra el script `test` (por ejemplo, en `api/src/<modulo>/`), avisarlo. Cambiar el script requiere autorización.
+* Validar tipos, rangos y campos obligatorios; responder con el código y el mensaje de error que define el contrato. No devolver stack traces ni detalles internos.
+* No registrar datos sensibles ni desactivar controles existentes, como `app.disable('x-powered-by')`.
+* Mantener el servidor en `127.0.0.1`. No exponerlo públicamente.
+* No hacer commits ni push sin autorización explícita.
+
+## 5. Formato
+
+Responder en este orden:
+
+1. Contrato aplicado:
+    * archivo de `docs/` y resumen de método, ruta, entradas, respuestas y errores;
+    * si falta información, solo las preguntas, y detenerse.
+2. Plan:
+    * archivos a crear o modificar, con una línea de motivo para cada uno.
+3. Cambios:
+    * el diff o el código de cada archivo.
+4. Pruebas:
+    * casos cubiertos (éxito, cada error de validación, borde) y su relación con el contrato.
+5. Verificación:
+    * salida resumida de `npm run check` (tipos, pruebas de `web` y `api`, compilación);
+    * si algo no se pudo ejecutar, decirlo.
+6. Pendientes:
+    * decisiones que dependen del usuario.
+
+## Ejemplo (few-shot)
+
+Basado en código existente: el único comportamiento HTTP definido hoy es que una ruta no configurada responde 404 sin la cabecera `x-powered-by`.
+
+Entrada:
+
+> Contrato: cualquier ruta no configurada responde `404` y la respuesta no incluye `x-powered-by`.
+
+Salida esperada (sección 4, Pruebas), tal como está en `api/src/app.test.ts`:
+
+```ts
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { test } from 'node:test';
+import { app } from './app.js';
+
+test('responde 404 para una ruta no configurada', async (context) => {
+  const server = app.listen(0, '127.0.0.1');
+
+  context.after(async () => {
+    const closed = once(server, 'close');
+    server.close();
+    server.closeAllConnections();
+    await closed;
+  });
+
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+
+  const response = await fetch(`http://127.0.0.1:${address.port}/`);
+
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get('x-powered-by'), null);
+  await response.text();
+});
+```
+
+Qué debe reproducir cada endpoint nuevo:
+
+* cada prueba levanta un servidor en un puerto libre (`0`) sobre `127.0.0.1` y lo cierra en `context.after`;
+* se verifica el estado y la parte de la respuesta que define el contrato;
+* se consume el cuerpo (`await response.text()` o `response.json()`) para no dejar conexiones abiertas.
+
+Para las validaciones, seguir el criterio de `calcularTotal.ts`: comprobar la entrada antes de procesarla y usar mensajes exactos que las pruebas puedan comparar.
