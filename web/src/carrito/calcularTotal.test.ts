@@ -15,6 +15,17 @@ test('considera descuento cero cuando se omite', () => {
   expect(calcularTotal([{ precio: 12.5, cantidad: 2 }])).toBe(25);
 });
 
+test('suma varios productos válidos', () => {
+  expect(calcularTotal([
+    { precio: 10, cantidad: 2 },
+    { precio: 5.5, cantidad: 1, descuento: 0.1 },
+  ])).toBe(24.95);
+});
+
+test('redondea hacia arriba cuando el tercer decimal es mayor que 5', () => {
+  expect(calcularTotal([{ precio: 10, cantidad: 1, descuento: 0.0333 }])).toBe(9.67);
+});
+
 test('acepta descuentos en los límites 0 y 1', () => {
   expect(calcularTotal([
     { precio: 10, cantidad: 1, descuento: 0 },
