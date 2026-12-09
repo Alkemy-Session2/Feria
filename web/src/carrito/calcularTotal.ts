@@ -15,6 +15,7 @@ export interface ItemCarrito {
  * se redondean hacia abajo (por ejemplo, 2.135 da 2.13). Ver `docs/comparativa-m1.md`.
  *
  * @throws {Error} `Cantidad inválida` si alguna cantidad es negativa.
+ * @throws {Error} `Descuento inválido` si algún descuento no es un número finito entre 0 y 1.
  */
 export function calcularTotal(items: readonly ItemCarrito[]): number {
   const total = items.reduce((acumulado, item) => {
@@ -22,7 +23,13 @@ export function calcularTotal(items: readonly ItemCarrito[]): number {
       throw new Error('Cantidad inválida');
     }
 
-    return acumulado + item.precio * item.cantidad * (1 - (item.descuento ?? 0));
+    const descuento = item.descuento ?? 0;
+
+    if (!Number.isFinite(descuento) || descuento < 0 || descuento > 1) {
+      throw new Error('Descuento inválido');
+    }
+
+    return acumulado + item.precio * item.cantidad * (1 - descuento);
   }, 0);
 
   return Math.round((total + Number.EPSILON) * 100) / 100;
