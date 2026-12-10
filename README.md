@@ -57,13 +57,17 @@ La API valida `PORT` y `DATABASE_URL` y comprueba la conexión al iniciar; si fa
 | `npm run build` | Compila web en `web/dist/` y API en `api/dist/`, sin pruebas |
 | `npm run check` | Ejecuta tipos, pruebas y compilación, deteniéndose si falla un paso |
 | `npm run test:watch --workspace web` | Pruebas web en modo observación |
-| `npm run test:watch --workspace api` | Pruebas API en modo observación |
+| `npm run test:watch --workspace api` | Pruebas unitarias de la API en modo observación |
+| `npm run test:integration --workspace api` | Pruebas de integración de la API contra la base de pruebas (requiere `TEST_DATABASE_URL`) |
+| `npm run test:coverage --workspace api` | Todas las pruebas de la API con reporte de cobertura (requiere `TEST_DATABASE_URL`) |
 | `npm run preview --workspace web` | Sirve localmente la web compilada |
 | `npm start --workspace api` | Inicia localmente la API compilada |
 
 Para ejecutar `dev`, `typecheck`, `test` o `build` de una sola aplicación, usar `npm run <script> --workspace web` o `--workspace api`. Compilar antes de `preview` o `start`.
 
-Las pruebas iniciales verifican el encabezado de la web mediante renderizado estático, `calcularTotal` y el `404` de la API mediante un servidor local temporal que se cierra al terminar. No requieren servicios externos, PostgreSQL ni datos reales. Los endpoints de pedidos, la persistencia, las transacciones y la concurrencia todavía no tienen pruebas automatizadas.
+`npm test` ejecuta las pruebas de la web y las unitarias de la API (`*.test.ts` de todo `api/src/`, excepto `*.integration.test.ts`); no requieren servicios externos, PostgreSQL ni datos reales.
+
+Las pruebas de integración (`*.integration.test.ts`) usan Supertest y una base PostgreSQL exclusiva llamada `feria_andina_test`, creada por separado igual que la de desarrollo (`CREATE DATABASE feria_andina_test OWNER feria_andina;`) y configurada en `TEST_DATABASE_URL` de `api/.env`. Antes de migrar o borrar datos verifican con `current_database()` que la conexión apunta a esa base, aplican las migraciones, limpian las tablas antes de cada prueba con datos ficticios propios y se ejecutan en serie. Nunca usan `DATABASE_URL`. El alcance y los resultados están en `docs/bitacora-m4.md`.
 
 ## Estructura
 

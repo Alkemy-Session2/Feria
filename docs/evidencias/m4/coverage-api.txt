@@ -1,0 +1,93 @@
+Reporte de cobertura de la API · Feria Andina · M4
+
+Fecha: 2026-12-10
+Comando: npm run test:coverage --workspace api
+Entorno: Node v22.15.0, tsx, cobertura experimental de node:test (--experimental-test-coverage)
+Base de datos: PostgreSQL 18.4, base feria_andina_test (pruebas de integración)
+Excluidos del reporte: src/**/*.test.ts y src/test-support/**
+Generado automáticamente a partir de la salida del comando; se omitieron los mensajes de registro y no contiene credenciales.
+
+Resultados de las pruebas
+
+ok 1 - responde 404 para una ruta no configurada
+ok 2 - C3: rechaza un total que supera Number.MAX_SAFE_INTEGER
+    ok 1 - T1: crea un pedido válido, guarda sus líneas y descuenta el stock
+    ok 2 - T2: rechaza un pedido inválido con 400 sin persistir ni tocar el stock
+    ok 3 - T3: rechaza con 409 un pedido sin stock suficiente y no descuenta ninguna línea
+ok 3 - POST /api/pedidos: pruebas obligatorias
+    ok 1 - B1: acepta una cantidad igual al stock y lo deja en 0
+    ok 2 - B2: rechaza una unidad más que el stock disponible
+    ok 3 - B3: rechaza un producto con stock 0
+    ok 4 - B9: con una cantidad enorme responde AMOUNT_OUT_OF_RANGE (422) antes que el stock
+ok 4 - POST /api/pedidos: disponibilidad y límites
+    ok 1 - D2: confirmar y entregar no modifican el stock
+    ok 2 - E1: cancelar repone el stock de cada producto según su cantidad
+    ok 3 - E3: un pedido entregado no se puede cancelar ni repone stock
+    ok 4 - E4: cancelar dos veces repone el stock una sola vez
+    ok 5 - E6: el stock repuesto al cancelar puede volver a pedirse
+ok 5 - PATCH /api/pedidos/:id/estado: stock
+    ok 1 - F1: si falla un INSERT después de guardar el pedido, se revierte todo
+    ok 2 - R1: si el COMMIT falla después de descontar el stock, se revierten el pedido, las líneas y el stock
+ok 6 - Transacciones
+    ok 1 - G1: dos pedidos simultáneos por la última unidad: uno se crea y el otro recibe 409
+    ok 2 - G4: dos cancelaciones simultáneas reponen el stock una sola vez
+ok 7 - Concurrencia
+    ok 1 - A1: acepta la cantidad mínima, 1
+    ok 2 - A2: rechaza la cantidad 0
+    ok 3 - A3: rechaza una cantidad negativa
+    ok 4 - A4: rechaza una cantidad decimal
+    ok 5 - A5: rechaza la cantidad "2" sin convertir su tipo
+    ok 6 - A5: rechaza la cantidad true sin convertir su tipo
+    ok 7 - A5: rechaza la cantidad null sin convertir su tipo
+    ok 8 - A6: acepta Number.MAX_SAFE_INTEGER
+    ok 9 - A7: rechaza un entero que no es seguro
+    ok 10 - A8: informa la cantidad ausente como campo obligatorio
+    ok 11 - A9: rechaza una lista de líneas vacía
+ok 8 - validarCrearPedido: cantidades
+    ok 1 - B8: rechaza un producto repetido (también en mayúsculas) sin llamar al repositorio
+    ok 2 - B13: convierte stockInsuficiente del repositorio en INSUFFICIENT_STOCK (409)
+ok 9 - crearPedido: control de stock
+    ok 1 - E8: la cancelación usa cancelar y las demás transiciones usan actualizarEstado
+    ok 2 - E9: si el estado cambió durante la cancelación, responde el conflicto concurrente
+ok 10 - cambiarEstado: cancelación y reposición
+
+tests 33
+suites 8
+pass 33
+fail 0
+cancelled 0
+skipped 0
+todo 0
+
+Cobertura
+
+-------------------------------------------------------------------------------------------------------------------------
+file                               | line % | branch % | funcs % | uncovered lines
+-------------------------------------------------------------------------------------------------------------------------
+src                                |        |          |         | 
+ app.ts                            | 100.00 |   100.00 |  100.00 | 
+ infrastructure                    |        |          |         | 
+  persistence                      |        |          |         | 
+   postgres                        |        |          |         | 
+    pedidos.postgres.repository.ts |  81.69 |    81.82 |  100.00 | 1-8 10-19 21-31 33-42 44-51 66-67 133-134 231-232 256
+ modules                           |        |          |         | 
+  pedidos                          |        |          |         | 
+   pedido.calculation.ts           |  95.74 |    85.71 |  100.00 | 17-18
+   pedido.mapper.ts                |  47.62 |   100.00 |  100.00 | 1 3-10 12-22 24-25
+   pedido.model.ts                 |  98.08 |   100.00 |  100.00 | 1
+   pedidos.controller.ts           |  88.89 |   100.00 |   75.00 | 1 31-34
+   pedidos.routes.ts               | 100.00 |   100.00 |  100.00 | 
+   pedidos.schemas.ts              |  98.65 |   100.00 |  100.00 | 72
+   pedidos.service.ts              |  93.62 |    87.88 |   93.75 | 36-37 46-47 50-51 62-63 115
+ shared                            |        |          |         | 
+  errors                           |        |          |         | 
+   AppError.ts                     |  67.16 |   100.00 |  100.00 | 1-16 18-22 24
+   errorStatus.ts                  |  89.47 |   100.00 |  100.00 | 1 3
+  middlewares                      |        |          |         | 
+   errorHandler.ts                 |  84.27 |    61.90 |  100.00 | 1 29-30 59-61 71-73 76-80
+   notFound.ts                     |  85.71 |   100.00 |  100.00 | 1
+   requireJson.ts                  |  79.17 |    66.67 |  100.00 | 1 15 19-21
+  validation.ts                    |  85.71 |    85.19 |  100.00 | 1 23-24 55-56 84-95
+-------------------------------------------------------------------------------------------------------------------------
+all files                          |  85.50 |    84.43 |   97.33 | 
+-------------------------------------------------------------------------------------------------------------------------

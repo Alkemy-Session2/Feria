@@ -21,8 +21,8 @@
 - `npm run typecheck`, `npm test`, `npm run build`: verificar ambas aplicaciones; `npm run check`: ejecutar los tres pasos.
 - `npm run <script> --workspace web|api`: ejecutar un script de una aplicación (elegir `web` o `api`). Ambas ofrecen `dev`, `build`, `typecheck`, `test` y `test:watch`; web agrega `preview`, API agrega `start` después de compilar.
 - `npm run db:migrate|db:migrate:down|db:seed --workspace api`: aplicar las migraciones, revertir la última o cargar datos ficticios de desarrollo (sin sobrescribir los existentes).
-- `dev`, `start` y los scripts `db:*` de la API leen `api/.env` si existe (copiado de `api/.env.example`) y requieren `DATABASE_URL` hacia un PostgreSQL administrado por separado. Typecheck, pruebas y compilación no requieren PostgreSQL.
-- El script `test` de la API solo encuentra pruebas ubicadas directamente en `api/src/` (`src/*.test.ts`).
+- `dev`, `start` y los scripts `db:*` de la API leen `api/.env` si existe (copiado de `api/.env.example`) y requieren `DATABASE_URL` hacia un PostgreSQL administrado por separado. Typecheck, `npm test` y compilación no requieren PostgreSQL.
+- Pruebas de la API: `test` ejecuta las unitarias de todo `src/` (excepto `*.integration.test.ts`); `test:integration` ejecuta en serie las de integración (Supertest) contra la base `feria_andina_test` definida en `TEST_DATABASE_URL`, nunca contra `DATABASE_URL`; `test:coverage` ejecuta todas con la cobertura experimental de Node. Los helpers de prueba están en `api/src/test-support/`.
 
 ## Convenciones
 

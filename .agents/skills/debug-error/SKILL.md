@@ -37,14 +37,15 @@ A partir de un stack trace o de un fallo reportado:
 * Persistencia:
     * la API usa PostgreSQL mediante `api/src/infrastructure/persistence/postgres/`; `dev`, `start` y `db:*` requieren `DATABASE_URL` en `api/.env` o en el entorno;
     * si la API no inicia, distinguir entre configuración (`DATABASE_URL`, servidor no disponible, migraciones sin aplicar) y código;
-    * las pruebas existentes no usan PostgreSQL.
+    * las pruebas unitarias (`npm test`) no usan PostgreSQL; las de integración (`*.integration.test.ts`) usan solo la base `feria_andina_test` de `TEST_DATABASE_URL`, nunca `DATABASE_URL`.
 * Pruebas existentes que sirven de modelo:
     * `web/src/carrito/calcularTotal.test.ts` (Vitest): `expect(() => ...).toThrow(new Error('...'))`;
-    * `api/src/app.test.ts` (`node:test`): prueba HTTP con `createApp`, dependencias inyectadas y servidor temporal cerrado en `context.after`.
+    * `api/src/app.test.ts` (`node:test`): prueba HTTP con `createApp`, dependencias inyectadas y servidor temporal cerrado en `context.after`;
+    * `api/src/modules/pedidos/pedidos.service.test.ts`: service con un doble del repositorio (`mock.fn`);
+    * `api/src/modules/pedidos/pedidos.integration.test.ts`: Supertest con el repositorio real de PostgreSQL, comprobando respuesta, datos persistidos y stock.
 * Comandos:
     * antes de ejecutar pruebas, verificar los scripts vigentes de `package.json`, `web/package.json` y `api/package.json`;
-    * al actualizar esta skill: `npm run test --workspace web` o `npm run test --workspace api` para reproducir, y `npm run check` para verificar todo;
-    * al actualizar esta skill, el script `test` de la API solo ejecutaba `api/src/*.test.ts`.
+    * al actualizar esta skill: `npm run test --workspace web` o `npm run test --workspace api` (unitarias de todo `api/src/`, excepto `*.integration.test.ts`) para reproducir, `npm run test:integration --workspace api` si el error involucra PostgreSQL, y `npm run check` para verificar todo (no ejecuta las de integración).
 
 ## 4. Restricciones
 

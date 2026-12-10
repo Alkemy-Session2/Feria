@@ -31,7 +31,8 @@ Archivos reales a leer antes de escribir código:
 | `api/src/modules/pedidos/` | Patrón de un módulo completo: `pedidos.routes.ts` (rutas con patrón completo, `requireJson` y `express.json` por ruta), `pedidos.controller.ts`, `pedidos.schemas.ts` (Zod), `pedidos.service.ts`, `pedido.mapper.ts` y la interfaz `pedidos.repository.ts`. |
 | `api/src/shared/` | `errors/AppError.ts` (códigos y mensajes), `errors/errorStatus.ts` (código → estado HTTP), `middlewares/` y `validation.ts` (adaptador de Zod a `VALIDATION_ERROR`). Las respuestas de error las genera solo el `errorHandler`. |
 | `api/src/app.test.ts` | Patrón de prueba HTTP: `createApp` con dependencias inyectadas, servidor en puerto `0`, `fetch` local y cierre del servidor en `context.after`. |
-| `package.json` y `api/package.json` | Scripts. Verificar los scripts vigentes antes de ejecutar pruebas. Al actualizar esta skill, `test` de la API ejecutaba `tsx --test src/*.test.ts`, que solo encuentra pruebas ubicadas directamente en `api/src/`. |
+| `api/src/modules/pedidos/*.test.ts` | Pruebas unitarias de schemas, cálculo y service (con un doble del repositorio). `pedidos.integration.test.ts`: Supertest contra la base `feria_andina_test` con `api/src/test-support/testDatabase.ts`. |
+| `package.json` y `api/package.json` | Scripts. Verificar los scripts vigentes antes de ejecutar pruebas. Al actualizar esta skill: `test` ejecuta las unitarias de todo `api/src/` (excepto `*.integration.test.ts`), `test:integration` las de integración en serie con `TEST_DATABASE_URL` y `test:coverage` todas con cobertura. |
 | `api/tsconfig.json` | `module: NodeNext`, `strict`, `noUnusedLocals` y `noUnusedParameters`. |
 
 Convenciones que aplican:
@@ -48,7 +49,7 @@ Convenciones que aplican:
 * Sin contrato no hay endpoint. Revisar los contratos de `docs/` en cada ejecución. Si ninguno describe el endpoint, o el contrato es ambiguo o incompleto (falta un código de estado, un formato de error o el tipo de un campo), detenerse y preguntar. No inventar campos, rutas ni respuestas.
 * Implementar solo lo que pide el contrato: nada de endpoints adicionales, persistencia, autenticación ni middlewares que el contrato no requiera.
 * No agregar dependencias. Si la validación parece necesitar una librería, proponerla y pedir autorización.
-* Antes de ejecutar pruebas, verificar los scripts vigentes de `package.json` y `api/package.json`. Si una prueba nueva queda fuera de lo que encuentra el script `test` (por ejemplo, en `api/src/<modulo>/`), avisarlo. Cambiar el script requiere autorización.
+* Antes de ejecutar pruebas, verificar los scripts vigentes de `package.json` y `api/package.json`. Las pruebas que usan PostgreSQL llevan el sufijo `.integration.test.ts` y solo se ejecutan con `test:integration`; avisar si una prueba nueva queda fuera de los scripts. Cambiar los scripts requiere autorización.
 * Validar tipos, rangos y campos obligatorios; responder con el código y el mensaje de error que define el contrato. No devolver stack traces ni detalles internos.
 * No registrar datos sensibles ni desactivar controles existentes, como `app.disable('x-powered-by')`.
 * Mantener el servidor en `127.0.0.1`. No exponerlo públicamente.

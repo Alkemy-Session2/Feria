@@ -81,13 +81,13 @@ Verificación manual realizada por el equipo contra PostgreSQL 18.4, con los com
 
 Alcance de esta verificación:
 
-* Fue manual y secuencial. No hay pruebas automatizadas del código de esta implementación: la única prueba de la API es la existente de `app.test.ts`.
-* La atomicidad (rollback ante fallos) y el comportamiento ante solicitudes concurrentes, incluidos los bloqueos y la prevención de reposiciones duplicadas, están implementados según la sección «Transacciones y bloqueos», pero no se verificaron con pruebas automatizadas.
+* Fue manual y secuencial.
+* En M4 se agregaron pruebas automatizadas del control de stock (unitarias y de integración con PostgreSQL), registradas en `docs/bitacora-m4.md`. Cubren casos seleccionados de rollback (F1) y concurrencia (G1, G4); el resto de los escenarios de atomicidad y concurrencia descritos en «Transacciones y bloqueos» sigue sin pruebas automatizadas.
 * Durante la implementación, sin acceso a la base, solo se comprobaron `npm run check` y los fallos controlados al iniciar sin `DATABASE_URL` o con el servidor inaccesible.
 
 ## Limitaciones
 
-* No hay pruebas automáticas para el código nuevo ni una base de datos exclusiva para pruebas. El script `test` de la API solo encuentra pruebas ubicadas directamente en `api/src/`.
+* Las pruebas automatizadas cubren solo los casos aprobados en M4 (ver `docs/bitacora-m4.md`).
 * Siguen pendientes de M2 la idempotencia de `POST` y el control de acceso: la API debe mantenerse en el entorno local.
 * Reponer stock puede superar el máximo del `CHECK` solo si el stock creció en el medio, lo que hoy no es posible sin endpoints de catálogo. En ese caso la cancelación se revierte y responde `500`.
 * `db:migrate` ejecuta `node-pg-migrate` desde `../node_modules`, así que depende de que npm workspaces instale las dependencias en la raíz, como ocurre por defecto.

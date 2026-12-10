@@ -1,0 +1,383 @@
+# Bitácora M4 · Calidad antes del deploy
+
+## Herramienta usada
+
+Claude Code.
+
+## Regla de negocio elegida
+
+Control de stock de la API de pedidos: validación de cantidades, disponibilidad, descuento al crear, reposición al cancelar, transacciones y concurrencia. La implementación probada es la de `feature/m4-calidad` (ver `docs/implementacion-pedidos.md`).
+
+## Cadena de prompts
+
+### Paso 1 · Análisis de casos borde
+
+- Prompt:
+
+  ~~~text
+  Comenzaremos el Módulo 4 de Feria Andina: Calidad antes del deploy.
+
+  Estamos trabajando sobre la rama feature/m4-calidad, que contiene la implementación funcional de la API de pedidos con PostgreSQL.
+
+  ## Paso 1 — Análisis de casos borde
+
+  Actuá como un ingeniero de software especializado en QA y pruebas de backend.
+
+  Revisá el código actual, AGENTS.md, las skills existentes y la documentación del proyecto.
+
+  Elegimos el control de stock como regla de negocio principal para las pruebas.
+
+  Analizá:
+
+  - Validación de cantidades.
+  - Disponibilidad de stock.
+  - Límites mínimos y máximos.
+  - Descuento de stock al crear pedidos.
+  - Reposición de stock al cancelar pedidos.
+  - Pedidos con múltiples productos.
+  - Transacciones y rollback.
+  - Solicitudes concurrentes.
+
+  Proponé casos borde basados en el comportamiento real del código.
+
+  Para cada caso indicá:
+
+  - Identificador.
+  - Escenario.
+  - Datos de entrada.
+  - Resultado esperado.
+  - Justificación.
+  - Tipo de prueba: unitaria o integración.
+  - Archivo o función que se probaría.
+
+  Además, proponé los tres tests de integración obligatorios con Supertest y una base PostgreSQL de pruebas independiente:
+
+  - POST de un pedido válido: 201.
+  - POST de un pedido inválido: 400.
+  - POST de un pedido sin stock suficiente: 409.
+
+  Identificá qué funcionalidades no están cubiertas por las pruebas actuales.
+
+  ## Restricciones
+
+  - No escribir tests todavía.
+  - No modificar archivos.
+  - No instalar dependencias.
+  - No configurar Docker.
+  - No modificar la base de datos existente.
+  - No realizar refactors ni correcciones.
+  - No ejecutar git add, commit, push ni merge.
+
+  Presentá únicamente el diagnóstico y la propuesta de casos de prueba.
+
+  Esperá mi revisión y aprobación antes de implementar los tests.
+  ~~~
+
+- Resultado:
+  - Diagnóstico del flujo real del stock: validación con Zod, duplicados en el service, bloqueo del catálogo, reglas en `construir`, comprobación y descuento de stock en el repositorio, traducción a `409` y reposición en `cancelar`.
+  - Observaciones sobre el comportamiento real, sin cambiar código:
+
+    | Id | Observación |
+    |---|---|
+    | O1 | `AMOUNT_OUT_OF_RANGE` (`422`) se evalúa antes que el stock (`409`). |
+    | O2 | La segunda de dos cancelaciones simultáneas puede recibir cualquiera de los dos mensajes de `409`, según cuándo lea el estado. |
+    | O3 | Reponer stock por encima del máximo hace fallar el `CHECK`: `500` y rollback. |
+    | O4 | Si falta stock, la transacción termina con `COMMIT` sin escrituras, en lugar de `ROLLBACK`; no hay diferencia observable. |
+    | O5 | El script `test` de la API no era recursivo (`src/*.test.ts`). |
+
+  - Casos propuestos (44 casos o grupos): A1–A11 (cantidades), B1–B14 (disponibilidad y precedencia), C1–C4 (límites), D1–D4 (descuento), E1–E9 (reposición), F1–F6 (transacciones) y G1–G6 (concurrencia), más los tres obligatorios T1–T3.
+  - Cobertura previa: la API tenía una sola prueba (`app.test.ts`, el `404` de una ruta inexistente). No se probaban la validación, el dominio, el service, los endpoints, el repositorio, las migraciones, la configuración ni la concurrencia.
+
+### Paso 2 · Revisión humana e implementación
+
+- Prompt:
+
+  ~~~text
+  Revisé la propuesta de casos borde y apruebo parcialmente el diagnóstico.
+
+  ### Casos unitarios aprobados
+
+  A1–A9, B8, B13, C3, E8 y E9.
+
+  ### Casos de integración aprobados
+
+  T1, T2, T3, B1, B2, B3, B9, D2, E1, E3, E4, E6, F1, G1 y G4.
+
+  En E1, comprobá la reposición individual de cada producto utilizando cantidades diferentes.
+
+  ### Revisión crítica
+
+  - A10 queda fuera del alcance inicial porque evalúa la interpretación de JSON más que el control de stock.
+  - B4 ya está cubierto por T3.
+  - B10 es redundante respecto de B2.
+  - F6 duplica C4.
+  - C4 queda pospuesto por requerir una modificación artificial extrema del stock.
+  - G5 tiene un resultado esperado incorrecto: confirmar y cancelar podrían responder ambos 200 si la cancelación lee el estado confirmado. No implementar ese caso todavía.
+  - Los demás casos quedan pendientes de priorización, no descartados definitivamente.
+
+  Como caso adicional propio, proponé una prueba de rollback que provoque un fallo después de que se haya ejecutado una modificación real de stock dentro de la transacción. Evaluá cómo hacerlo exclusivamente en la base de pruebas, sin modificar el código productivo. Presentá primero su diseño.
+
+  ### Infraestructura aprobada
+
+  - Supertest y @types/supertest como dependencias de desarrollo.
+  - PostgreSQL con una base independiente llamada feria_andina_test.
+  - TEST_DATABASE_URL en api/.env y un valor ficticio en .env.example.
+  - Verificar la identidad real de la base antes de ejecutar cualquier operación destructiva. Debe ser feria_andina_test.
+  - Nunca utilizar DATABASE_URL como alternativa para ejecutar pruebas.
+  - Migraciones reales sobre la base de pruebas.
+  - Fixtures independientes del seed de desarrollo.
+  - Limpieza y aislamiento entre pruebas.
+  - Cierre correcto del pool.
+  - Ejecución en serie de las pruebas que comparten la base.
+  - Tests unitarios recursivos y tests de integración mediante scripts separados.
+  - Incorporar cobertura de código, verificando su compatibilidad con TypeScript y tsx.
+
+  ### Implementación
+
+  Implementá los casos aprobados utilizando node:test y Supertest, manteniendo las convenciones actuales del proyecto.
+
+  En las pruebas de integración verificá tanto las respuestas HTTP como los datos persistidos y el stock resultante.
+
+  Para las pruebas concurrentes, verificá invariantes y evitá depender de tiempos arbitrarios.
+
+  Creá docs/bitacora-m4.md con la estructura exigida por la actividad. Registrá los casos propuestos, aceptados, descartados, corregidos y las decisiones humanas. No inventes resultados de ejecución.
+
+  Ejecutá las pruebas disponibles y generá el reporte de cobertura. Identificá qué archivos, ramas y funcionalidades siguen sin probarse.
+
+  ### Restricciones
+
+  - No modificar la lógica de negocio para conseguir que los tests pasen.
+  - Si encontrás un defecto, informalo antes de corregirlo.
+  - No realizar refactors todavía.
+  - No comenzar la auditoría de seguridad.
+  - No incorporar Docker.
+  - No acceder ni modificar la base de desarrollo.
+  - No mostrar credenciales.
+  - No ejecutar git add, commit, push ni merge.
+
+  Presentá los archivos creados y modificados, los comandos de ejecución, los resultados reales y las limitaciones pendientes.
+  ~~~
+
+#### Clasificación de los casos
+
+| Estado | Casos | Motivo |
+|---|---|---|
+| Aceptados, unitarios | A1–A9, B8, B13, C3, E8, E9 | Decisión del equipo. |
+| Aceptados, integración | T1–T3, B1–B3, B9, D2, E1, E3, E4, E6, F1, G1, G4 | Decisión del equipo. |
+| Descartados del alcance inicial | A10 | Evalúa la interpretación de JSON más que el control de stock. |
+| Descartados por redundancia | B4, B10, F6 | B4 ya lo cubre T3; B10 repite B2; F6 duplica C4. |
+| Pospuestos | C4 | Requiere una modificación artificial extrema del stock. |
+| Corregidos (no implementados) | G5 | El resultado esperado propuesto era incorrecto (ver abajo). |
+| Ajustados | E1 | Debe comprobar la reposición de cada producto con cantidades diferentes. |
+| Pendientes de priorización | A11, B5–B7, B11, B12, B14, C1, C2, D1, D3, D4, E2, E5, E7, F2–F5, G2, G3, G6 | No descartados definitivamente. |
+
+Corrección de G5: la propuesta afirmaba que, al confirmar y cancelar a la vez un pedido `pendiente`, solo una petición podía responder `200`. El equipo detectó que, si la confirmación se aplica primero y la cancelación lee después el estado `confirmado`, la transición `confirmado → cancelado` también está permitida, así que ambas pueden responder `200`. El caso no se implementa hasta redefinir su resultado esperado.
+
+#### Implementación
+
+| Archivo | Contenido |
+|---|---|
+| `api/src/modules/pedidos/pedidos.schemas.test.ts` | A1–A9. |
+| `api/src/modules/pedidos/pedido.calculation.test.ts` | C3. |
+| `api/src/modules/pedidos/pedidos.service.test.ts` | B8, B13, E8 y E9, con un doble del repositorio (`mock.fn`) definido en la prueba. |
+| `api/src/modules/pedidos/pedidos.integration.test.ts` | T1–T3, B1–B3, B9, D2, E1, E3, E4, E6, F1, G1 y G4, con Supertest, `createApp` y el repositorio real de PostgreSQL. |
+| `api/src/test-support/testDatabase.ts` | Helper de la base de pruebas, excluido de la compilación. |
+
+Detalles:
+- La base de pruebas:
+  - Solo se usa `TEST_DATABASE_URL`; si falta, las pruebas fallan con un mensaje que no incluye la cadena de conexión.
+  - Antes de migrar y antes de cada limpieza se verifica con `current_database()` que la base sea `feria_andina_test`.
+  - Las migraciones reales se aplican con la API programática de `node-pg-migrate`, sobre la misma conexión verificada.
+- Los datos:
+  - Cada prueba empieza con `TRUNCATE` de las cuatro tablas y carga sus propios datos ficticios (una cooperativa y tres productos con stock 10, 1 y 0), independientes del seed de desarrollo.
+  - El pool se cierra en `after`.
+- E1 crea un pedido con 3 unidades de P1 y 1 de P2, comprueba el stock intermedio (7 y 0) y la reposición individual (10 y 1).
+- F1 provoca el fallo inyectando un `generateId` que repite el mismo UUID: la segunda línea viola la clave primaria de `lineas_pedido` después de insertar el pedido. Además comprueba que el registro del `500` contiene solo el código, el método y el patrón de ruta.
+- Las pruebas concurrentes (G1, G4) lanzan las peticiones con `Promise.all` y verifican invariantes sin esperas ni tiempos:
+  - Qué códigos de estado aparecen, sin importar su orden.
+  - El stock final y la cantidad de pedidos y líneas.
+  - En G4, cualquiera de los dos mensajes de `409` (O2).
+- No se modificó la lógica de negocio.
+
+Scripts de `api/package.json`:
+
+| Script | Ejecuta |
+|---|---|
+| `test` | Unitarias recursivas: `src/**/!(*.integration).test.ts`. |
+| `test:integration` | `src/**/*.integration.test.ts`, en serie (`--test-concurrency=1`), cargando `api/.env`. |
+| `test:coverage` | Todas las pruebas, en serie, con `--experimental-test-coverage` y excluyendo del reporte las pruebas y `src/test-support/`. |
+
+Compatibilidad de la cobertura: se verificó en un proyecto temporal fuera del repositorio que la cobertura nativa de Node 22 con `tsx` informa líneas y ramas sobre los archivos `.ts` originales, y que el patrón con `!(...)` excluye los archivos de integración. No se agregó `c8`.
+
+#### Resultados reales de ejecución
+
+Ejecutados con Node 22.15.0 y la base `feria_andina_test`, en PostgreSQL 18.4 configurado por el equipo.
+
+| Comando | Resultado |
+|---|---|
+| `npm test --workspace api` | 17 pruebas, 17 aprobadas, 0 fallidas. |
+| `npm run test:integration --workspace api` | 15 pruebas, 15 aprobadas, 0 fallidas. Se repitió 5 veces más para detectar resultados intermitentes; las 5 corridas aprobaron las 15 pruebas. |
+| `npm run test:coverage --workspace api` | 32 pruebas, 32 aprobadas, 0 fallidas. |
+| `npm run check` (raíz) | Tipos, 12 pruebas de web, 17 unitarias de la API y compilación: correctos. |
+
+Que las pruebas concurrentes aprueben confirma los invariantes en esas ejecuciones, pero no garantiza que las peticiones se hayan solapado en la base en cada corrida.
+
+#### Cobertura
+
+Reporte de `test:coverage`, que combina las pruebas unitarias y las de integración:
+
+| Archivo | Líneas % | Ramas % | Funciones % |
+|---|---|---|---|
+| `app.ts` | 100,00 | 100,00 | 100,00 |
+| `infrastructure/persistence/postgres/pedidos.postgres.repository.ts` | 81,69 | 81,40 | 100,00 |
+| `modules/pedidos/pedido.calculation.ts` | 95,74 | 85,71 | 100,00 |
+| `modules/pedidos/pedido.mapper.ts` | 50,00 | 100,00 | 100,00 |
+| `modules/pedidos/pedido.model.ts` | 96,15 | 100,00 | 100,00 |
+| `modules/pedidos/pedidos.controller.ts` | 88,89 | 100,00 | 75,00 |
+| `modules/pedidos/pedidos.routes.ts` | 100,00 | 100,00 | 100,00 |
+| `modules/pedidos/pedidos.schemas.ts` | 98,65 | 100,00 | 100,00 |
+| `modules/pedidos/pedidos.service.ts` | 93,62 | 87,88 | 93,75 |
+| `shared/errors/AppError.ts` | 67,16 | 100,00 | 100,00 |
+| `shared/errors/errorStatus.ts` | 89,47 | 100,00 | 100,00 |
+| `shared/middlewares/errorHandler.ts` | 84,27 | 61,90 | 100,00 |
+| `shared/middlewares/notFound.ts` | 71,43 | 100,00 | 100,00 |
+| `shared/middlewares/requireJson.ts` | 83,33 | 66,67 | 100,00 |
+| `shared/validation.ts` | 85,71 | 85,19 | 100,00 |
+| Total | 85,50 | 84,34 | 97,33 |
+
+Limitaciones de la medición:
+- La cobertura de Node es experimental.
+- Con TypeScript marca como no cubiertas algunas líneas que no generan código: imports de tipos, interfaces, uniones de tipos, comentarios y firmas. Por ejemplo, las líneas 1–24 de `AppError.ts` o las interfaces de `pedido.mapper.ts`. Por eso el porcentaje de líneas subestima la cobertura real; el de ramas y el de funciones son más representativos.
+- Solo aparecen los archivos cargados durante las pruebas. `infrastructure/config.ts`, `persistence/postgres/pool.ts`, `server.ts`, `seeds/dev.seed.ts` y las migraciones de bajada no se ejecutan en ninguna prueba y no figuran en el reporte.
+
+#### Funcionalidades, archivos y ramas sin probar
+
+| Área | Sin probar |
+|---|---|
+| Repositorio | Conversión de un `bigint` fuera de rango (líneas 66–67); `ROLLBACK` fallido que descarta el cliente (133–134); defensa `rowCount` del descuento (231–232); `actualizarEstado` con conflicto concurrente (256). |
+| Service | `COOPERATIVE_UNAVAILABLE`, `PRODUCT_UNAVAILABLE`, `PRODUCT_COOPERATIVE_MISMATCH` (líneas 36–51), `ORDER_NOT_FOUND` y `obtenerPedido`. |
+| Endpoints | `GET /api/pedidos/:id` (controller `obtener`). |
+| Cálculo | Validación defensiva de `comprobarLinea` (17–18). |
+| HTTP | `415` de `requireJson`; errores del parser (`400 INVALID_JSON`, `413`); `URIError` del router; rama `headersSent` del `errorHandler`. |
+| Validación | Claves desconocidas, `__proto__` y errores en la raíz del cuerpo (`validation.ts`, 23–24, 55–56 y 84–95). |
+| Infraestructura | `loadConfig`, el pool, el inicio y apagado de `server.ts`, el seed y las migraciones de bajada. |
+| Stock | Los casos pendientes de priorización, entre ellos el pospuesto C4 y el corregido G5. |
+
+#### Defectos encontrados
+
+Ninguno en la lógica de negocio: los casos aprobados pasaron sin modificar el código productivo. Las observaciones O1–O4 describen comportamientos actuales, no defectos. La O5 (script no recursivo) se resolvió con el script `test` aprobado.
+
+#### Caso adicional: rollback después de modificar el stock (diseño, sin implementar)
+
+- Objetivo: provocar un fallo después de que el `UPDATE` de stock de `crear` ya se ejecutó dentro de la transacción, y comprobar que el pedido, las líneas y el stock se revierten.
+- Problema: en `crear`, el descuento de stock es la última sentencia antes del `COMMIT`, así que no hay otra sentencia productiva que pueda fallar después.
+- Mecanismo propuesto, solo en la base de pruebas y sin tocar código productivo:
+  - En la prueba, después de verificar la identidad de la base, crear una función que lance un error con un `SQLSTATE` propio.
+  - Asociarla a un `CONSTRAINT TRIGGER ... AFTER UPDATE OF stock ON productos DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id = '<producto de la prueba>')`.
+  - Al ser diferido, el trigger se ejecuta en el `COMMIT`, cuando el stock ya se modificó. El `COMMIT` falla, `enTransaccion` intenta el `ROLLBACK` y propaga el error, y la API responde `500`.
+- Verificación:
+  - La respuesta es `500 INTERNAL_ERROR`.
+  - No hay pedidos ni líneas, y el stock de todos los productos del pedido, incluido el que disparó el trigger, sigue en su valor inicial.
+  - El registro del `500` es el controlado.
+- Aislamiento:
+  - El `WHEN` limita el trigger a un producto exclusivo de la prueba.
+  - El trigger y la función se eliminan en `context.after`, con `DROP ... IF EXISTS`, porque `TRUNCATE` no los borra.
+- A verificar al implementarlo: que el usuario de la base de pruebas tenga permiso para crear funciones y triggers sobre las tablas, cosa que se espera porque es su dueño; y que el `ROLLBACK` posterior a un `COMMIT` fallido no genere un error adicional.
+- Estado: aprobado e implementado en el Paso 3 como caso R1.
+
+### Paso 3 · Rollback en el COMMIT y cierre de la etapa
+
+- Prompt:
+
+  ~~~text
+  Apruebo los resultados del Paso 1 y la propuesta adicional de rollback después de modificar el stock.
+
+  Implementá únicamente los siguientes ajustes para cerrar esta etapa:
+
+  1. Agregá la prueba de integración de rollback mediante un constraint trigger diferido en PostgreSQL que provoque un error durante el COMMIT.
+
+  2. Verificá que:
+     - La respuesta sea 500 INTERNAL_ERROR.
+     - No queden pedidos ni líneas persistidos.
+     - El stock de todos los productos conserve su valor inicial.
+     - El trigger y su función se eliminen incluso si la prueba falla.
+     - Todas las operaciones se ejecuten exclusivamente sobre feria_andina_test.
+
+  3. Ejecutá nuevamente las pruebas unitarias, de integración, cobertura y npm run check.
+
+  4. Guardá un reporte de cobertura real en docs/evidencias/m4/coverage-api.txt, sin incluir credenciales ni información sensible.
+
+  5. Actualizá docs/bitacora-m4.md con los resultados reales, el caso adicional aprobado y las limitaciones de la herramienta de cobertura.
+
+  6. Actualizá únicamente las referencias desactualizadas de las skills relacionadas con la existencia de pruebas y los comandos disponibles.
+
+  No implementes los demás casos pendientes. La cobertura actual es suficiente para el alcance de esta actividad.
+
+  No modifiques la lógica de negocio, no realices refactors, no comiences la auditoría de seguridad y no incorpores Docker.
+
+  No ejecutes git add, commit, push ni merge.
+
+  Presentá un resumen final de los resultados.
+  ~~~
+
+#### Caso R1 (aprobado): rollback después de descontar el stock
+
+| Aspecto | Implementación |
+|---|---|
+| Archivo | `api/src/modules/pedidos/pedidos.integration.test.ts`, prueba `R1`. |
+| Fallo | `CONSTRAINT TRIGGER prueba_m4_fallo_en_commit AFTER UPDATE OF stock ON productos DEFERRABLE INITIALLY DEFERRED`, con `WHEN` limitado a un producto exclusivo de la prueba. Su función lanza una excepción cuando PostgreSQL evalúa el trigger en el `COMMIT`. |
+| Pedido | 2 unidades de P1 y 3 del producto exclusivo (stock 5). |
+| Comprobaciones | `500 INTERNAL_ERROR` con el cuerpo genérico; ningún pedido ni línea; stock inicial de los cuatro productos (10, 5, 1 y 0); registro del `500` limitado al código, el método y el patrón de ruta. |
+| Momento del fallo | Un espía de prueba sobre `pg.Client.prototype.query`, que se restaura al terminar, registra cómo terminó cada sentencia. La prueba exige que el `UPDATE` de stock haya terminado sin error y que la única sentencia fallida sea `COMMIT`. |
+| Base de pruebas | El trigger y la función se crean y eliminan con `ejecutarEnBaseDePruebas`, que verifica `current_database() = 'feria_andina_test'` en la misma conexión antes de ejecutar el SQL. |
+| Limpieza | Se registra en `context.after` antes de crear nada; elimina el trigger y la función con `DROP ... IF EXISTS` y comprueba en `pg_trigger` y `pg_proc` que no quedaron. La creación también empieza con esos `DROP`, por si quedaron restos de una ejecución interrumpida. |
+| Limpieza ante fallos | Se verificó con un archivo de prueba temporal, ya eliminado, que creaba el mismo trigger y fallaba a propósito: había 1 trigger después de crearlo y 0 triggers y 0 funciones después de la limpieza. |
+
+No se modificó la lógica de negocio ni el esquema de migraciones: el trigger existe solo durante la prueba y solo en `feria_andina_test`.
+
+#### Documentación y skills
+
+- Evidencia de cobertura: `docs/evidencias/m4/coverage-api.txt`, generado a partir de la salida real de `test:coverage`; se verificó que no contiene cadenas de conexión ni credenciales.
+- Skills `debug-error`, `nuevo-endpoint` y `refactor-seguro`: solo se actualizaron las referencias a las pruebas existentes y a los scripts `test`, `test:integration` y `test:coverage`.
+
+#### Resultados reales de ejecución
+
+Node 22.15.0 y PostgreSQL 18.4 (versión consultada a la base `feria_andina_test`).
+
+| Comando | Resultado |
+|---|---|
+| `npm test --workspace api` | 17 pruebas, 17 aprobadas, 0 fallidas. |
+| `npm run test:integration --workspace api` | 16 pruebas, 16 aprobadas, 0 fallidas, en cada una de 5 ejecuciones consecutivas. |
+| `npm run test:coverage --workspace api` | 33 pruebas, 33 aprobadas, 0 fallidas. |
+| `npm run check` (raíz) | Correcto: tipos, 12 pruebas de web, 17 unitarias de la API y compilación. |
+
+#### Cobertura
+
+El reporte completo está en `docs/evidencias/m4/coverage-api.txt`. Totales: 85,50 % de líneas, 84,43 % de ramas y 97,33 % de funciones. Respecto del Paso 2, las ramas del repositorio pasaron de 81,40 % a 81,82 %. Las funcionalidades y ramas sin probar no cambiaron (sección «Funcionalidades, archivos y ramas sin probar» del Paso 2). El equipo consideró la cobertura suficiente para el alcance de esta actividad.
+
+#### Limitaciones de la herramienta de cobertura
+
+- `--experimental-test-coverage` es experimental en Node 22.
+- Con TypeScript ejecutado por `tsx`, la cobertura se calcula sobre el JavaScript transformado y se traduce con source maps. Las líneas que no generan código (imports de tipos, interfaces, uniones de tipos, comentarios y algunas firmas) aparecen como no cubiertas, así que el porcentaje de líneas subestima la cobertura real.
+- Los porcentajes de líneas no fueron estables entre ejecuciones de archivos que no cambiaron: entre el Paso 2 y el Paso 3, `pedido.mapper.ts` pasó de 50,00 % a 47,62 %, `pedido.model.ts` de 96,15 % a 98,08 %, `notFound.ts` de 71,43 % a 85,71 % y `requireJson.ts` de 83,33 % a 79,17 %. Esas variaciones salen de la atribución de líneas de la herramienta, no de cambios en las pruebas de esos archivos. Las cifras de ramas y funciones son más confiables para comparar.
+- El reporte incluye solo los archivos cargados durante las pruebas: `config.ts`, `pool.ts`, `server.ts`, el seed y las migraciones de bajada no aparecen.
+- La cobertura combina las pruebas unitarias y las de integración, así que requiere la base de pruebas. `npm run check` no mide cobertura.
+- No se fijaron umbrales mínimos de cobertura.
+
+#### Limitaciones pendientes
+
+- Siguen sin implementar los casos pendientes de priorización, el C4 pospuesto y el G5 a redefinir, por decisión del equipo.
+- Las pruebas concurrentes verifican invariantes, pero no garantizan que las peticiones se hayan solapado en la base en cada ejecución.
+- La auditoría de seguridad, los refactors y el resto de las actividades de M4 no se iniciaron.
+
+## Decisiones humanas registradas
+
+- Aprobar solo una parte de los casos propuestos y priorizar los que verifican el stock directamente.
+- Descartar o posponer A10, B4, B10, C4 y F6, con los motivos de la tabla anterior.
+- Detectar y corregir el resultado esperado de G5, que la IA había propuesto mal.
+- Pedir en E1 cantidades distintas por producto para verificar la reposición individual.
+- Proponer un caso de rollback después de modificar el stock y exigir primero su diseño.
+- Infraestructura: una base de pruebas independiente con verificación de identidad, prohibición de usar `DATABASE_URL` en las pruebas, migraciones reales, datos propios, ejecución en serie, scripts separados y cobertura.
+- Mantener la lógica de negocio sin cambios y pedir que cualquier defecto se informe antes de corregirlo.
+- Aprobar el caso R1 con su diseño de trigger diferido y exigir que la limpieza ocurra aunque la prueba falle y que todo se ejecute solo sobre `feria_andina_test`.
+- Considerar suficiente la cobertura alcanzada y no implementar más casos en esta etapa.
