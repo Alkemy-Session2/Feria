@@ -40,8 +40,9 @@ function sendError(res: Response, error: AppError): void {
 }
 
 /**
- * Patrón de la ruta atendida (`req.route.path`), sin identificadores ni URL completa.
- * En este punto Express ya restauró `req.baseUrl`, así que no incluye el prefijo del router.
+ * Patrón de la ruta atendida (`req.route.path`, por ejemplo `/api/pedidos/:id`), sin
+ * identificadores ni URL completa. Las rutas se declaran con su patrón completo porque en este
+ * punto Express ya restauró `req.baseUrl` y el prefijo de un router montado se perdería.
  */
 function routePattern(req: Request): string | undefined {
   const path: unknown = req.route?.path;

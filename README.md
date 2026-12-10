@@ -1,6 +1,6 @@
 ﻿# Feria Andina
 
-Configuración inicial con dos aplicaciones y npm workspaces. La web solo muestra el nombre del proyecto; la API todavía no tiene rutas de negocio y responde `404` en JSON (`ROUTE_NOT_FOUND`) a rutas no configuradas.
+Configuración inicial con dos aplicaciones y npm workspaces. La web solo muestra el nombre del proyecto; la API define `POST /api/pedidos`, `GET /api/pedidos/:id` y `PATCH /api/pedidos/:id/estado` según `docs/modulo2/api-pedidos.md`, pero todavía no tiene persistencia (ver «Desarrollo local»).
 
 ## Requisitos e instalación
 
@@ -22,6 +22,8 @@ npm run dev:api
 ```
 
 Web: `http://127.0.0.1:5173` (Vite elige otro puerto si está ocupado). API: `http://127.0.0.1:3000`. La API acepta `PORT` entre 1 y 65535 mediante el entorno. Ambos servidores escuchan únicamente en la interfaz local.
+
+Limitación actual: la persistencia en PostgreSQL todavía no está implementada, así que `npm run dev:api` y `npm start --workspace api` terminan con un error explícito en lugar de iniciar una API con datos simulados.
 
 ## Verificación y compilación
 

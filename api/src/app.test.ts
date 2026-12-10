@@ -2,9 +2,26 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { createApp } from './app.js';
+import type { PedidosRepository } from './modules/pedidos/pedidos.repository.js';
+
+/** Esta prueba no llega a la persistencia: cualquier uso del repositorio falla. */
+const sinPersistencia = (): never => {
+  throw new Error('La prueba no usa la persistencia.');
+};
+
+const pedidosRepository: PedidosRepository = {
+  crear: sinPersistencia,
+  buscarPorId: sinPersistencia,
+  actualizarEstado: sinPersistencia,
+  cancelar: sinPersistencia,
+};
 
 test('responde 404 para una ruta no configurada', async (context) => {
-  const server = createApp().listen(0, '127.0.0.1');
+  const server = createApp({
+    pedidosRepository,
+    now: () => new Date(0),
+    generateId: sinPersistencia,
+  }).listen(0, '127.0.0.1');
 
   context.after(async () => {
     const closed = once(server, 'close');
