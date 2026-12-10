@@ -380,7 +380,7 @@ Archivo analizado: `api/src/infrastructure/persistence/postgres/pedidos.postgres
 |---|---|---|---|---|---|
 | S1 | Listas paralelas de columnas repetidas (Data Clumps / Shotgun Surgery) | `crear`, líneas 197–228 | El array de líneas se recorría 9 veces con `map`, y `productoId` y `cantidad` se calculaban dos veces. Cada columna de `lineas_pedido` aparece en tres listas posicionales que deben coincidir (tipos de `unnest`, alias y parámetros), y un desorden entre columnas del mismo tipo no lo detecta el compilador. | Bajo | Aprobado: primer refactor. |
 | S2 | Invariante de orden de bloqueos duplicado en SQL literal | `crear` (166–169) y `cancelar` (279–282) | `WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE` está escrito dos veces; solo un comentario las vincula, y ninguna prueba falla si se desalinean. | Bajo | Pospuesto: impacto menor sobre la mantenibilidad. |
-| S3 | Método extenso con varios niveles de abstracción (Long Method) | `crear`, líneas 159–236 | 78 líneas en cuatro pasos numerados que mezclan la orquestación transaccional, la decisión de stock y el armado de parámetros SQL. | Medio-bajo | Aprobado: segundo refactor, pendiente. |
+| S3 | Método extenso con varios niveles de abstracción (Long Method) | `crear`, líneas 159–236 | 78 líneas en cuatro pasos numerados que mezclan la orquestación transaccional, la decisión de stock y el armado de parámetros SQL. | Medio-bajo | Aprobado: segundo refactor, implementado. |
 | S4 | Responsabilidades mezcladas en el archivo | Filas y mapeos de catálogo (14–31, 72–88), `aEnteroSeguro` y `enTransaccion` (59–70, 115–140), columnas literales de cooperativas (163) | Más de un tercio del archivo no es específico de pedidos. | Bajo | Pospuesto: con un único repositorio, extraerlo sería una abstracción prematura. |
 
 Evaluado y descartado:
@@ -421,6 +421,55 @@ Limitaciones:
 - El archivo crece en 34 líneas (46 agregadas y 12 eliminadas), porque la interfaz explícita y la función ocupan más que los `map` en línea. El beneficio es que cada columna tiene nombre y que las listas compartidas se calculan una vez, no que el archivo sea más corto.
 - La correspondencia entre los tipos de `unnest`, el alias y los parámetros sigue siendo posicional dentro del SQL: el refactor nombra los arrays, pero no lo puede verificar el compilador.
 - Siguen sin prueba la defensa `rowCount` y los demás puntos listados en la sección «Funcionalidades, archivos y ramas sin probar».
+- Commit: `f8e341c` (`f8e341c912a7ef45949a8e9de2b65c060cfd94ca`), `refactor(api): build order line columns once in postgres repository`, realizado por el equipo.
+
+### Refactor 2 · S3: Extract Method en `crear`
+
+- Problema:
+  - `crear` ocupaba 76 líneas (195–270 después de S1).
+  - Hacía cuatro cosas, marcadas con comentarios numerados: leer y bloquear el catálogo, construir el pedido, comprobar el stock y escribir.
+  - El paso 4 mezclaba la secuencia transaccional con el detalle de tres sentencias SQL y sus parámetros, así que para ver el orden de las operaciones había que leer unas 40 líneas de SQL.
+- Refactor aplicado: tres funciones privadas, no exportadas, que reciben el mismo `pg.PoolClient` de la transacción.
+
+  | Función | Parámetros | Contenido |
+  |---|---|---|
+  | `insertarPedido` | `cliente`, `pedido: Pedido` | El `INSERT` en `pedidos`. |
+  | `insertarLineas` | `cliente`, `pedidoId`, `columnas: ColumnasDeLineas` | El `INSERT ... SELECT FROM unnest` de las líneas. |
+  | `descontarStock` | `cliente`, `columnas`, `actualizadoEn` | El `UPDATE` de stock y la verificación defensiva de `rowCount`, que lanza el mismo error. |
+
+  `crear` conserva la lectura y el bloqueo del catálogo, `construir` y la comprobación de stock previa a las escrituras. Prepara las columnas una sola vez con `columnasDeLineas` (S1) y llama a las tres funciones en el orden original.
+
+- Beneficios:
+  - `crear` pasó de 76 a 39 líneas.
+  - Su paso 4 se lee como la secuencia de escrituras: insertar el pedido, insertar las líneas y descontar el stock.
+  - Cada sentencia tiene un nombre que expresa su propósito, y la verificación `rowCount` queda junto al `UPDATE` que controla.
+- Equivalencia:
+  - Las sentencias se ejecutan en el mismo orden, con el mismo cliente y dentro del mismo `enTransaccion`.
+  - Cada `await` se mantiene, así que un error de cualquier sentencia sigue provocando el `ROLLBACK` y se propaga sin cambios.
+  - `insertarLineas` recibe `pedido.id` como `pedidoId`. `descontarStock` recibe `pedido.creadoEn` como `actualizadoEn`, igual que antes.
+  - La verificación compara `rowCount` con `columnas.productoIds.length` en lugar de `pedido.lineas.length`. Es el mismo número, porque `columnasDeLineas` agrega un elemento por línea.
+  - Para que el SQL quedara idéntico byte a byte, las líneas de continuación de los template literals conservan su indentación original, aunque las funciones extraídas tienen menos anidación.
+- Verificación del SQL:
+  - Camino exitoso: el mismo script temporal de S1 dio una salida idéntica a la del commit `f8e341c` (7 sentencias, 3085 bytes).
+  - Defensa `rowCount`: el pool falso informó 2 filas descontadas de 3. Antes y después, la salida fue idéntica: 7 sentencias, el error «El descuento de stock no se aplicó a todas las líneas.» y `ROLLBACK`.
+  - Stock insuficiente: antes y después, la salida fue idéntica: 4 sentencias, `stockInsuficiente` y `COMMIT` sin escrituras.
+  - La versión anterior se tomó con `git show HEAD:...` a una copia temporal, sin modificar el árbol de trabajo.
+
+Resultados reales:
+
+| Comando | Antes | Después |
+|---|---|---|
+| `npm test` (raíz) | Web 12/12; API 17/17 | Web 12/12; API 17/17 |
+| `npm run test:integration --workspace api` | 16/16 | 16/16 |
+| `npm run check` | Correcto | Correcto |
+
+Después del refactor pasaron, entre otras, F1 y R1 (rollback), G1 y G4 (concurrencia), T1 (persistencia) y E1 (reposición).
+
+Limitaciones:
+- El archivo tiene 12 líneas más (53 agregadas y 41 eliminadas), por las firmas y el comentario de las funciones extraídas.
+- La indentación de las líneas de continuación del SQL dentro de `insertarLineas` y `descontarStock` queda desalineada respecto del código que las rodea. Se mantuvo a propósito para no cambiar el texto enviado a PostgreSQL. Normalizarla cambiaría solo espacios, pero sería un cambio separado.
+- La defensa `rowCount` sigue sin prueba automatizada. Su comportamiento se comparó solo con el pool falso del script temporal.
+- Los pasos 1 a 3 de `crear` no se extrajeron porque no estaban en el alcance aprobado. El bloqueo de productos sigue duplicado con `cancelar` (S2, pospuesto).
 - Commit: pendiente; lo realizará el equipo. Hash: pendiente.
 
 ## Decisiones humanas registradas
