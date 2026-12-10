@@ -174,16 +174,16 @@ Pendiente: se define en el Paso 4.
 | # | Regla | Origen |
 |---|---|---|
 | R1 | Un pedido pertenece a una única cooperativa, y todas sus líneas son productos de esa cooperativa. Un pedido con productos de otra cooperativa es inválido; no hay división automática. | Decisión del Paso 1 |
-| R2 | Solo se pueden pedir productos activos de cooperativas activas, que ya están cargados en el sistema. | Propuesta del Paso 1; carga previa decidida en la revisión |
+| R2 | Solo se pueden pedir productos activos de cooperativas activas, que ya están cargados en el sistema. | Propuesta del Paso 1, aprobada; carga previa decidida en la revisión |
 | R3 | Al crear el pedido, el servidor copia en cada línea el nombre, el precio y el descuento vigentes del producto. Los cambios posteriores del producto no afectan pedidos existentes. | Decisión del Paso 1 |
 | R4 | Importe exacto de una línea, en diezmilésimos de centavo: `precioUnitarioCentavos × cantidad × (10000 − descuentoPb)`. Es un entero, por lo que no hay redondeo por línea. | Decisión del Paso 1 |
 | R5 | Total del pedido: suma de los importes exactos de las líneas, dividida por `10000` y redondeada una sola vez al centavo, con la mitad hacia arriba. Es el mismo criterio conceptual que `calcularTotal` (sumar y redondear al final), pero con aritmética entera exacta. | Decisión del Paso 1; requisito original de redondear el total |
 | R6 | El cálculo oficial de los importes lo hace el backend. Los precios, descuentos y totales que envíe el cliente no se aceptan. | Decisión del Paso 1 |
-| R7 | Aritmética segura: los cálculos intermedios no deben perder precisión ni desbordar. Si el total no es un entero seguro, el pedido se rechaza. | Decisión del Paso 1 |
+| R7 | Aritmética segura: los cálculos internos usan `BigInt` para no perder precisión ni desbordar. Todo importe expuesto en JSON es un entero seguro compatible con `number`. Si el total no es un entero seguro, el pedido se rechaza. | Decisión del Paso 1 |
 | R8 | La cantidad es un entero seguro mayor que 0. El descuento está entre 0 y 10000 puntos básicos. | Requisito original (cantidad no negativa, descuento 0–1), ajustado en el Paso 1 |
 | R9 | Transiciones de estado: `pendiente → confirmado → entregado`, y `pendiente` o `confirmado → cancelado`. `entregado` y `cancelado` son finales. Cualquier otra transición se rechaza. | Requisito original (cambio de estado); estados y transiciones aprobados en el Paso 1 |
-| R10 | Las líneas no se modifican después de crear el pedido; solo cambia su estado. | Propuesta del Paso 1 |
-| R11 | Las cooperativas y los productos con pedidos no se borran: se desactivan. | Propuesta del Paso 1 |
+| R10 | Las líneas no se modifican después de crear el pedido; solo cambia su estado. | Propuesta del Paso 1, aprobada |
+| R11 | Las cooperativas y los productos con pedidos no se borran: se desactivan con `activa` y `activo`. | Propuesta del Paso 1, aprobada |
 | R12 | El nombre y el contacto del comprador no se registran en logs, y las pruebas usan valores ficticios. | Requisito original (`AGENTS.md`) |
 | R13 | Conocer el UUID de un pedido no autoriza a consultarlo ni a modificarlo. El control de acceso queda pendiente de definición. | Decisión del Paso 1 |
 
@@ -206,7 +206,11 @@ Por qué no se almacenan subtotales redondeados: con una línea de 1 centavo al 
 
 ### Desbordamiento
 
-`Number.MAX_SAFE_INTEGER` es 9 007 199 254 740 991. Un producto de 1 000 000 de centavos por 1 000 000 de unidades, multiplicado por `10000`, ya supera ese límite. Por eso los cálculos intermedios de R4 y R5 deben hacerse con enteros de precisión arbitraria; `BigInt` es nativo del lenguaje y no requiere dependencias. Solo el total final debe ser un entero seguro (R7).
+`Number.MAX_SAFE_INTEGER` es 9 007 199 254 740 991. Un producto de 1 000 000 de centavos por 1 000 000 de unidades, multiplicado por `10000`, ya supera ese límite. Por eso:
+
+- Los cálculos internos de R4 y R5 usan `BigInt`, que es nativo del lenguaje y no requiere dependencias.
+- `BigInt` no sale del backend: `JSON.stringify` no lo serializa, y los clientes leen los números JSON como `number`.
+- Todo importe expuesto en JSON (por ejemplo, `precioUnitarioCentavos` o `totalCentavos`) es un entero seguro compatible con `number` (R7).
 
 ## 7. Decisiones técnicas
 
@@ -216,7 +220,7 @@ Por qué no se almacenan subtotales redondeados: con una línea de 1 centavo al 
 | Dinero | Centavos enteros. | Aprobada |
 | Descuentos | Puntos básicos enteros (0–10000). | Aprobada |
 | Redondeo | Un solo redondeo del total al centavo, con la mitad hacia arriba. No se almacenan subtotales redondeados. | Aprobada |
-| Aritmética | Exacta y controlando desbordamientos; el backend es la fuente oficial de los importes. | Aprobada |
+| Aritmética | Exacta y controlando desbordamientos: `BigInt` solo en los cálculos internos; los importes expuestos en JSON son enteros seguros compatibles con `number`. El backend es la fuente oficial de los importes. | Aprobada |
 | Identificadores | UUID. No sustituyen la autorización. | Aprobada |
 | Datos del comprador | Solo nombre y contacto, sin cuentas de usuario. | Aprobada |
 | Persistencia | Sin motor elegido; el modelo es relacional e independiente del motor. | Pendiente |

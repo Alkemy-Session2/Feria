@@ -111,6 +111,21 @@ Claude Code.
   - Los cálculos intermedios usan enteros de precisión arbitraria y el total debe ser un entero seguro (R7).
   - Se agregó la regla de que el UUID no autoriza el acceso (R13).
 
+- Aprobación final:
+  - El modelo de datos del Paso 1 quedó aprobado, con estas aclaraciones:
+    - Se mantienen las restricciones de longitud de los campos de texto.
+    - Se mantienen los atributos `activa` (Cooperativa) y `activo` (Producto).
+    - Se mantienen las fechas de creación y actualización.
+    - Se mantiene la restricción de que un producto no se repita dentro de un mismo pedido.
+    - `BigInt` se usa solo para los cálculos internos; los importes expuestos en JSON son enteros seguros compatibles con `number`.
+    - La persistencia y el control de acceso siguen como decisiones pendientes.
+    - La arquitectura de Qatu se mantiene como referencia para los pasos siguientes.
+  - Cambios aplicados en `api-pedidos.md`:
+    - Las reglas R7 y la sección «Desbordamiento» limitan `BigInt` a los cálculos internos y exigen enteros seguros en JSON.
+    - La fila «Aritmética» de las decisiones técnicas refleja lo mismo.
+    - El origen de R2, R10 y R11 pasó de «Propuesta del Paso 1» a «Propuesta del Paso 1, aprobada».
+  - El diagrama Mermaid no se validó con herramientas: la CLI de Mermaid no está instalada en el proyecto y no se instaló.
+
 ### Paso 2 · Contrato de endpoints
 - Prompt:
 - Qué revisé:
