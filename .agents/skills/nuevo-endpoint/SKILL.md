@@ -25,17 +25,20 @@ Archivos reales a leer antes de escribir código:
 | Archivo | Qué aporta |
 |---|---|
 | `AGENTS.md` | Convenciones, seguridad y límites de alcance. |
-| `docs/` | Contratos de la API. En cada ejecución, listar los archivos de `docs/` y leer los contratos disponibles; no asumir que el contrato existe o no existe. |
-| `api/src/app.ts` | Crea y exporta `app`. Solo desactiva `x-powered-by`: todavía no hay rutas ni middlewares, ni siquiera `express.json()`. |
-| `api/src/server.ts` | Valida `PORT` y escucha en `127.0.0.1`. Ejemplo de validación de una entrada externa. |
-| `api/src/app.test.ts` | Patrón de prueba HTTP: servidor en puerto `0`, `fetch` local y cierre del servidor en `context.after`. |
-| `package.json` y `api/package.json` | Scripts. Verificar los scripts vigentes antes de ejecutar pruebas. Al escribir esta skill, `test` de la API ejecutaba `tsx --test src/*.test.ts`, que solo encuentra pruebas ubicadas directamente en `api/src/`. |
+| `docs/` | Contratos de la API. En cada ejecución, listar los archivos de `docs/` y leer los contratos disponibles; no asumir que el contrato existe o no existe. Hoy: `docs/modulo2/api-pedidos.md` (diseño aprobado) y `docs/implementacion-pedidos.md` (cambios posteriores). |
+| `api/src/app.ts` | Exporta `createApp(dependencies)`: desactiva `x-powered-by`, registra el router de pedidos y después `notFound` y `errorHandler`. |
+| `api/src/server.ts` | Punto de composición: `loadConfig`, pool de PostgreSQL, repositorio, `createApp`, escucha en `127.0.0.1` y apagado ordenado. |
+| `api/src/modules/pedidos/` | Patrón de un módulo completo: `pedidos.routes.ts` (rutas con patrón completo, `requireJson` y `express.json` por ruta), `pedidos.controller.ts`, `pedidos.schemas.ts` (Zod), `pedidos.service.ts`, `pedido.mapper.ts` y la interfaz `pedidos.repository.ts`. |
+| `api/src/shared/` | `errors/AppError.ts` (códigos y mensajes), `errors/errorStatus.ts` (código → estado HTTP), `middlewares/` y `validation.ts` (adaptador de Zod a `VALIDATION_ERROR`). Las respuestas de error las genera solo el `errorHandler`. |
+| `api/src/app.test.ts` | Patrón de prueba HTTP: `createApp` con dependencias inyectadas, servidor en puerto `0`, `fetch` local y cierre del servidor en `context.after`. |
+| `package.json` y `api/package.json` | Scripts. Verificar los scripts vigentes antes de ejecutar pruebas. Al actualizar esta skill, `test` de la API ejecutaba `tsx --test src/*.test.ts`, que solo encuentra pruebas ubicadas directamente en `api/src/`. |
 | `api/tsconfig.json` | `module: NodeNext`, `strict`, `noUnusedLocals` y `noUnusedParameters`. |
-| `web/src/carrito/calcularTotal.ts` | Patrón de validación del proyecto: lanzar `Error` con un mensaje exacto antes de calcular. |
 
 Convenciones que aplican:
 
-* Imports relativos con extensión `.js` (`import { app } from './app.js';`).
+* Imports relativos con extensión `.js` (`import { createApp } from './app.js';`).
+* Validación de entradas con schemas de Zod y `shared/validation.ts`; errores de negocio con `AppError` y un código registrado en `errorStatus.ts`.
+* Acceso a datos mediante la interfaz de repositorio del módulo; la implementación de PostgreSQL usa SQL parametrizado y no se llama desde el service.
 * Dos espacios, comillas simples, punto y coma; PascalCase para tipos y camelCase para funciones y variables; sin `any`.
 * Express 5 propaga a su manejador de errores los rechazos de handlers `async`.
 * Pruebas junto al código con sufijo `.test.ts`, usando `node:test` y `node:assert/strict`, sin servicios externos ni datos reales.
@@ -72,7 +75,7 @@ Responder en este orden:
 
 ## Ejemplo (few-shot)
 
-Basado en código existente: el único comportamiento HTTP definido hoy es que una ruta no configurada responde 404 sin la cabecera `x-powered-by`.
+Basado en código existente: una ruta no configurada responde 404 sin la cabecera `x-powered-by`.
 
 Entrada:
 
@@ -84,10 +87,27 @@ Salida esperada (sección 4, Pruebas), tal como está en `api/src/app.test.ts`:
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { app } from './app.js';
+import { createApp } from './app.js';
+import type { PedidosRepository } from './modules/pedidos/pedidos.repository.js';
+
+/** Esta prueba no llega a la persistencia: cualquier uso del repositorio falla. */
+const sinPersistencia = (): never => {
+  throw new Error('La prueba no usa la persistencia.');
+};
+
+const pedidosRepository: PedidosRepository = {
+  crear: sinPersistencia,
+  buscarPorId: sinPersistencia,
+  actualizarEstado: sinPersistencia,
+  cancelar: sinPersistencia,
+};
 
 test('responde 404 para una ruta no configurada', async (context) => {
-  const server = app.listen(0, '127.0.0.1');
+  const server = createApp({
+    pedidosRepository,
+    now: () => new Date(0),
+    generateId: sinPersistencia,
+  }).listen(0, '127.0.0.1');
 
   context.after(async () => {
     const closed = once(server, 'close');
@@ -110,8 +130,8 @@ test('responde 404 para una ruta no configurada', async (context) => {
 
 Qué debe reproducir cada endpoint nuevo:
 
-* cada prueba levanta un servidor en un puerto libre (`0`) sobre `127.0.0.1` y lo cierra en `context.after`;
+* cada prueba crea la app con `createApp` y dependencias inyectadas, levanta un servidor en un puerto libre (`0`) sobre `127.0.0.1` y lo cierra en `context.after`;
 * se verifica el estado y la parte de la respuesta que define el contrato;
 * se consume el cuerpo (`await response.text()` o `response.json()`) para no dejar conexiones abiertas.
 
-Para las validaciones, seguir el criterio de `calcularTotal.ts`: comprobar la entrada antes de procesarla y usar mensajes exactos que las pruebas puedan comparar.
+Para las validaciones, seguir el criterio de `pedidos.schemas.ts`: validar la entrada antes de procesarla, con mensajes controlados que las pruebas puedan comparar y sin repetir el valor recibido.

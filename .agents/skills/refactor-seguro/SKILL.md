@@ -27,7 +27,12 @@ Aplicar una mejora estructural acotada (simplificar, renombrar, extraer o reorga
     * documentación en español.
 * Red de seguridad, las pruebas existentes:
     * web: `web/src/App.test.tsx` y `web/src/carrito/calcularTotal.test.ts` (Vitest);
-    * API: `api/src/app.test.ts` (`node:test`; el script solo ejecuta `api/src/*.test.ts`).
+    * API: `api/src/app.test.ts` (`node:test`; el script solo ejecuta `api/src/*.test.ts`);
+    * al actualizar esta skill, esa prueba solo cubría el `404` de rutas no configuradas: los endpoints de pedidos, el service, los schemas, el cálculo y el repositorio de PostgreSQL no tenían pruebas automatizadas, así que antes de refactorizarlos hay que agregar pruebas que fijen el comportamiento actual.
+* Arquitectura de la API (`AGENTS.md` y `docs/implementacion-pedidos.md`):
+    * capas en `api/src/modules/<funcionalidad>/`, con los services independientes de Express y de PostgreSQL;
+    * `api/src/infrastructure/` para configuración y persistencia, y `api/src/shared/` para errores, middlewares y validación;
+    * un refactor no mueve lógica de negocio a la infraestructura ni cambia contratos de repositorio, códigos de error, SQL ni migraciones ya aplicadas.
 * Compilación estricta:
     * `web/tsconfig.json` y `api/tsconfig.json` activan `strict`, `noUnusedLocals` y `noUnusedParameters`, así que el compilador detecta variables o parámetros que queden sin uso.
 * Verificación:

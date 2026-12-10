@@ -29,14 +29,22 @@ A partir de un stack trace o de un fallo reportado:
     * los frames de `node:internal`, `node_modules` o `<anonymous>` describen el camino, pero rara vez la causa.
 * Mensajes propios del proyecto:
     * algunos errores son validaciones intencionales; por ejemplo, `web/src/carrito/calcularTotal.ts` lanza `Cantidad inválida` y `Descuento inválido`;
-    * en ese caso, primero hay que decidir si el error está en quien llama o en la validación.
+    * en ese caso, primero hay que decidir si el error está en quien llama o en la validación;
+    * en la API, los errores esperados son `AppError` con un `code` de `api/src/shared/errors/AppError.ts`, y su estado HTTP sale de `errorStatus.ts`.
+* Errores inesperados de la API:
+    * el `errorHandler` responde `500 INTERNAL_ERROR` y solo registra el código, el método y el patrón de ruta (por ejemplo `/api/pedidos/:id`), sin mensaje ni stack trace;
+    * para ver la causa hay que reproducir el error localmente; no agregar registros de mensajes, cuerpos, `DATABASE_URL` ni errores de `pg`, que pueden contener datos sensibles.
+* Persistencia:
+    * la API usa PostgreSQL mediante `api/src/infrastructure/persistence/postgres/`; `dev`, `start` y `db:*` requieren `DATABASE_URL` en `api/.env` o en el entorno;
+    * si la API no inicia, distinguir entre configuración (`DATABASE_URL`, servidor no disponible, migraciones sin aplicar) y código;
+    * las pruebas existentes no usan PostgreSQL.
 * Pruebas existentes que sirven de modelo:
     * `web/src/carrito/calcularTotal.test.ts` (Vitest): `expect(() => ...).toThrow(new Error('...'))`;
-    * `api/src/app.test.ts` (`node:test`): prueba HTTP con servidor temporal cerrado en `context.after`.
+    * `api/src/app.test.ts` (`node:test`): prueba HTTP con `createApp`, dependencias inyectadas y servidor temporal cerrado en `context.after`.
 * Comandos:
     * antes de ejecutar pruebas, verificar los scripts vigentes de `package.json`, `web/package.json` y `api/package.json`;
-    * al escribir esta skill: `npm run test --workspace web` o `npm run test --workspace api` para reproducir, y `npm run check` para verificar todo;
-    * al escribir esta skill, el script `test` de la API solo ejecutaba `api/src/*.test.ts`.
+    * al actualizar esta skill: `npm run test --workspace web` o `npm run test --workspace api` para reproducir, y `npm run check` para verificar todo;
+    * al actualizar esta skill, el script `test` de la API solo ejecutaba `api/src/*.test.ts`.
 
 ## 4. Restricciones
 
