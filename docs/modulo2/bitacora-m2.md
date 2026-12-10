@@ -954,24 +954,24 @@ Claude Code.
 
 ## Una decisión que tomó el equipo (y no la IA)
 
-Usar como referencia la arquitectura de Qatu, un proyecto que el equipo desarrolló anteriormente.
+Una de las principales decisiones fue adoptar una arquitectura de monolito modular organizada por funcionalidades y capas, tomando como referencia mi experiencia previa en el desarrollo de Qatu.
 
-- Decisión:
-  - Monolito modular organizado por funcionalidades, con separación de responsabilidades en capas:
-    - Routes: definición de endpoints.
-    - Controllers: gestión de peticiones y respuestas HTTP.
-    - Services: reglas de negocio.
-    - Repositories: acceso a datos.
-    - Schemas o validaciones: validación de entradas externas.
-    - Shared: manejo centralizado de errores y componentes transversales.
-- Justificación:
-  - Reutilizar un patrón arquitectónico que el equipo ya aplicó en un proyecto anterior.
-  - La separación por capas permite ubicar las reglas de negocio del Paso 1, como el cálculo del total y las transiciones de estado, en los servicios, y la validación de entradas externas en los schemas.
-- Adaptación a Feria Andina:
-  - Se reutilizan los patrones arquitectónicos, no el código, las dependencias ni las reglas de negocio de Qatu.
-  - Se mantienen Express 5, TypeScript estricto y las herramientas existentes del proyecto.
-  - La estructura detallada de carpetas y las responsabilidades específicas se desarrollarán en el Paso 3.
-- Origen:
-  - La decisión la tomó el equipo; la IA no la propuso.
+Decidí reutilizar los patrones arquitectónicos de ese proyecto, adaptándolos a las necesidades y al alcance de Feria Andina, sin trasladar directamente su código, dependencias ni reglas de negocio.
+
+La separación entre rutas, controladores, servicios y repositorios permite mantener responsabilidades claras, facilitar las pruebas y reducir el acoplamiento entre los componentes.
+
+También se decidió mantener la lógica de negocio independiente de la tecnología de persistencia, utilizando inicialmente repositorios en memoria.
+
+La IA colaboró en la definición y revisión de la estructura, pero la elección del enfoque arquitectónico surgió de mi experiencia previa y del análisis de las necesidades del proyecto.
 
 ## Qué skill usaría más y por qué
+
+Utilizaría principalmente la skill `nuevo-endpoint`, debido a mi interés y experiencia en el desarrollo backend.
+
+La creación de endpoints requiere mantener una estructura consistente, respetar los contratos de la API, validar las entradas, aplicar las reglas de negocio y verificar el comportamiento mediante pruebas.
+
+Esta skill permite estandarizar ese proceso sin tener que repetir las mismas instrucciones en cada tarea.
+
+Además, facilita el mantenimiento del código y permite que los integrantes del equipo trabajen siguiendo las mismas convenciones arquitectónicas y criterios de calidad.
+
+Su principal beneficio no es únicamente acelerar el desarrollo, sino mantener la coherencia del proyecto a medida que incorpora nuevas funcionalidades.
