@@ -1,6 +1,6 @@
 ﻿# Feria Andina
 
-Configuración inicial con dos aplicaciones y npm workspaces. La web solo muestra el nombre del proyecto; la API no tiene rutas de negocio y responde 404 a rutas no configuradas.
+Configuración inicial con dos aplicaciones y npm workspaces. La web solo muestra el nombre del proyecto; la API todavía no tiene rutas de negocio y responde `404` en JSON (`ROUTE_NOT_FOUND`) a rutas no configuradas.
 
 ## Requisitos e instalación
 
@@ -38,12 +38,12 @@ Web: `http://127.0.0.1:5173` (Vite elige otro puerto si está ocupado). API: `ht
 
 Para ejecutar `dev`, `typecheck`, `test` o `build` de una sola aplicación, usar `npm run <script> --workspace web` o `--workspace api`. Compilar antes de `preview` o `start`.
 
-Las pruebas iniciales verifican el encabezado de la web mediante renderizado estático y el 404 de Express mediante un servidor local temporal que se cierra al terminar. No requieren servicios externos ni datos reales.
+Las pruebas iniciales verifican el encabezado de la web mediante renderizado estático y el `404` de la API mediante un servidor local temporal que se cierra al terminar. No requieren servicios externos ni datos reales.
 
 ## Estructura
 
 - `web/`: React, TypeScript, Vite y Vitest; entrada `index.html`, código y pruebas en `src/`.
-- `api/`: Node.js, Express y TypeScript; `src/app.ts` configura Express, `src/server.ts` inicia el servidor, pruebas junto al código. Configuración de compilación en `tsconfig.build.json`.
+- `api/`: Node.js, Express y TypeScript; `src/app.ts` crea la aplicación con `createApp`, `src/server.ts` inicia el servidor, `src/modules/` agrupa cooperativas, productos y pedidos, y `src/shared/` contiene errores y middlewares; pruebas junto al código. Diseño en `docs/modulo2/api-pedidos.md`. Configuración de compilación en `tsconfig.build.json`.
 - `docs/comparativa-m1.md`: documento reservado para una futura comparativa.
 - `package.json` y `package-lock.json`: workspaces, scripts y dependencias fijadas.
 - `AGENTS.md`, `.github/copilot-instructions.md` y `CLAUDE.md`: instrucciones para asistentes.

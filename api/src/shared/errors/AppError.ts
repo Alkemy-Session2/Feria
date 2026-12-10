@@ -1,0 +1,67 @@
+/** Códigos técnicos de error de la API (catálogo de M2 más `INSUFFICIENT_STOCK`). */
+export type ErrorCode =
+  | 'INVALID_JSON'
+  | 'VALIDATION_ERROR'
+  | 'ORDER_NOT_FOUND'
+  | 'ROUTE_NOT_FOUND'
+  | 'INVALID_STATE_TRANSITION'
+  | 'INSUFFICIENT_STOCK'
+  | 'PAYLOAD_TOO_LARGE'
+  | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'COOPERATIVE_UNAVAILABLE'
+  | 'PRODUCT_UNAVAILABLE'
+  | 'PRODUCT_COOPERATIVE_MISMATCH'
+  | 'DUPLICATE_PRODUCT'
+  | 'AMOUNT_OUT_OF_RANGE'
+  | 'INTERNAL_ERROR';
+
+/** Detalle de un error de validación. Nunca contiene el valor recibido. */
+export interface ErrorDetail {
+  readonly field: string;
+  readonly message: string;
+}
+
+/** Mensajes predeterminados en español. No incluyen datos internos ni personales. */
+const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
+  INVALID_JSON: 'El cuerpo de la petición no es JSON válido.',
+  VALIDATION_ERROR: 'La petición contiene datos inválidos.',
+  ORDER_NOT_FOUND: 'No existe un pedido con ese identificador.',
+  ROUTE_NOT_FOUND: 'La ruta solicitada no existe.',
+  INVALID_STATE_TRANSITION: 'La transición de estado no está permitida.',
+  INSUFFICIENT_STOCK: 'No hay stock suficiente para uno o más productos.',
+  PAYLOAD_TOO_LARGE: 'El cuerpo de la petición supera el límite de 100 kB.',
+  UNSUPPORTED_MEDIA_TYPE: 'El cuerpo debe enviarse como application/json en UTF-8 y sin compresión.',
+  COOPERATIVE_UNAVAILABLE: 'La cooperativa no existe o no está activa.',
+  PRODUCT_UNAVAILABLE: 'Uno o más productos no existen o no están activos.',
+  PRODUCT_COOPERATIVE_MISMATCH: 'Todos los productos deben pertenecer a la cooperativa del pedido.',
+  DUPLICATE_PRODUCT: 'Cada producto puede aparecer en una sola línea del pedido.',
+  AMOUNT_OUT_OF_RANGE: 'El total del pedido supera el máximo admitido.',
+  INTERNAL_ERROR: 'Ocurrió un error inesperado.',
+};
+
+/** Opciones para construir un `AppError`. */
+export interface AppErrorOptions {
+  /** Mensaje específico, por ejemplo el de una transición concreta. Si se omite, se usa el predeterminado. */
+  readonly message?: string;
+  /** Solo para `VALIDATION_ERROR`. */
+  readonly details?: readonly ErrorDetail[];
+}
+
+/**
+ * Error de la aplicación, independiente de Express y de Zod.
+ * No conoce estados HTTP: la traducción está en `errorStatus.ts`.
+ */
+export class AppError extends Error {
+  readonly code: ErrorCode;
+  readonly details?: readonly ErrorDetail[];
+
+  constructor(code: ErrorCode, options: AppErrorOptions = {}) {
+    super(options.message ?? DEFAULT_MESSAGES[code]);
+    this.name = 'AppError';
+    this.code = code;
+
+    if (options.details !== undefined) {
+      this.details = options.details;
+    }
+  }
+}

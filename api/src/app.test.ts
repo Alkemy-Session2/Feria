@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { app } from './app.js';
+import { createApp } from './app.js';
 
 test('responde 404 para una ruta no configurada', async (context) => {
-  const server = app.listen(0, '127.0.0.1');
+  const server = createApp().listen(0, '127.0.0.1');
 
   context.after(async () => {
     const closed = once(server, 'close');
