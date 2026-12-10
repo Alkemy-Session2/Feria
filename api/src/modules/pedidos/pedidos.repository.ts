@@ -1,0 +1,70 @@
+import type { Cooperativa } from '../cooperativas/cooperativa.model.js';
+import type { Producto } from '../productos/producto.model.js';
+import type { EstadoPedido, Pedido } from './pedido.model.js';
+
+/** Datos que la implementación debe leer y bloquear antes de construir el pedido. */
+export interface SolicitudCreacion {
+  readonly cooperativaId: string;
+  /** Sin repetidos. */
+  readonly productoIds: readonly string[];
+}
+
+/** Catálogo leído dentro de la transacción de creación. */
+export interface CatalogoBloqueado {
+  /** `null` si la cooperativa no existe. */
+  readonly cooperativa: Cooperativa | null;
+  /** Productos encontrados, sin garantizar el orden; los inexistentes no aparecen. */
+  readonly productos: readonly Producto[];
+}
+
+/**
+ * Aplica las reglas de negocio sobre el catálogo bloqueado y devuelve el pedido completo,
+ * con los snapshots y el total. Lanza un error si alguna regla no se cumple.
+ */
+export type ConstruirPedido = (catalogo: CatalogoBloqueado) => Pedido;
+
+/** Resultado de crear un pedido. El stock insuficiente es un conflicto de negocio, no una excepción. */
+export type ResultadoCrearPedido =
+  | { readonly tipo: 'creado'; readonly pedido: Pedido }
+  | { readonly tipo: 'stockInsuficiente' };
+
+/** Resultado de un cambio de estado condicional. */
+export type ResultadoCambioEstado =
+  | { readonly tipo: 'actualizado'; readonly pedido: Pedido }
+  | { readonly tipo: 'estadoCambiado' };
+
+/** Estados a los que se llega con `actualizarEstado`; la cancelación usa `cancelar`. */
+export type EstadoActualizable = Exclude<EstadoPedido, 'cancelado'>;
+
+/** Acceso a los pedidos. Cada operación de escritura es atómica: se aplica completa o no se aplica. */
+export interface PedidosRepository {
+  /**
+   * Crea un pedido en una única transacción:
+   * 1. lee la cooperativa y los productos de `solicitud`, bloqueándolos hasta el final de la transacción
+   *    para que ninguna otra operación cambie sus datos, su estado ni su stock;
+   * 2. llama a `construir` con esos datos; si lanza, revierte y propaga el error sin cambios;
+   * 3. si algún producto no tiene stock para la cantidad de su línea, revierte y devuelve `stockInsuficiente`;
+   * 4. si no, guarda el pedido con sus líneas en el orden del array y descuenta el stock.
+   */
+  crear(solicitud: SolicitudCreacion, construir: ConstruirPedido): Promise<ResultadoCrearPedido>;
+
+  /** Devuelve el pedido con sus líneas, en su orden, y los datos del comprador (uso interno), o `null`. */
+  buscarPorId(id: string): Promise<Pedido | null>;
+
+  /**
+   * Cambia el estado solo si el actual sigue siendo `estadoEsperado`.
+   * Si cambió de forma concurrente, no modifica nada y devuelve `estadoCambiado`.
+   */
+  actualizarEstado(
+    id: string,
+    estadoEsperado: EstadoPedido,
+    estadoNuevo: EstadoActualizable,
+    actualizadoEn: Date,
+  ): Promise<ResultadoCambioEstado>;
+
+  /**
+   * Pasa el pedido a `cancelado` y repone el stock de sus líneas, solo si el estado actual
+   * sigue siendo `estadoEsperado`. Si cambió de forma concurrente, devuelve `estadoCambiado`.
+   */
+  cancelar(id: string, estadoEsperado: EstadoPedido, actualizadoEn: Date): Promise<ResultadoCambioEstado>;
+}

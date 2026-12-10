@@ -1,0 +1,52 @@
+/** Estados del pedido, en el orden del ciclo de vida. */
+export const ESTADOS_PEDIDO = ['pendiente', 'confirmado', 'entregado', 'cancelado'] as const;
+
+export type EstadoPedido = typeof ESTADOS_PEDIDO[number];
+
+/** Producto dentro de un pedido, con los datos vigentes al crearlo (R3). */
+export interface LineaPedido {
+  /** UUID en minúsculas. */
+  readonly id: string;
+  readonly productoId: string;
+  readonly nombreProducto: string;
+  /** Precio unitario histórico en centavos de ARS. */
+  readonly precioUnitarioCentavos: number;
+  /** Descuento histórico en puntos básicos, de 0 a 10000. */
+  readonly descuentoPb: number;
+  /** Unidades pedidas: entero seguro mayor que 0. */
+  readonly cantidad: number;
+}
+
+/**
+ * Compra de un comprador a una única cooperativa (R1).
+ * El orden de `lineas` es el de la petición y se conserva al persistir.
+ */
+export interface Pedido {
+  /** UUID en minúsculas. */
+  readonly id: string;
+  readonly cooperativaId: string;
+  readonly estado: EstadoPedido;
+  /** Dato personal: no se devuelve ni se registra en logs (R12). */
+  readonly compradorNombre: string;
+  /** Dato personal: no se devuelve ni se registra en logs (R12). */
+  readonly compradorContacto: string;
+  /** Al menos una línea. */
+  readonly lineas: readonly LineaPedido[];
+  /** Total oficial en centavos de ARS, calculado por el servidor (R5). */
+  readonly totalCentavos: number;
+  readonly creadoEn: Date;
+  readonly actualizadoEn: Date;
+}
+
+/** Transiciones permitidas (R9). `entregado` y `cancelado` son finales. */
+const TRANSICIONES: Readonly<Record<EstadoPedido, readonly EstadoPedido[]>> = {
+  pendiente: ['confirmado', 'cancelado'],
+  confirmado: ['entregado', 'cancelado'],
+  entregado: [],
+  cancelado: [],
+};
+
+/** Indica si R9 permite pasar de `actual` a `nuevo`. El mismo estado nunca está permitido. */
+export function puedeTransicionar(actual: EstadoPedido, nuevo: EstadoPedido): boolean {
+  return TRANSICIONES[actual].includes(nuevo);
+}
