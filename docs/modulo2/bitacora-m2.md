@@ -566,9 +566,391 @@ Claude Code.
     - Se agregó a «Nomenclatura» y a la fila de las decisiones técnicas el patrón `<módulo>.<tecnología>.repository.ts`, con el módulo en español y la tecnología y el sufijo en inglés.
 
 ### Paso 4 · Validaciones y errores
+
 - Prompt:
+
+  ~~~text
+  Comenzamos el Paso 4 de la cadena incremental de diseño de la API de pedidos de Feria Andina.
+
+  ## Rol
+
+  Actuá como arquitecto de software especializado en APIs REST, Express 5, TypeScript, validación de datos y manejo centralizado de errores.
+
+  ## Objetivo
+
+  Definir detalladamente las validaciones, las reglas de negocio y el mecanismo de manejo de errores necesarios para implementar los endpoints aprobados, respetando la arquitectura definida en el Paso 3.
+
+  Este es el último paso de diseño antes de la futura implementación.
+
+  ## Contexto
+
+  Utilizá como entradas obligatorias los resultados aprobados de los tres pasos anteriores, documentados en:
+
+  - docs/modulo2/api-pedidos.md
+  - docs/modulo2/bitacora-m2.md
+
+  Revisá también:
+
+  - AGENTS.md
+  - api/src/app.ts
+  - api/src/server.ts
+  - api/src/app.test.ts
+  - api/package.json
+  - api/tsconfig.json
+  - .agents/skills/nuevo-endpoint/SKILL.md
+
+  El proyecto utiliza Express 5, TypeScript estricto, módulos ESM y node:test.
+
+  La arquitectura aprobada es un monolito modular organizado por funcionalidades y capas, con interfaces de repositorios, adaptadores provisionales en memoria, inyección de dependencias y manejo centralizado de errores.
+
+  Los endpoints aprobados son:
+
+  - POST /api/pedidos
+  - GET /api/pedidos/:id
+  - PATCH /api/pedidos/:id/estado
+
+  Mantener todas las decisiones aprobadas en los pasos anteriores.
+
+  La elección entre validación manual y Zod permanece pendiente. Como referencia de experiencia previa, Qatu utiliza Zod para validar entradas y centralizar los errores de validación.
+
+  ## Aspectos que debe cubrir el diseño
+
+  ### 1. Mecanismo de validación
+
+  Comparar las siguientes alternativas:
+
+  - Validaciones manuales con TypeScript.
+  - Validaciones declarativas mediante Zod.
+
+  Evaluar:
+
+  - Complejidad de implementación.
+  - Validación en tiempo de ejecución.
+  - Inferencia de tipos.
+  - Validación de objetos y arrays anidados.
+  - Rechazo de campos desconocidos.
+  - Transformación y normalización de datos.
+  - Generación de errores estructurados.
+  - Facilidad de mantenimiento y pruebas.
+  - Dependencias adicionales.
+
+  Recomendar una alternativa y justificarla según el alcance del MVP.
+
+  No instalar ninguna dependencia.
+
+  ### 2. Validaciones HTTP
+
+  Definir las responsabilidades de requireJson y express.json.
+
+  Considerar:
+
+  - Content-Type ausente o no admitido.
+  - Content-Type application/json con parámetros válidos.
+  - JSON mal formado.
+  - Cuerpo ausente o vacío.
+  - Valores JSON que no sean objetos cuando el contrato exige un objeto.
+  - Límite explícito de 100kb.
+  - Errores generados por el parser de Express.
+  - Orden de ejecución de los middlewares.
+  - Rutas inexistentes.
+
+  Identificar posibles casos límite o ambigüedades del contrato sin modificarlo unilateralmente.
+
+  ### 3. Validaciones de entrada por endpoint
+
+  Definir una matriz detallada para POST /api/pedidos, GET /api/pedidos/:id y PATCH /api/pedidos/:id/estado.
+
+  Para cada campo indicar:
+
+  - Ubicación.
+  - Tipo esperado.
+  - Obligatoriedad.
+  - Restricciones.
+  - Normalización permitida.
+  - Valores válidos e inválidos.
+  - Código de error.
+  - Estado HTTP.
+  - Componente responsable de la validación.
+
+  Considerar especialmente:
+
+  - UUID válidos.
+  - Objetos y arrays obligatorios.
+  - Campos desconocidos en todos los niveles.
+  - Longitudes de nombre y contacto.
+  - Eliminación de espacios en los extremos.
+  - Cantidades enteras, positivas y seguras.
+  - Rechazo de conversiones implícitas de tipos.
+  - Los cuatro estados reconocidos del dominio.
+
+  Mantener DUPLICATE_PRODUCT como regla de negocio con HTTP 422, no como error de estructura.
+
+  ### 4. Validaciones de negocio
+
+  Definir cómo se verifican las reglas R1 a R13 dentro de los services y componentes del dominio.
+
+  Considerar:
+
+  - Existencia y disponibilidad de cooperativas.
+  - Existencia y disponibilidad de productos.
+  - Pertenencia de productos a la cooperativa.
+  - Productos repetidos.
+  - Conservación de precios y descuentos históricos.
+  - Cálculo exacto mediante BigInt.
+  - Redondeo único del total.
+  - Importes fuera del rango seguro de JavaScript.
+  - Existencia del pedido.
+  - Transiciones de estado permitidas.
+  - Actualización condicional y atómica.
+  - Conflictos por modificaciones concurrentes.
+  - Protección de datos personales.
+
+  Definir un orden de evaluación coherente cuando una petición incumple varias reglas simultáneamente.
+
+  No trasladar reglas de negocio a los controllers ni a los schemas.
+
+  ### 5. Manejo centralizado de errores
+
+  Diseñar conceptualmente las responsabilidades de:
+
+  - shared/errors/AppError.ts
+  - shared/errors/errorStatus.ts
+  - shared/middlewares/errorHandler.ts
+  - shared/middlewares/notFound.ts
+  - shared/middlewares/requireJson.ts
+
+  Mantener AppError independiente de Express.
+
+  La traducción de los códigos de error a estados HTTP debe permanecer en la capa correspondiente.
+
+  Considerar los errores de validación, los errores de negocio, los errores del parser JSON y los errores inesperados.
+
+  No exponer stack traces, detalles internos, valores recibidos ni datos personales.
+
+  Evaluar cómo manejar errores del parser no contemplados explícitamente, sin modificar el catálogo aprobado sin autorización.
+
+  ### 6. Catálogo de errores
+
+  Mantener los 13 códigos aprobados:
+
+  - INVALID_JSON
+  - VALIDATION_ERROR
+  - ORDER_NOT_FOUND
+  - ROUTE_NOT_FOUND
+  - INVALID_STATE_TRANSITION
+  - PAYLOAD_TOO_LARGE
+  - UNSUPPORTED_MEDIA_TYPE
+  - COOPERATIVE_UNAVAILABLE
+  - PRODUCT_UNAVAILABLE
+  - PRODUCT_COOPERATIVE_MISMATCH
+  - DUPLICATE_PRODUCT
+  - AMOUNT_OUT_OF_RANGE
+  - INTERNAL_ERROR
+
+  Para cada código indicar:
+
+  - Estado HTTP.
+  - Condición que lo genera.
+  - Componente responsable.
+  - Mensaje de respuesta en español.
+  - Si admite details.
+  - Ejemplo JSON completo.
+
+  Mantener la estructura uniforme:
+
+  { code, message, details? }
+
+  Los elementos de details deben utilizar field y message.
+
+  ### 7. Estrategia de pruebas
+
+  Proponer una matriz de casos de prueba para validar el comportamiento de los tres endpoints.
+
+  Incluir:
+
+  - Casos exitosos.
+  - Campos ausentes.
+  - Tipos incorrectos.
+  - Valores límite.
+  - Campos desconocidos.
+  - JSON inválido.
+  - Content-Type no admitido.
+  - Cuerpos demasiado grandes.
+  - Productos inexistentes o inactivos.
+  - Productos repetidos.
+  - Productos de diferentes cooperativas.
+  - Importes fuera de rango.
+  - Pedidos inexistentes.
+  - Transiciones inválidas.
+  - Actualizaciones concurrentes.
+  - Errores inesperados.
+  - Ausencia de datos personales en respuestas y errores.
+
+  Diferenciar las pruebas unitarias, de integración HTTP y de los adaptadores en memoria.
+
+  No implementar las pruebas todavía.
+
+  ## Restricciones
+
+  - Mantener el modelo de datos aprobado.
+  - Mantener los contratos HTTP aprobados.
+  - Mantener la arquitectura aprobada.
+  - Mantener las reglas R1 a R13.
+  - No incorporar nuevos endpoints.
+  - No seleccionar una base de datos definitiva.
+  - No incorporar autenticación, pagos ni stock.
+  - Mantener la API limitada al entorno local.
+  - No modificar decisiones anteriores sin identificar y justificar la necesidad.
+  - No implementar código.
+  - No crear archivos de implementación.
+  - No instalar dependencias.
+  - No modificar package.json.
+  - No modificar los documentos existentes todavía.
+  - No modificar las skills.
+  - No ejecutar git add, commit, push ni merge.
+
+  ## Formato
+
+  Presentá el resultado con la siguiente estructura:
+
+  1. Comparación entre validación manual y Zod.
+  2. Alternativa recomendada y justificación.
+  3. Flujo de validación por capas.
+  4. Matriz de validaciones HTTP.
+  5. Matriz de validaciones de entrada por endpoint.
+  6. Matriz de reglas de negocio y componentes responsables.
+  7. Diseño del manejo centralizado de errores.
+  8. Catálogo completo de errores con ejemplos JSON.
+  9. Matriz de casos de prueba.
+  10. Decisiones pendientes, alternativas, inconsistencias y riesgos.
+
+  Incluí un diagrama Mermaid que represente el flujo de validación y manejo de errores.
+
+  Diferenciá los requisitos originales, las decisiones previamente aprobadas y las nuevas propuestas.
+
+  Presentá el resultado únicamente en la conversación y esperá mi revisión y aprobación antes de actualizar docs/modulo2/api-pedidos.md y docs/modulo2/bitacora-m2.md.
+  ~~~
+
+- Verificaciones de la IA:
+  - Antes de proponer, con scripts fuera del repositorio y el Express 5.3.0 instalado (body-parser 2.4.0, Node 22.15.0), con la configuración `express.json({ limit: '100kb' })`:
+    - `application/json` con `charset=utf-8` o en mayúsculas se parsea; `charset=latin1` da `charset.unsupported` (415); `application/merge-patch+json`, `text/plain` y la falta de `Content-Type` dejan `req.body` como `undefined`.
+    - `Content-Length: 0` produce `{}`; un cuerpo con solo espacios o mal formado da `entity.parse.failed` (400); con el modo estricto por defecto, los primitivos en el nivel superior dan `entity.parse.failed` y, en el caso de un string, el mensaje del error incluye el texto recibido; los arrays se aceptan.
+    - Las claves duplicadas conservan el último valor; `__proto__` queda como propiedad propia; un cuerpo mayor al límite da `entity.too.large` (413); `Content-Encoding` desconocido da `encoding.unsupported` (415).
+    - Una petición con `Content-Type` JSON y sin cuerpo deja `req.body` como `undefined`, y `req.is()` devuelve `null`.
+    - En el enrutador: `OPTIONS` responde `200` en texto con `Allow`; los métodos no definidos llegan a `notFound`; se aceptan mayúsculas y barra final; `HEAD` funciona sobre GET; la query se ignora; una codificación porcentual inválida en `:id` produce un `URIError` con estado 400 cuyo mensaje incluye el valor recibido.
+  - Después de la revisión, antes de documentar, con `express.json({ limit: '100kb', strict: false, inflate: false })`:
+    - Los strings, números, booleanos, `null` y arrays en el nivel superior se entregan a los schemas; `{}` y `Content-Length: 0` producen `{}`; un cuerpo con solo espacios o mal formado sigue dando `entity.parse.failed`.
+    - Un cuerpo de 102 400 bytes se acepta y uno de 102 401 da `entity.too.large`.
+    - `gzip` da `encoding.unsupported` (415) e `identity` se acepta.
+    - El parser acepta `charset=utf-16le`, `application/json;;` y `application/json; charset`, ignora `application/json x` y rechaza `charset=latin1`.
+    - El `URIError` de decodificación de `:id` aparece también con métodos no definidos (`DELETE`) y antes de `requireJson`; un `URIError` nativo de `decodeURIComponent` no tiene la propiedad `status`.
+    - `util.MIMEType` de Node acepta `application/json;;` y `charset` sin valor, y con `charset` repetido conserva el primero; rechaza `application/json x`, listas y valores vacíos.
+  - Zod no está instalado: ningún comportamiento de Zod se verificó experimentalmente.
+  - Los diagramas Mermaid no se validaron con una herramienta.
+
+- Qué propuso la IA:
+  - Comparación entre validación manual y Zod, con la recomendación de Zod 4 y un adaptador en `shared/validation.ts`, lo que cambia el comentario del árbol del Paso 3 («solo si el Paso 4 elige validación manual»).
+  - Flujo de validación por capas, precedencia de errores y diagrama de flujo.
+  - `requireJson` comparando solo el tipo de medio, obtenido dividiendo el encabezado por `;`, sin usar `req.is()`; parser con el modo estricto por defecto.
+  - Matrices de validaciones HTTP y de entrada por endpoint, con UUID canónico normalizado a minúsculas, `trim`, rechazo de conversiones implícitas y `field: "body"`.
+  - Matriz de reglas de negocio con un orden de evaluación para POST y PATCH.
+  - Diseño del `AppError`, `errorStatus`, `requireJson`, `notFound` y `errorHandler`, con la clasificación de los errores del parser dentro del catálogo y la traducción de cualquier `URIError` con estado 400 a `VALIDATION_ERROR` en `id`.
+  - Registro de los errores `500` con el código, el método, el patrón de ruta, `err.name` y las líneas del stack trace sin la primera.
+  - Catálogo con mensajes en español y ejemplos JSON, y una matriz de casos de prueba unitarios, de integración HTTP y del adaptador en memoria.
+  - Decisiones pendientes PD4-1 a PD4-12, inconsistencias y riesgos.
+
 - Qué revisé:
+  - Las decisiones PD4-1 a PD4-12.
+  - La configuración del parser JSON y la separación entre sintaxis y estructura.
+  - La comprobación del tipo de medio, el charset y la codificación de contenido.
+  - El uso de Zod: schemas estrictos, conversiones, adaptador, mensajes y campos desconocidos.
+  - Las responsabilidades del manejo centralizado de errores y su coherencia con los diagramas del Paso 3.
+  - La identificación de los `URIError`.
+  - El contenido de los registros de errores.
+  - Los comportamientos adicionales de Express.
+  - El orden de las reglas de negocio y la concurrencia en la creación.
+  - La matriz de pruebas.
+
+- Decisiones aprobadas:
+
+  | Decisión | Resultado |
+  |---|---|
+  | Diseño general | Se aprueba el diseño de validaciones y manejo centralizado de errores, con las correcciones de la tabla siguiente. Se mantienen el modelo, los contratos, las reglas y la arquitectura aprobados. |
+  | PD4-1 | Zod 4 como mecanismo de validación. La instalación queda para la implementación y requiere autorización explícita. |
+  | PD4-2 | `shared/validation.ts` como adaptador entre Zod y `AppError`. |
+  | PD4-3 | UUID con formato canónico hexadecimal, sin versión ni variante específicas, normalizado a minúsculas. |
+  | PD4-4 | Longitud en puntos de código Unicode después del `trim`; rechazo de caracteres de control; sin normalización NFC. Documentar el mecanismo, porque las validaciones de longitud predeterminadas pueden usar unidades UTF-16. |
+  | PD4-5 | `field: "body"` cuando el cuerpo no es un objeto o está ausente. |
+  | PD4-6 | Clasificación de los errores del parser, con las correcciones HTTP. |
+  | PD4-7 | Orden de evaluación de las reglas de negocio: `DUPLICATE_PRODUCT`, `COOPERATIVE_UNAVAILABLE`, `PRODUCT_UNAVAILABLE`, `PRODUCT_COOPERATIVE_MISMATCH`, `AMOUNT_OUT_OF_RANGE` y creación atómica. |
+  | PD4-8 | Mensaje específico para los conflictos por modificaciones concurrentes. |
+  | PD4-9 | Registros estructurados y seguros, con las restricciones de la tabla siguiente. |
+  | PD4-10 | Mensajes predeterminados centralizados en `AppError.ts`. |
+  | PD4-11 | Estados del pedido sin normalizar: deben coincidir exactamente con los cuatro reconocidos. |
+  | PD4-12 | Los parámetros de query no utilizados se ignoran. |
+  | Comportamientos de Express | Se aprueban y documentan: `HEAD` automático sin cuerpo, `OPTIONS` automático como excepción explícita al formato JSON, `404` para métodos no definidos sin cambiar el catálogo, rutas con mayúsculas y barra final, último valor de claves duplicadas como limitación del parser estándar y query ignorada. |
+
 - Qué corregí y por qué:
+
+  | Propuesta de la IA | Corrección | Motivo |
+  |---|---|---|
+  | `express.json({ limit: '100kb' })` con el modo estricto por defecto: los primitivos en el nivel superior daban `INVALID_JSON` y los arrays, `VALIDATION_ERROR`. | `express.json({ limit: '100kb', strict: false, inflate: false })`. JSON sintácticamente inválido: `400 INVALID_JSON`. JSON válido que no es objeto (strings, números, booleanos, `null` y arrays): `400 VALIDATION_ERROR` con `field: "body"`. Objeto vacío: detalles de los campos obligatorios. Cuerpo ausente con `Content-Type` válido: `400 VALIDATION_ERROR`. `Content-Type` ausente o no admitido: `415`. | El parser debe comprobar la sintaxis JSON y los schemas, la estructura de los datos. |
+  | Cuerpos comprimidos admitidos con `gzip`, por la opción por defecto del parser. | No admitir cuerpos comprimidos en el MVP; las codificaciones de contenido no admitidas dan `415`. | Decisión de la revisión para el MVP. |
+  | `requireJson` comparando el tipo de medio obtenido al dividir el encabezado por `;`, sin controlar el charset. | Admitir `application/json` con UTF-8, rechazar otros charsets y definir cómo comprobar el tipo de medio y sus parámetros sin depender solo de dividir por `;`. | Dividir el encabezado permite aceptar encabezados mal formados. |
+  | Zod con objetos estrictos, sin detallar cómo tratar `__proto__` ni las claves desconocidas arbitrarias. | Verificar durante la implementación el tratamiento de propiedades desconocidas, incluida `__proto__`, sin asumir que Zod las rechaza; no copiar mensajes internos de Zod ni valores recibidos; usar mensajes controlados en español; documentar cómo representar las rutas de campos desconocidos sin exponer claves arbitrarias. | Las claves arbitrarias pueden contener datos sensibles, y Zod no está instalado ni verificado. |
+  | `requireJson` y `notFound` delegando en el `errorHandler`, con la tabla de responsabilidades del Paso 3 que decía que respondían. | Ambos delegan sus errores al `errorHandler` y la tabla del Paso 3 se actualiza para coincidir con los diagramas. | Coherencia entre la tabla y los diagramas. |
+  | Cualquier `URIError` con estado 400 traducido a `VALIDATION_ERROR` en `id`. | Limitar ese tratamiento a errores de decodificación de parámetros de ruta que puedan identificarse correctamente. | No clasificar indiscriminadamente cualquier `URIError` interno como un error del cliente. |
+  | Errores de transporte traducidos a `400 INVALID_JSON`. | Documentar que no siempre es posible devolver una respuesta JSON si la conexión ya fue interrumpida. | Pedido en la revisión. |
+  | Registro de los `500` con `err.name` y las líneas del stack trace sin la primera. | Registrar solo el código de error, el método HTTP y el patrón de ruta conocido, cuando esté disponible. No registrar mensajes de excepciones, stack traces, cuerpos, encabezados, query strings, URL completas ni datos personales. | Registrar líneas del stack trace no garantiza la ausencia de información sensible. |
+  | Concurrencia entre la lectura del catálogo y la creación como riesgo aceptado para el proceso local. | Documentarla como limitación futura, a revisar al incorporar persistencia real y operaciones de modificación del catálogo. | Pedido en la revisión. |
+  | Matriz de pruebas propuesta. | Mantenerla y agregar casos de primitivos en el nivel superior, charset distinto de UTF-8, cuerpos comprimidos, `Content-Type` mal formado, Unicode y caracteres de control, campos desconocidos potencialmente sensibles, `__proto__`, excepciones con mensajes de varias líneas con datos personales ficticios, concurrencia mediante PATCH por HTTP, `HEAD` y `OPTIONS`, y límites exactos del tamaño del cuerpo. Diferenciar las pruebas planificadas de las verificaciones ejecutadas. | Pedido en la revisión. |
+
+  Se mantuvieron sin cambios: los 13 códigos del catálogo, `AppError` independiente de Express (y ahora también de Zod), `errorStatus.ts` como tabla exhaustiva, el tratamiento de `headersSent` y de los errores inesperados, las reglas de negocio, las transiciones, el cálculo con `BigInt`, el redondeo único, los precios históricos y la actualización condicional.
+
+- Decisiones de detalle que tomó la IA al documentar (aprobadas en la aprobación final):
+  - Gramática cerrada de `requireJson`: solo `application/json` y `application/json; charset=utf-8` (valor con o sin comillas, sin distinguir mayúsculas). Se rechazan `utf8`, los parámetros distintos de `charset`, el `charset` repetido y los parámetros vacíos. Se descartaron `util.MIMEType`, por permisivo, y el paquete `content-type`, que requeriría una dependencia directa.
+  - Campos desconocidos: ruta completa solo para una lista cerrada de nombres del modelo y del contrato (que mantiene el ejemplo aprobado `lineas[1].precio`); cualquier otra clave, incluida `__proto__`, se informa en el objeto que la contiene con «Contiene campos no permitidos.».
+  - Caracteres de control: categoría Unicode `Cc`, comprobada después del `trim`.
+  - Mensajes nuevos de los detalles: «Debe ser un objeto JSON.», «No puede contener caracteres de control.», «Contiene campos no permitidos.» y «Valor inválido.» para cualquier problema sin mensaje controlado.
+  - Identificación de la decodificación de `:id`: `URIError`, propiedad propia `status` igual a `400` y mensaje que empieza con `Failed to decode param`.
+  - Patrón de ruta del registro: prefijo constante `/api/pedidos` seguido de `req.route.path`; si no hay ruta asociada, se omite.
+  - `Content-Length: 0` se informa con los campos obligatorios faltantes, porque el parser lo entrega como `{}`; la petición sin cuerpo usa `field: "body"`.
+  - Mensaje de `UNSUPPORTED_MEDIA_TYPE` ajustado a «El cuerpo debe enviarse como application/json en UTF-8 y sin compresión.».
+  - Archivos de prueba agregados al árbol: `validation.test.ts`, `requireJson.test.ts` y `errorHandler.test.ts`. La prueba de PATCH concurrentes por HTTP inyecta los adaptadores en memoria.
+  - Ajustes de coherencia en la sección 3 (convención de formato y de `details`, filas de `VALIDATION_ERROR` y `UNSUPPORTED_MEDIA_TYPE`, referencia al límite) y en la sección 4 (árbol, responsabilidades, cadena de procesamiento, ramas del parser en los diagramas de secuencia y estrategia de pruebas).
+
+- Limitaciones y decisiones pendientes:
+  - Instalación de Zod: requiere autorización explícita; sus comportamientos deben verificarse con pruebas antes de escribir los schemas.
+  - Casos verificados con la configuración anterior del parser: deben confirmarse con `strict: false` e `inflate: false`.
+  - Los errores `422` no indican qué línea o producto falló, porque `details` solo existe en `VALIDATION_ERROR`.
+  - `OPTIONS` responde fuera del formato JSON; las claves duplicadas se aceptan sin aviso.
+  - Una codificación inválida en `:id` responde `400` aunque el método no esté definido; su identificación depende del comportamiento interno del router de Express.
+  - Los errores de transporte pueden quedar sin respuesta JSON.
+  - Sin mensajes ni stack traces en los registros, el diagnóstico de un fallo requiere reproducirlo localmente.
+  - Concurrencia entre la lectura del catálogo y la creación: limitación futura.
+  - Control de acceso e idempotencia del POST: siguen pendientes.
+
+- Aprobación final:
+  - Se aprobaron el diseño del Paso 4, las correcciones aplicadas en `api-pedidos.md` y las ocho decisiones de detalle que tomó la IA al documentar:
+    1. La gramática cerrada del `Content-Type`: `application/json` y `application/json; charset=utf-8`, sin distinguir mayúsculas y con el valor del charset entre comillas o sin ellas.
+    2. Las rutas completas de las claves desconocidas solo para la lista cerrada de nombres conocidos; para cualquier otra clave, la ruta del objeto contenedor y el mensaje «Contiene campos no permitidos.».
+    3. El rechazo de los caracteres de control de la categoría Unicode `Cc` después del `trim`.
+    4. Los nuevos mensajes de validación y el mensaje actualizado de `UNSUPPORTED_MEDIA_TYPE`.
+    5. El mecanismo para identificar los errores de decodificación de parámetros de ruta. Se pidió documentar explícitamente que depende del comportamiento interno del router de Express y que deberá verificarse mediante pruebas de regresión al actualizar la dependencia.
+    6. El registro del patrón de ruta conocido, sin identificadores, parámetros ni URL completas; si no existe una ruta asociada, el campo se omite.
+    7. La diferenciación entre cuerpo vacío y cuerpo ausente, con `400 VALIDATION_ERROR` en ambos casos.
+    8. Los archivos de prueba `validation.test.ts`, `requireJson.test.ts` y `errorHandler.test.ts`, y el uso de los adaptadores en memoria para las pruebas de concurrencia mediante peticiones HTTP PATCH.
+  - Cambios aplicados en `api-pedidos.md`:
+    - En la sección 5 se explicitó que la identificación de los errores de decodificación depende del comportamiento interno del router de Express y debe verificarse con pruebas de regresión al actualizar la dependencia.
+    - Se aclaró que el patrón de ruta registrado no incluye identificadores, valores de parámetros ni la URL completa.
+    - Se agregaron a «Limitaciones y verificaciones pendientes» de la sección 5 las filas de implementación, almacenamiento y diagramas Mermaid, y se completaron las de Zod y control de acceso.
+  - Estado documentado al cerrar el paso:
+    - La matriz de 62 casos o grupos de pruebas es una planificación: ninguno está implementado ni ejecutado.
+    - Zod 4 todavía no está instalado ni fue verificado experimentalmente.
+    - Los diagramas Mermaid no se validaron con una herramienta.
+    - El almacenamiento en memoria es provisional.
+    - El control de acceso sigue pendiente y la API no está preparada para exposición pública.
+    - La implementación corresponde a la siguiente actividad.
 
 ## Una decisión que tomó el equipo (y no la IA)
 
