@@ -127,9 +127,174 @@ Claude Code.
   - El diagrama Mermaid no se validó con herramientas: la CLI de Mermaid no está instalada en el proyecto y no se instaló.
 
 ### Paso 2 · Contrato de endpoints
+
 - Prompt:
+
+  ~~~text
+  Comenzamos el Paso 2 de la cadena incremental de diseño de la API de pedidos de Feria Andina.
+
+  ## Rol
+
+  Actuá como arquitecto de software especializado en diseño de APIs REST con Express y TypeScript.
+
+  ## Objetivo
+
+  Definir el contrato de los endpoints necesarios para crear pedidos, consultar un pedido por su identificador y modificar su estado.
+
+  ## Contexto
+
+  Utilizá como entrada obligatoria el modelo de datos aprobado en el Paso 1, documentado en:
+
+  - docs/modulo2/api-pedidos.md
+  - docs/modulo2/bitacora-m2.md
+
+  Revisá también AGENTS.md y las convenciones actuales del repositorio.
+
+  El modelo de datos, las relaciones y las reglas de negocio aprobadas en el Paso 1 deben mantenerse.
+
+  Como decisión arquitectónica del equipo, utilizaremos los patrones de Qatu adaptados a Feria Andina. Para los contratos HTTP, considerá las siguientes convenciones:
+
+  - Recursos bajo el prefijo /api.
+  - Respuestas exitosas con una estructura uniforme: { data: ... }.
+  - Respuestas de error con una estructura uniforme: { code, message, details? }.
+  - Códigos de estado HTTP acordes con el resultado de cada operación.
+  - Separación entre el contrato HTTP y las reglas de negocio internas.
+
+  ## Endpoints requeridos
+
+  Diseñá los contratos de:
+
+  - POST /api/pedidos
+  - GET /api/pedidos/:id
+  - PATCH /api/pedidos/:id/estado
+
+  ## Restricciones
+
+  - Respetar todas las decisiones aprobadas en el Paso 1.
+  - No modificar el modelo de datos sin identificar y justificar previamente la necesidad.
+  - No aceptar precios, descuentos ni totales calculados por el cliente como valores autorizados.
+  - El servidor debe calcular los importes utilizando los datos vigentes de los productos.
+  - Los importes expuestos mediante JSON deben ser enteros seguros compatibles con number.
+  - Respetar las transiciones de estado aprobadas.
+  - No exponer datos personales innecesariamente.
+  - Identificar las limitaciones relacionadas con el control de acceso pendiente, especialmente para consultar pedidos y modificar su estado.
+  - No incorporar endpoints adicionales sin justificar su necesidad.
+  - No seleccionar un motor de persistencia.
+  - No incorporar autenticación, pagos ni control de stock como requisitos ya aprobados.
+  - No desarrollar todavía la estructura interna de Express.
+  - No implementar código ni instalar dependencias.
+  - No modificar archivos todavía.
+  - No ejecutar git add, commit, push ni merge.
+  - No avanzar al Paso 3.
+
+  ## Formato
+
+  Para cada endpoint, presentá:
+
+  1. Método HTTP y ruta.
+  2. Objetivo y comportamiento.
+  3. Parámetros de ruta, query y body, según corresponda.
+  4. Tabla de campos con tipos, obligatoriedad y restricciones.
+  5. Ejemplo JSON de petición.
+  6. Ejemplo JSON de respuesta exitosa.
+  7. Código HTTP de éxito.
+  8. Posibles errores, códigos HTTP y condiciones que los generan.
+  9. Reglas de negocio del Paso 1 relacionadas con la operación.
+
+  Incluí además:
+
+  - Una tabla resumen de los tres endpoints.
+  - Las convenciones generales de las respuestas.
+  - Un ejemplo completo del flujo de creación, consulta y cambio de estado de un pedido.
+  - Las decisiones pendientes, alternativas y posibles inconsistencias detectadas.
+
+  Diferenciá los requisitos confirmados de las nuevas propuestas.
+
+  Presentá el resultado únicamente en la conversación y esperá mi revisión y aprobación antes de actualizar api-pedidos.md y bitacora-m2.md.
+  ~~~
+
+- Requisitos originales del paso:
+  - Los tres endpoints de la plantilla: `POST /api/pedidos`, `GET /api/pedidos/:id` y `PATCH /api/pedidos/:id/estado`.
+  - Las convenciones de Qatu indicadas en el prompt: prefijo `/api`, `{ data }`, `{ code, message, details? }`, códigos HTTP acordes y separación entre contrato y reglas de negocio.
+  - El modelo y las reglas del Paso 1, sin cambios.
+
+- Qué propuso la IA:
+  - Los contratos de los tres endpoints, sin cambios en el modelo de datos.
+  - Códigos de error en español (por ejemplo, `PEDIDO_NO_ENCONTRADO`) y `details` con `campo` y `mensaje`.
+  - Datos del comprador solo en la respuesta del POST.
+  - Validación de `estado` limitada a `confirmado`, `entregado` y `cancelado`, con `pendiente` tratado como transición inválida.
+  - `413` solo en POST y ningún caso para un tipo de contenido no admitido.
+  - El ejemplo de respuesta de PATCH con las líneas abreviadas mediante un texto de relleno.
+  - Las decisiones pendientes PD1 a PD11 y las inconsistencias I1 a I5.
+
 - Qué revisé:
+  - Los tres endpoints y la conservación del modelo del Paso 1.
+  - Las decisiones PD1 a PD11.
+  - La convención de errores frente a la arquitectura de Qatu.
+  - El formato de la respuesta 404 para rutas inexistentes (I1).
+  - La validación del estado y el tratamiento de `pendiente`.
+  - Los códigos 413 y 415 y el encabezado `Location`.
+  - El criterio entre 400, 409 y 422.
+  - La representación del pedido en las respuestas y la completitud de los ejemplos.
+  - La diferencia entre `calcularTotal` del frontend y el total de la API (I2).
+
+- Decisiones aprobadas:
+
+  | Decisión | Resultado |
+  |---|---|
+  | Endpoints | Se aprueban los tres. El modelo del Paso 1 se mantiene. |
+  | PD1 | `cooperativaId` obligatorio al crear un pedido. |
+  | PD2 | Rechazar campos desconocidos con `400`, incluidos los anidados. |
+  | PD3 | `400` para validación, `409` para conflictos de estado y `422` para reglas de negocio. |
+  | PD4 | Modificada: los datos del comprador no se devuelven en ninguno de los tres endpoints, tampoco en POST; se almacenan internamente. |
+  | PD5 | `moneda` con el valor constante `ARS` en las respuestas. |
+  | PD6 | Validar solo la longitud del contacto, sin formato específico por ahora. |
+  | PD7 | `400` cuando el UUID tiene formato inválido. |
+  | PD8 | API limitada al entorno local hasta definir el control de acceso; no está preparada para exposición pública. |
+  | PD9 | Sin endpoints de productos ni cooperativas; documentar la limitación para el frontend. |
+  | PD10 | Documentar el riesgo de pedidos duplicados; la idempotencia del POST queda pendiente. |
+  | PD11 | No exponer subtotales redondeados por línea. |
+  | I1 | Formato JSON uniforme para las rutas inexistentes, en lugar del HTML de Express. |
+
 - Qué corregí y por qué:
+
+  | Propuesta de la IA | Corrección | Motivo |
+  |---|---|---|
+  | Códigos de error en español; `details` con `campo` y `mensaje`. | Códigos técnicos en inglés, en mayúsculas y con snake_case, con la lista definida por el equipo (`INVALID_JSON`, `VALIDATION_ERROR`, `ORDER_NOT_FOUND`, etc.); mensajes en español; `details` con `field` y `message`. | Mantener las convenciones arquitectónicas de Qatu. |
+  | Datos del comprador en la respuesta del POST. | No devolverlos en ningún endpoint. | No exponer datos personales (PD4 modificada). |
+  | `estado` validado solo contra `confirmado`, `entregado` y `cancelado`. | Reconocer los cuatro estados del dominio: un estado desconocido da `400`, y una transición no permitida da `409`, incluidos volver a `pendiente` o pedir el mismo estado. | Corregir la inconsistencia con el estado `pendiente`. |
+  | `413` solo en POST. | `413` en POST y PATCH. | La propuesta solo lo contemplaba en POST. |
+  | Sin caso para un tipo de contenido no admitido. | `415 UNSUPPORTED_MEDIA_TYPE` cuando una petición que requiere JSON usa otro tipo de contenido. | La propuesta no lo contemplaba. |
+  | Criterio general entre 400, 409 y 422. | Precisarlo en una tabla. | Pedido en la revisión. |
+  | Ejemplos con formas distintas y una línea de relleno en PATCH. | Una representación común del pedido para POST, GET y PATCH, y ejemplos JSON completos. | No usar textos de relleno como elementos de `lineas`. |
+  | Diferencia de `calcularTotal` listada como inconsistencia. | Documentar que `calcularTotal` puede diferir por usar coma flotante y que el total oficial es siempre el de la API. | Pedido en la revisión. |
+
+  Se mantuvieron el encabezado `Location` en la respuesta `201`, los importes históricos, los enteros seguros, el cálculo oficial del backend y el requisito de atomicidad del cambio de estado, sin elegir persistencia.
+
+- Limitaciones y decisiones pendientes:
+  - Control de acceso: sin definir; cualquiera con el UUID puede consultar o cambiar el estado de un pedido.
+  - Persistencia: sin motor elegido; de ella depende el mecanismo de atomicidad del PATCH.
+  - Idempotencia del POST: pendiente; existe riesgo de pedidos duplicados.
+  - Integración con el frontend: sin endpoints de productos y cooperativas, la web no puede obtener desde la API los datos para armar un pedido.
+  - Datos del comprador: ni el comprador ni la cooperativa pueden recuperarlos desde la API.
+  - Formato del contacto: solo se valida la longitud.
+  - Límite concreto del cuerpo y configuración del parser JSON: para los Pasos 3 y 4 y la implementación.
+  - Observación de la IA sin decisión en la revisión: `docs/referencias-arquitectura.md` está vacío, así que las convenciones de Qatu solo constan en los prompts (I4).
+
+- Aprobación final:
+  - Se aprobaron el contrato del Paso 2 y las correcciones aplicadas en `api-pedidos.md`.
+  - Se aprobó la corrección del ejemplo de diferencia de redondeo con `calcularTotal`. La IA había usado `2.135`, un valor imposible en la API porque los precios son enteros en centavos. Se reemplazó por un producto de 427 centavos con 50 % de descuento, que da `2.13` en `calcularTotal` y 214 centavos en la API.
+  - Decisión sobre `DUPLICATE_PRODUCT`: se mantiene en `422`, porque corresponde al incumplimiento de una regla de negocio aprobada en el Paso 1. La IA lo había dejado en `422`, pero planteó la duda de si debía ser `400`.
+  - Corrección del criterio de clasificación de errores:
+
+    | Propuesta de la IA | Corrección | Motivo |
+    |---|---|---|
+    | `400` para errores detectables sin consultar datos guardados; `422` para reglas de negocio. | `400` para errores de estructura, tipos, formatos y restricciones del contrato de entrada; `409` para conflictos con el estado actual del recurso; `422` para peticiones estructuralmente válidas que incumplen reglas de negocio, consulten o no datos almacenados. | La clasificación no debe depender de si una validación necesita acceder a la persistencia. |
+
+  - Cambios aplicados en `api-pedidos.md`:
+    - Se reescribieron las filas `400` y `422` de «Criterio de códigos de estado».
+    - Se agregó una nota con el caso de `DUPLICATE_PRODUCT` como ejemplo.
+    - Se actualizó la fila «Códigos de estado» de las decisiones técnicas.
 
 ### Paso 3 · Estructura en Express
 - Prompt:
