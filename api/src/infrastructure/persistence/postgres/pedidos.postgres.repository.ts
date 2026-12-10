@@ -139,6 +139,42 @@ async function enTransaccion<T>(pool: pg.Pool, operacion: (cliente: pg.PoolClien
   }
 }
 
+/** Columnas paralelas de las líneas para `unnest`, en el orden del array (que define `posicion`). */
+interface ColumnasDeLineas {
+  ids: string[];
+  productoIds: string[];
+  posiciones: number[];
+  nombresProducto: string[];
+  preciosUnitariosCentavos: number[];
+  descuentosPb: number[];
+  cantidades: number[];
+}
+
+/** Recorre las líneas una sola vez y separa cada atributo en su propia columna. */
+function columnasDeLineas(lineas: readonly LineaPedido[]): ColumnasDeLineas {
+  const columnas: ColumnasDeLineas = {
+    ids: [],
+    productoIds: [],
+    posiciones: [],
+    nombresProducto: [],
+    preciosUnitariosCentavos: [],
+    descuentosPb: [],
+    cantidades: [],
+  };
+
+  lineas.forEach((linea, posicion) => {
+    columnas.ids.push(linea.id);
+    columnas.productoIds.push(linea.productoId);
+    columnas.posiciones.push(posicion);
+    columnas.nombresProducto.push(linea.nombreProducto);
+    columnas.preciosUnitariosCentavos.push(linea.precioUnitarioCentavos);
+    columnas.descuentosPb.push(linea.descuentoPb);
+    columnas.cantidades.push(linea.cantidad);
+  });
+
+  return columnas;
+}
+
 async function leerLineas(ejecutor: pg.Pool | pg.PoolClient, pedidoId: string): Promise<FilaLinea[]> {
   const { rows } = await ejecutor.query<FilaLinea>(
     `SELECT ${COLUMNAS_LINEA} FROM lineas_pedido WHERE pedido_id = $1 ORDER BY posicion`,
@@ -186,6 +222,8 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
         }
 
         // 4. Pedido, líneas en el orden del array y descuento de stock.
+        const columnas = columnasDeLineas(pedido.lineas);
+
         await cliente.query(
           `INSERT INTO pedidos (${COLUMNAS_PEDIDO}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
           [
@@ -203,13 +241,13 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
              AS linea(id, producto_id, posicion, nombre_producto, precio_unitario_centavos, descuento_pb, cantidad)`,
           [
             pedido.id,
-            pedido.lineas.map((linea) => linea.id),
-            pedido.lineas.map((linea) => linea.productoId),
-            pedido.lineas.map((_linea, posicion) => posicion),
-            pedido.lineas.map((linea) => linea.nombreProducto),
-            pedido.lineas.map((linea) => linea.precioUnitarioCentavos),
-            pedido.lineas.map((linea) => linea.descuentoPb),
-            pedido.lineas.map((linea) => linea.cantidad),
+            columnas.ids,
+            columnas.productoIds,
+            columnas.posiciones,
+            columnas.nombresProducto,
+            columnas.preciosUnitariosCentavos,
+            columnas.descuentosPb,
+            columnas.cantidades,
           ],
         );
 
@@ -220,11 +258,7 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
            SET stock = producto.stock - linea.cantidad, actualizado_en = $3
            FROM unnest($1::uuid[], $2::bigint[]) AS linea(producto_id, cantidad)
            WHERE producto.id = linea.producto_id AND producto.stock >= linea.cantidad`,
-          [
-            pedido.lineas.map((linea) => linea.productoId),
-            pedido.lineas.map((linea) => linea.cantidad),
-            pedido.creadoEn,
-          ],
+          [columnas.productoIds, columnas.cantidades, pedido.creadoEn],
         );
 
         if (descuento.rowCount !== pedido.lineas.length) {

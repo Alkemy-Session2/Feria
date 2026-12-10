@@ -370,6 +370,59 @@ El reporte completo está en `docs/evidencias/m4/coverage-api.txt`. Totales: 85,
 - Las pruebas concurrentes verifican invariantes, pero no garantizan que las peticiones se hayan solapado en la base en cada ejecución.
 - La auditoría de seguridad, los refactors y el resto de las actividades de M4 no se iniciaron.
 
+## Refactors
+
+Archivo analizado: `api/src/infrastructure/persistence/postgres/pedidos.postgres.repository.ts`, con la skill `refactor-seguro`. Los números de línea del diagnóstico son los del archivo antes del primer refactor.
+
+### Diagnóstico de code smells
+
+| Id | Code smell | Ubicación | Problema | Riesgo del refactor | Decisión |
+|---|---|---|---|---|---|
+| S1 | Listas paralelas de columnas repetidas (Data Clumps / Shotgun Surgery) | `crear`, líneas 197–228 | El array de líneas se recorría 9 veces con `map`, y `productoId` y `cantidad` se calculaban dos veces. Cada columna de `lineas_pedido` aparece en tres listas posicionales que deben coincidir (tipos de `unnest`, alias y parámetros), y un desorden entre columnas del mismo tipo no lo detecta el compilador. | Bajo | Aprobado: primer refactor. |
+| S2 | Invariante de orden de bloqueos duplicado en SQL literal | `crear` (166–169) y `cancelar` (279–282) | `WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE` está escrito dos veces; solo un comentario las vincula, y ninguna prueba falla si se desalinean. | Bajo | Pospuesto: impacto menor sobre la mantenibilidad. |
+| S3 | Método extenso con varios niveles de abstracción (Long Method) | `crear`, líneas 159–236 | 78 líneas en cuatro pasos numerados que mezclan la orquestación transaccional, la decisión de stock y el armado de parámetros SQL. | Medio-bajo | Aprobado: segundo refactor, pendiente. |
+| S4 | Responsabilidades mezcladas en el archivo | Filas y mapeos de catálogo (14–31, 72–88), `aEnteroSeguro` y `enTransaccion` (59–70, 115–140), columnas literales de cooperativas (163) | Más de un tercio del archivo no es específico de pedidos. | Bajo | Pospuesto: con un único repositorio, extraerlo sería una abstracción prematura. |
+
+Evaluado y descartado:
+- La similitud entre `actualizarEstado` y `cancelar`: uno corre en el pool y el otro en una transacción, y un helper común ocultaría esa diferencia.
+- `enTransaccion`: es correcta y la prueban F1 y R1.
+- El `COMMIT` sin escrituras cuando falta stock (O4) y la regla de stock dentro del repositorio: son decisiones del contrato aprobado, no smells.
+
+### Refactor 1 · S1: columnas de las líneas preparadas una sola vez
+
+- Cambio:
+  - Nueva interfaz privada `ColumnasDeLineas`, con una propiedad con nombre por columna: `ids`, `productoIds`, `posiciones`, `nombresProducto`, `preciosUnitariosCentavos`, `descuentosPb` y `cantidades`.
+  - Nueva función privada `columnasDeLineas(lineas)`, que recorre las líneas una sola vez con `forEach` y usa el índice como `posicion`.
+  - `crear` la llama una vez antes de las escrituras y reutiliza `productoIds` y `cantidades` en el `INSERT` de líneas y en el `UPDATE` de stock.
+- Sin cambios:
+  - El texto SQL, el orden y los valores de los parámetros.
+  - El orden de las sentencias, la transacción y la verificación de `rowCount`.
+  - Las exportaciones, las pruebas y los contratos HTTP.
+- Equivalencia:
+  - `forEach` recorre en el mismo orden que `map`, así que `posiciones` sigue siendo el índice del array.
+  - Los arrays se construyen dentro de la misma transacción, antes del primer `INSERT`, igual que antes.
+  - Ahora el `INSERT` y el `UPDATE` reciben las mismas instancias de `productoIds` y `cantidades`. `pg` solo las serializa y no las modifica, así que no hay diferencia observable.
+- Verificación del SQL:
+  - Un script temporal, fuera del repositorio, llamó a `crear` con un pool falso que registraba cada sentencia y sus parámetros.
+  - Usó un pedido de tres líneas con valores distintos en cada columna y en un orden distinto al de los ids.
+  - La salida JSON de antes y de después (7 sentencias, de `BEGIN` a `COMMIT`, 3085 bytes) fue idéntica byte a byte.
+
+Resultados reales:
+
+| Comando | Antes | Después |
+|---|---|---|
+| `npm test` (raíz) | Web 12/12; API 17/17 | Web 12/12; API 17/17 |
+| `npm run test:integration --workspace api` | 16/16 | 16/16 |
+| `npm run check` | Correcto | Correcto |
+
+Después del refactor pasaron, entre otras, las pruebas de persistencia (T1), descuento de stock (B1, G1), reposición (E1, E6, G4) y rollback (F1, R1).
+
+Limitaciones:
+- El archivo crece en 34 líneas (46 agregadas y 12 eliminadas), porque la interfaz explícita y la función ocupan más que los `map` en línea. El beneficio es que cada columna tiene nombre y que las listas compartidas se calculan una vez, no que el archivo sea más corto.
+- La correspondencia entre los tipos de `unnest`, el alias y los parámetros sigue siendo posicional dentro del SQL: el refactor nombra los arrays, pero no lo puede verificar el compilador.
+- Siguen sin prueba la defensa `rowCount` y los demás puntos listados en la sección «Funcionalidades, archivos y ramas sin probar».
+- Commit: pendiente; lo realizará el equipo. Hash: pendiente.
+
 ## Decisiones humanas registradas
 
 - Aprobar solo una parte de los casos propuestos y priorizar los que verifican el stock directamente.
@@ -381,3 +434,4 @@ El reporte completo está en `docs/evidencias/m4/coverage-api.txt`. Totales: 85,
 - Mantener la lógica de negocio sin cambios y pedir que cualquier defecto se informe antes de corregirlo.
 - Aprobar el caso R1 con su diseño de trigger diferido y exigir que la limpieza ocurra aunque la prueba falle y que todo se ejecute solo sobre `feria_andina_test`.
 - Considerar suficiente la cobertura alcanzada y no implementar más casos en esta etapa.
+- Refactor: aprobar S1 y S3 en commits independientes, posponer S2 por su menor impacto y S4 para evitar abstracciones prematuras con un único repositorio.
