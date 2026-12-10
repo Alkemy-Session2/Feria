@@ -558,12 +558,393 @@ Content-Type: application/json
 
 ## 4. Estructura del backend
 
-Pendiente: se define en el Paso 3, siguiendo la decisión de arquitectura del equipo (sección 7).
+Diseño aprobado en el Paso 3. Mantiene el modelo, las reglas R1 a R13 y los contratos del Paso 2.
 
-### Rutas
-### Controladores
-### Servicios
-### Validaciones
+### Referencia de Qatu
+
+Durante el Paso 3, `docs/referencias-arquitectura.md` estaba vacío y `docs/modulo2/referencias-arquitectura.md` no existía. El diseño usa únicamente las convenciones de Qatu indicadas por el equipo en los prompts:
+
+| Patrón | Tratamiento |
+|---|---|
+| Monolito modular por funcionalidades | Se reutiliza: un módulo por funcionalidad en `modules/`. |
+| Capas Routes, Controllers, Services, Repositories, Schemas y Shared | Se adaptan: solo `pedidos` tiene todas las capas; `cooperativas` y `productos` tienen solo modelo e interfaz de repositorio, porque no tienen endpoints. |
+| Respuestas `{ data }` y `{ code, message, details? }` | Se reutilizan (Paso 2). |
+| Manejo centralizado de errores | Se reutiliza en `shared/middlewares/errorHandler.ts`. |
+| Implementación, dependencias y reglas de negocio de Qatu | Fuera del alcance: no se asume ninguna dependencia de Qatu. |
+
+### Nomenclatura
+
+| Tipo de elemento | Idioma | Ejemplos |
+|---|---|---|
+| Entidades, módulos funcionales y campos del contrato | Español | `pedidos/`, `pedido.model.ts`, `cooperativaId`, `lineas` |
+| Componentes transversales y funciones fábrica | Inglés | `createApp`, `createPedidosService`, `AppError`, `requireJson.ts`, `notFound.ts`, `errorHandler.ts` |
+| Sufijos de archivo por responsabilidad | Inglés | `.routes`, `.controller`, `.service`, `.repository`, `.schemas`, `.model`, `.mapper`, `.calculation` |
+| Implementaciones concretas de repositorios | Módulo en español; tecnología y sufijo en inglés | `<módulo>.<tecnología>.repository.ts`: `pedidos.memory.repository.ts` implementa la interfaz de `pedidos.repository.ts` |
+
+### Árbol de carpetas y archivos
+
+```text
+api/src/
+├── app.ts                               createApp(dependencies): rutas, notFound y errorHandler
+├── app.test.ts                          prueba existente; se adapta a createApp al implementar
+├── server.ts                            composición: repositorios en memoria con seeds, createApp y escucha en 127.0.0.1
+├── modules/
+│   ├── cooperativas/
+│   │   ├── cooperativa.model.ts         tipo Cooperativa
+│   │   └── cooperativas.repository.ts   interfaz CooperativasRepository
+│   ├── productos/
+│   │   ├── producto.model.ts            tipo Producto
+│   │   └── productos.repository.ts      interfaz ProductosRepository
+│   └── pedidos/
+│       ├── pedido.model.ts              tipos Pedido, LineaPedido y EstadoPedido; transiciones (R9)
+│       ├── pedido.model.test.ts
+│       ├── pedido.calculation.ts        importes con BigInt (R4, R5 y R7)
+│       ├── pedido.calculation.test.ts
+│       ├── pedido.mapper.ts             Pedido → representación pública (sin comprador, con moneda ARS)
+│       ├── pedido.mapper.test.ts
+│       ├── pedidos.schemas.ts           validación de body y params (mecanismo: Paso 4)
+│       ├── pedidos.schemas.test.ts
+│       ├── pedidos.repository.ts        interfaz PedidosRepository
+│       ├── pedidos.service.ts           createPedidosService: reglas de negocio
+│       ├── pedidos.service.test.ts      con repositorios simulados
+│       ├── pedidos.controller.ts        HTTP: schemas → service → mapper
+│       ├── pedidos.routes.ts            POST /, GET /:id, PATCH /:id/estado
+│       └── pedidos.routes.test.ts       integración HTTP con createApp y repositorios simulados
+├── infrastructure/
+│   ├── persistence/
+│   │   └── memory/
+│   │       ├── cooperativas.memory.repository.ts   implementación provisional de CooperativasRepository
+│   │       ├── productos.memory.repository.ts      implementación provisional de ProductosRepository
+│   │       ├── pedidos.memory.repository.ts        implementación provisional de PedidosRepository
+│   │       └── pedidos.memory.repository.test.ts   contrato de atomicidad del adaptador en memoria
+│   └── seeds/
+│       ├── cooperativas.seed.ts         cooperativas ficticias
+│       └── productos.seed.ts            productos ficticios
+└── shared/
+    ├── errors/
+    │   ├── AppError.ts                  AppError (code, message, details), sin estado HTTP
+    │   ├── errorStatus.ts               tabla código de error → estado HTTP
+    │   └── errorStatus.test.ts
+    ├── middlewares/
+    │   ├── requireJson.ts               415 si el Content-Type no es application/json
+    │   ├── notFound.ts                  404 ROUTE_NOT_FOUND
+    │   └── errorHandler.ts              traduce errores a { code, message, details? }
+    └── validation.ts                    solo si el Paso 4 elige validación manual
+```
+
+No hay capas vacías: `cooperativas` y `productos` no tienen routes, controllers ni services porque no tienen endpoints propios.
+
+### Responsabilidades y dependencias
+
+| Componente | Responsabilidad | Puede depender de | No puede depender de |
+|---|---|---|---|
+| `app.ts` (`createApp`) | Crear la app con las dependencias recibidas; desactivar `x-powered-by`; registrar rutas, `notFound` y `errorHandler`. | Express, routes, middlewares, `createPedidosService` | Implementaciones concretas de persistencia |
+| `server.ts` | Punto de composición: crear los repositorios en memoria con los seeds, el reloj y el generador de UUID; validar `PORT`; escuchar en `127.0.0.1`. | `app.ts`, `infrastructure/` | — |
+| `pedidos.routes.ts` | Asociar rutas con `requireJson`, el parser JSON y el controller. | Express, `requireJson`, controller | Service, repositorios |
+| `pedidos.controller.ts` | Leer `req`, validar con schemas, invocar el service, mapear la respuesta y responder `201` con `Location` o `200` con `{ data }`. | Express (tipos), schemas, service, mapper | Repositorios, cálculo |
+| `pedidos.schemas.ts` | Validar estructura, tipos, formatos, restricciones y campos desconocidos (400). | `AppError`, utilidades de validación (Paso 4) | Express, service, repositorios |
+| `pedidos.service.ts` (`createPedidosService`) | Reglas R1 a R11 y R13: unicidad, disponibilidad, copia histórica, cálculo, transiciones y actualización condicional. | Interfaces de repositorios, modelo, cálculo, `AppError`, `now` y `generateId` inyectados | Express, implementaciones concretas |
+| `pedido.calculation.ts` | Funciones puras con `BigInt`; devuelve un `number` seguro o lanza `AMOUNT_OUT_OF_RANGE`. | `AppError` | Todo lo demás |
+| `pedido.model.ts` | Tipos del dominio y función pura de transición (R9). | Nada | Todo |
+| `pedido.mapper.ts` | Representación pública: sin `comprador`, sin `id` de líneas, con `moneda: 'ARS'`. | Modelo | Express |
+| `modules/*/*.repository.ts` | Interfaces asíncronas de acceso a datos, dentro de cada módulo. | Tipos del modelo | Express, almacenamiento concreto |
+| `infrastructure/persistence/memory/*.memory.repository.ts` | Implementaciones provisionales que cumplen las interfaces. | Interfaces y modelos | Express, services |
+| `infrastructure/seeds/*` | Datos ficticios precargados, separados de la lógica de negocio. | Modelos | Todo lo demás |
+| `AppError.ts` | Error de la aplicación con `code`, `message` y `details`, independiente de Express. | Nada | Express |
+| `errorStatus.ts` | Traducción de cada código de error a su estado HTTP. | `AppError` | Express |
+| `requireJson.ts` | Responder `415 UNSUPPORTED_MEDIA_TYPE` si el `Content-Type` no es JSON. | Express, `AppError` | Módulos |
+| `notFound.ts` | Responder `404 ROUTE_NOT_FOUND` en JSON. | Express, `AppError` | Módulos |
+| `errorHandler.ts` | Traducir `AppError` con `errorStatus`, los errores del parser (`entity.parse.failed` a `INVALID_JSON`, `entity.too.large` a `PAYLOAD_TOO_LARGE`) y cualquier otro error a `500 INTERNAL_ERROR` genérico. No reenvía `err.message` del parser, que incluye fragmentos del cuerpo, ni registra cuerpos o datos personales (R12). | Express, `AppError`, `errorStatus` | Módulos |
+
+Inyección de dependencias:
+
+- Sin frameworks: funciones fábrica que reciben sus dependencias, por ejemplo `createPedidosService({ pedidosRepository, productosRepository, cooperativasRepository, now, generateId })`.
+- `createApp(dependencies)` recibe los repositorios, `now` y `generateId`, y arma el service.
+- `server.ts` inyecta las implementaciones en memoria y `crypto.randomUUID`; las pruebas inyectan repositorios simulados, un reloj fijo y UUID conocidos.
+
+### Diagrama de componentes
+
+```mermaid
+flowchart LR
+  subgraph Composicion[Composición]
+    server[server.ts] --> createApp[app.ts: createApp]
+    server --> memoria[infrastructure/persistence/memory]
+    memoria --> seeds[infrastructure/seeds]
+  end
+  subgraph HTTP
+    createApp --> rutas[pedidos.routes]
+    createApp --> notFound[notFound]
+    createApp --> errorHandler[errorHandler]
+    rutas --> requireJson[requireJson]
+    rutas --> parser[express.json 100kb]
+    rutas --> ctrl[pedidos.controller]
+  end
+  subgraph Pedidos[modules/pedidos]
+    ctrl --> schemas[pedidos.schemas]
+    ctrl --> service[pedidos.service]
+    ctrl --> mapper[pedido.mapper]
+    service --> calculo[pedido.calculation]
+    service --> modelo[pedido.model]
+    service --> repoPed[[PedidosRepository]]
+  end
+  subgraph Catalogo[modules/cooperativas y modules/productos]
+    service --> repoCoop[[CooperativasRepository]]
+    service --> repoProd[[ProductosRepository]]
+  end
+  subgraph Shared[shared]
+    schemas --> appError[errors/AppError]
+    service --> appError
+    calculo --> appError
+    errorHandler --> appError
+    errorHandler --> errorStatus[errors/errorStatus]
+  end
+  memoria -. implementa .-> repoPed
+  memoria -. implementa .-> repoCoop
+  memoria -. implementa .-> repoProd
+```
+
+### Diagramas de secuencia
+
+Cada rama de error termina con la respuesta del `errorHandler`; la ejecución no continúa después.
+
+#### POST /api/pedidos
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Cliente
+  participant RJ as requireJson
+  participant P as express.json (100kb)
+  participant Ct as Controller
+  participant Sc as Schemas
+  participant Sv as Service
+  participant RC as CooperativasRepo
+  participant RP as ProductosRepo
+  participant Ca as Cálculo (BigInt)
+  participant RPe as PedidosRepo
+  participant M as Mapper
+  participant H as errorHandler
+
+  C->>RJ: POST /api/pedidos
+  alt Content-Type no es JSON
+    RJ->>H: AppError UNSUPPORTED_MEDIA_TYPE
+    H-->>C: 415
+  else Content-Type JSON
+    RJ->>P: next()
+    alt JSON inválido o cuerpo > 100kb
+      P->>H: error del parser
+      H-->>C: 400 INVALID_JSON o 413 PAYLOAD_TOO_LARGE
+    else cuerpo parseado
+      P->>Ct: req.body
+      Ct->>Sc: validar cuerpo
+      alt estructura, tipos, formatos o campos desconocidos
+        Sc->>H: AppError VALIDATION_ERROR
+        H-->>C: 400 con details
+      else DTO válido
+        Sc-->>Ct: DTO tipado
+        Ct->>Sv: crearPedido(dto)
+        alt producto repetido
+          Sv->>H: AppError DUPLICATE_PRODUCT
+          H-->>C: 422
+        else sin repetidos
+          Sv->>RC: buscarPorId(cooperativaId)
+          RC-->>Sv: Cooperativa o null
+          Sv->>RP: buscarPorIds(productoIds)
+          RP-->>Sv: Productos encontrados
+          alt cooperativa o producto no disponible, o de otra cooperativa
+            Sv->>H: AppError COOPERATIVE_UNAVAILABLE, PRODUCT_UNAVAILABLE o PRODUCT_COOPERATIVE_MISMATCH
+            H-->>C: 422
+          else disponibles (R1, R2)
+            Sv->>Sv: copiar nombre, precio y descuento vigentes (R3)
+            Sv->>Ca: calcular total
+            alt total no es entero seguro
+              Ca->>H: AppError AMOUNT_OUT_OF_RANGE
+              H-->>C: 422
+            else total válido
+              Ca-->>Sv: totalCentavos
+              Sv->>RPe: crear(pedido con líneas) [atómico]
+              RPe-->>Sv: Pedido
+              Sv-->>Ct: Pedido
+              Ct->>M: mapear
+              M-->>Ct: representación sin comprador
+              Ct-->>C: 201 + Location + { data }
+            end
+          end
+        end
+      end
+    end
+  end
+```
+
+#### GET /api/pedidos/:id
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Cliente
+  participant Ct as Controller
+  participant Sc as Schemas
+  participant Sv as Service
+  participant RPe as PedidosRepo
+  participant M as Mapper
+  participant H as errorHandler
+
+  C->>Ct: GET /api/pedidos/:id
+  Ct->>Sc: validar id
+  alt UUID con formato inválido
+    Sc->>H: AppError VALIDATION_ERROR
+    H-->>C: 400
+  else UUID válido
+    Sc-->>Ct: id
+    Ct->>Sv: obtenerPedido(id)
+    Sv->>RPe: buscarPorId(id)
+    RPe-->>Sv: Pedido o null
+    alt no existe
+      Sv->>H: AppError ORDER_NOT_FOUND
+      H-->>C: 404
+    else existe
+      Sv-->>Ct: Pedido (datos históricos)
+      Ct->>M: mapear
+      M-->>Ct: representación sin comprador
+      Ct-->>C: 200 { data }
+    end
+  end
+```
+
+#### PATCH /api/pedidos/:id/estado
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Cliente
+  participant RJ as requireJson
+  participant P as express.json (100kb)
+  participant Ct as Controller
+  participant Sc as Schemas
+  participant Sv as Service
+  participant Mo as Modelo (transiciones)
+  participant RPe as PedidosRepo
+  participant M as Mapper
+  participant H as errorHandler
+
+  C->>RJ: PATCH /api/pedidos/:id/estado
+  alt Content-Type no es JSON
+    RJ->>H: AppError UNSUPPORTED_MEDIA_TYPE
+    H-->>C: 415
+  else Content-Type JSON
+    RJ->>P: next()
+    alt JSON inválido o cuerpo > 100kb
+      P->>H: error del parser
+      H-->>C: 400 INVALID_JSON o 413 PAYLOAD_TOO_LARGE
+    else cuerpo parseado
+      P->>Ct: req
+      Ct->>Sc: validar id y { estado }
+      alt UUID inválido, estado desconocido o campos desconocidos
+        Sc->>H: AppError VALIDATION_ERROR
+        H-->>C: 400
+      else válido
+        Sc-->>Ct: id y estado
+        Ct->>Sv: cambiarEstado(id, estado)
+        Sv->>RPe: buscarPorId(id)
+        RPe-->>Sv: Pedido o null
+        alt no existe
+          Sv->>H: AppError ORDER_NOT_FOUND
+          H-->>C: 404
+        else existe
+          Sv->>Mo: puedeTransicionar(actual, nuevo)
+          Mo-->>Sv: sí o no
+          alt transición no permitida (incluye el mismo estado y volver a pendiente)
+            Sv->>H: AppError INVALID_STATE_TRANSITION
+            H-->>C: 409
+          else permitida
+            Sv->>RPe: actualizarEstado(id, actual, nuevo, now()) [atómico]
+            RPe-->>Sv: Pedido o null
+            alt null: el estado cambió de forma concurrente
+              Sv->>H: AppError INVALID_STATE_TRANSITION
+              H-->>C: 409
+            else actualizado
+              Sv-->>Ct: Pedido
+              Ct->>M: mapear
+              M-->>Ct: representación sin comprador
+              Ct-->>C: 200 { data }
+            end
+          end
+        end
+      end
+    end
+  end
+```
+
+### Contratos de repositorios
+
+Interfaces asíncronas, definidas dentro de cada módulo. Los services solo dependen de ellas.
+
+| Repositorio | Operación | Contrato |
+|---|---|---|
+| `CooperativasRepository` | `buscarPorId(id)` | Devuelve la `Cooperativa` o `null`. Solo lectura. |
+| `ProductosRepository` | `buscarPorIds(ids)` | Devuelve los productos encontrados, sin garantizar el orden; los inexistentes no aparecen. Solo lectura. |
+| `PedidosRepository` | `crear(pedido)` | Guarda el pedido con todas sus líneas en una operación atómica: se guarda todo o nada. |
+| `PedidosRepository` | `buscarPorId(id)` | Devuelve el `Pedido` con sus líneas y los datos del comprador (uso interno), o `null`. |
+| `PedidosRepository` | `actualizarEstado(id, estadoEsperado, estadoNuevo, actualizadoEn)` | Actualización condicional atómica: solo cambia si el estado actual sigue siendo `estadoEsperado`. Devuelve el pedido actualizado o `null`. |
+
+#### Adaptador provisional en memoria
+
+Implementación provisional para el entorno local. No es una elección de base de datos: los datos se pierden al reiniciar el proceso.
+
+| Contrato | Cómo lo cumple el adaptador en memoria |
+|---|---|
+| Interfaz asíncrona | Los métodos devuelven promesas, pero la lectura, la comprobación y la escritura de cada operación ocurren sin `await` intermedios. |
+| Creación atómica | El pedido y sus líneas se construyen completos antes de guardarse y se guardan como un único objeto en una sola escritura sobre un `Map`. Si algo falla antes, no queda nada guardado. |
+| Actualización condicional | Dentro del mismo método, sin `await`, compara el estado actual con `estadoEsperado` y, solo si coincide, escribe el nuevo estado y `actualizadoEn`. Como Node ejecuta JavaScript en un único hilo, ninguna otra petición puede intercalarse. |
+| Aislamiento | Guarda y devuelve copias, para que modificar un objeto devuelto no altere los datos guardados. |
+| Datos iniciales | Las cooperativas y los productos se cargan desde `infrastructure/seeds/`, con datos ficticios. |
+| Alcance | Válido solo para un proceso. No sirve para varias instancias ni conserva datos entre reinicios. |
+
+### Configuración de Express
+
+`server.ts` crea los repositorios en memoria con los seeds, llama a `createApp(dependencies)`, valida `PORT` y escucha solo en `127.0.0.1`.
+
+Registro en `createApp`:
+
+| Orden | Elemento |
+|---|---|
+| 1 | `app.disable('x-powered-by')` |
+| 2 | `app.use('/api/pedidos', pedidosRouter)` |
+| 3 | `notFound` |
+| 4 | `errorHandler`, el último middleware |
+
+El parser JSON no se registra globalmente: se aplica solo a las rutas que necesitan cuerpo JSON.
+
+| Ruta | Cadena de procesamiento |
+|---|---|
+| `POST /api/pedidos` | `requireJson` → `express.json({ limit: '100kb' })` → controller → schemas → service → mapper |
+| `PATCH /api/pedidos/:id/estado` | `requireJson` → `express.json({ limit: '100kb' })` → controller → schemas → service → mapper |
+| `GET /api/pedidos/:id` | controller → schemas → service → mapper |
+
+No se usan wrappers asíncronos: Express 5 propaga al `errorHandler` los errores de los handlers `async`. Se verificó con Express 5.3.0 durante el Paso 3, junto con el comportamiento del parser: JSON inválido da un error `entity.parse.failed` con estado 400, un cuerpo mayor al límite da `entity.too.large` con estado 413, y con `text/plain` o sin `Content-Type` no lanza error y deja `req.body` como `undefined`. Por eso hace falta `requireJson`.
+
+### Estrategia de pruebas
+
+Se mantienen `node:test`, `node:assert/strict` y las pruebas junto a sus componentes. Las pruebas existentes se conservan; su configuración se adapta recién al comenzar la implementación.
+
+| Tipo | Archivo | Qué cubre |
+|---|---|---|
+| Cálculo | `pedido.calculation.test.ts` | Ejemplo de 5592 centavos, redondeo de la mitad hacia arriba (427 centavos con 50 % dan 214), descuentos 0 y 10000, desbordamiento (`AMOUNT_OUT_OF_RANGE`). |
+| Modelo | `pedido.model.test.ts` | Las 16 combinaciones de estado actual y nuevo de R9. |
+| Mapper | `pedido.mapper.test.ts` | Que la representación no incluye `comprador` ni datos personales, incluye `moneda: 'ARS'` y no expone el `id` de las líneas. |
+| Validación | `pedidos.schemas.test.ts` | Tipos, UUID, longitudes, enteros seguros, estados desconocidos, campos desconocidos anidados y forma de `details`. |
+| Errores | `errorStatus.test.ts` | La traducción de los 13 códigos a su estado HTTP. |
+| Service | `pedidos.service.test.ts` | Con repositorios simulados, reloj fijo y UUID conocidos: R1, R2, R3 (cambiar el precio después no altera el pedido), duplicados, transiciones y la respuesta `null` de `actualizarEstado`. |
+| Integración HTTP | `pedidos.routes.test.ts` | Con `createApp` y repositorios simulados, servidor en puerto `0`: 201 con `Location`, 200, 400, 404, 409, 413, 415, 422 y 500; formatos `{ data }` y `{ code, message, details? }`; ninguna respuesta con `comprador`. |
+| Adaptador en memoria | `pedidos.memory.repository.test.ts` | Contrato de la implementación concreta: creación completa o nada y actualización condicional que devuelve `null` cuando el estado no coincide. |
+| Existente | `app.test.ts` | 404 sin `x-powered-by`; se adapta a `createApp` al implementar. |
+
+Pruebas con repositorios simulados y pruebas de implementaciones concretas:
+
+- Las pruebas de service e integración usan repositorios simulados: verifican las reglas y el comportamiento HTTP, no la atomicidad real del almacenamiento.
+- La atomicidad se verifica en las pruebas de cada implementación concreta: hoy, el adaptador en memoria; cuando se elija una base de datos, su adaptador deberá pasar las mismas pruebas de contrato.
+
+Ajuste de scripts aprobado para la implementación: en `api/package.json`, `test` y `test:watch` usarán el patrón `"src/**/*.test.ts"` entre comillas. Durante el Paso 3 se verificó en una copia aislada que el patrón actual `src/*.test.ts` no descubre pruebas en subdirectorios y el recursivo sí. `api/tsconfig.build.json` ya excluye `src/**/*.test.ts`.
 
 ## 5. Validaciones y manejo de errores
 
@@ -623,7 +1004,7 @@ Por qué no se almacenan subtotales redondeados: con una línea de 1 centavo al 
 | Aritmética | Exacta y controlando desbordamientos: `BigInt` solo en los cálculos internos; los importes expuestos en JSON son enteros seguros compatibles con `number`. El backend es la fuente oficial de los importes. | Aprobada |
 | Identificadores | UUID. No sustituyen la autorización. | Aprobada |
 | Datos del comprador | Solo nombre y contacto, sin cuentas de usuario. | Aprobada |
-| Persistencia | Sin motor elegido; el modelo es relacional e independiente del motor. | Pendiente |
+| Persistencia | Sin motor de base de datos elegido; el modelo es relacional e independiente del motor. | Pendiente |
 | Control de acceso | Sin definir. Hasta definirlo, la API queda limitada al entorno local y no está preparada para exposición pública. | Pendiente |
 | Stock | Fuera del alcance actual. | Aprobada |
 | Formato de respuestas | Éxito con `{ data }`; error con `{ code, message, details? }` y `details` con `field` y `message`. Códigos técnicos en inglés, en mayúsculas y con snake_case; mensajes en español. Convenciones de Qatu. | Aprobada (Paso 2) |
@@ -634,4 +1015,13 @@ Por qué no se almacenan subtotales redondeados: con una línea de 1 centavo al 
 | Endpoints de cooperativas y productos | No se incorporan; limita la integración con el frontend. | Aprobada (Paso 2) |
 | Idempotencia del POST | Riesgo de pedidos duplicados documentado. | Pendiente |
 | Formato del contacto | Solo se valida la longitud. | Aprobada por ahora (Paso 2) |
-| Arquitectura | Monolito modular por funcionalidades, con las capas Routes, Controllers, Services, Repositories, Schemas o validaciones y Shared. Toma como referencia el patrón de Qatu, sin copiar su código, sus dependencias ni sus reglas de negocio. El detalle se define en el Paso 3. | Decisión del equipo |
+| Persistencia provisional | Repositorios en memoria para el entorno local, con datos ficticios precargados desde `infrastructure/seeds/`. Los datos se pierden al reiniciar. No es una elección definitiva de base de datos. | Aprobada (Paso 3) |
+| Inyección de dependencias | Funciones fábrica sin frameworks: `createApp(dependencies)` y `createPedidosService(...)`, con repositorios, `now` y `generateId` inyectados. | Aprobada (Paso 3) |
+| Organización | `modules/` por funcionalidad, con sufijos por responsabilidad; interfaces de repositorio dentro de cada módulo; `infrastructure/` para implementaciones provisionales y seeds; `shared/` para errores y middlewares. | Aprobada (Paso 3) |
+| Nomenclatura | Entidades, módulos y campos del contrato en español; componentes transversales y funciones fábrica en inglés. Las implementaciones concretas de repositorios siguen el patrón `<módulo>.<tecnología>.repository.ts`. | Aprobada (Paso 3) |
+| Errores internos | `AppError` independiente de Express; la traducción a estado HTTP está en `errorStatus.ts`. | Aprobada (Paso 3) |
+| Parser JSON | `requireJson` y `express.json({ limit: '100kb' })` solo en las rutas con cuerpo JSON, no de forma global. | Aprobada (Paso 3) |
+| Errores asíncronos | Sin wrappers: se usa la propagación nativa de Express 5. | Aprobada (Paso 3) |
+| Mecanismo de validación | Validación manual o Zod. | Pendiente (Paso 4) |
+| Scripts de pruebas | Patrón recursivo `"src/**/*.test.ts"` en `test` y `test:watch` de la API. | Aprobado para la implementación |
+| Arquitectura | Monolito modular por funcionalidades, con las capas Routes, Controllers, Services, Repositories, Schemas y Shared. Toma como referencia el patrón de Qatu, sin copiar su código, sus dependencias ni sus reglas de negocio. Detalle en la sección 4. | Decisión del equipo; diseño aprobado (Paso 3) |

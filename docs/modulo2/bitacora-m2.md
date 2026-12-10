@@ -297,9 +297,273 @@ Claude Code.
     - Se actualizó la fila «Códigos de estado» de las decisiones técnicas.
 
 ### Paso 3 · Estructura en Express
+
 - Prompt:
+
+  ~~~text
+  Comenzamos el Paso 3 de la cadena incremental de diseño de la API de pedidos de Feria Andina.
+
+  ## Rol
+
+  Actuá como arquitecto de software especializado en aplicaciones backend con Express, TypeScript, arquitectura modular y separación de responsabilidades.
+
+  ## Objetivo
+
+  Diseñar la estructura interna del backend necesaria para implementar los endpoints aprobados en el Paso 2, definiendo los módulos, archivos, responsabilidades, dependencias y flujo de ejecución de las peticiones HTTP.
+
+  ## Contexto
+
+  Utilizá como entradas obligatorias los resultados aprobados de los pasos anteriores:
+
+  - docs/modulo2/api-pedidos.md
+  - docs/modulo2/bitacora-m2.md
+
+  Utilizá también como referencia arquitectónica:
+
+  - docs/modulo2/referencias-arquitectura.md
+
+  Verificá que el documento de referencia tenga contenido antes de utilizarlo. Si está vacío o no existe, informalo y no inventes su contenido.
+
+  Revisá el estado actual del repositorio, especialmente:
+
+  - AGENTS.md
+  - api/src/app.ts
+  - api/src/server.ts
+  - api/src/app.test.ts
+  - api/package.json
+  - api/tsconfig.json
+
+  El backend utiliza Express 5, TypeScript estricto, módulos ESM y node:test.
+
+  Como decisión del equipo, adoptamos un monolito modular organizado por funcionalidades y capas, tomando como referencia la arquitectura de Qatu.
+
+  La intención es reutilizar sus patrones arquitectónicos, no copiar directamente su implementación, dependencias ni reglas de negocio.
+
+  ## Aspectos que debe cubrir el diseño
+
+  ### 1. Organización del backend
+
+  Proponer una estructura de carpetas y archivos organizada por funcionalidades:
+
+  - Cooperativas.
+  - Productos.
+  - Pedidos.
+  - Componentes compartidos.
+
+  Considerar las siguientes responsabilidades:
+
+  - Routes.
+  - Controllers.
+  - Services.
+  - Repositories.
+  - Modelos y tipos del dominio.
+  - Schemas o mecanismos de validación.
+  - Middlewares.
+  - Manejo centralizado de errores.
+
+  No crear capas vacías o innecesarias. Justificar qué capas necesita cada módulo según los endpoints aprobados.
+
+  ### 2. Responsabilidades y dependencias
+
+  Definir qué responsabilidad tiene cada componente y qué dependencias puede utilizar.
+
+  Considerar:
+
+  - Los controllers gestionan las peticiones y respuestas HTTP.
+  - Los services contienen las reglas de negocio.
+  - Los repositories abstraen el acceso a datos.
+  - Los modelos representan las entidades aprobadas.
+  - Las validaciones de entrada se mantienen separadas de las reglas de negocio.
+  - Los services no deben depender de Express ni de una implementación concreta de persistencia.
+
+  Evaluar el uso de interfaces e inyección de dependencias sin incorporar frameworks adicionales.
+
+  ### 3. Flujo de ejecución
+
+  Describir el recorrido completo de una petición para:
+
+  - POST /api/pedidos
+  - GET /api/pedidos/:id
+  - PATCH /api/pedidos/:id/estado
+
+  Identificar qué componente ejecuta cada responsabilidad, incluyendo:
+
+  - Validación de entradas.
+  - Consulta de cooperativas y productos.
+  - Verificación de productos repetidos.
+  - Cálculo oficial de importes con BigInt.
+  - Conservación de precios históricos.
+  - Creación del pedido y sus líneas.
+  - Consulta de pedidos.
+  - Verificación de transiciones.
+  - Actualización atómica del estado.
+  - Construcción de respuestas sin datos personales.
+  - Propagación y manejo de errores.
+
+  ### 4. Persistencia
+
+  Diseñar las responsabilidades y los contratos conceptuales de los repositories sin seleccionar todavía un motor de base de datos.
+
+  Considerar cómo garantizar:
+
+  - La creación atómica de un pedido y sus líneas.
+  - La actualización atómica del estado.
+  - La independencia de los services respecto de la persistencia.
+
+  No definir implementaciones concretas de almacenamiento.
+
+  ### 5. Configuración de Express
+
+  Proponer cómo se organizarán app.ts y server.ts, respetando la separación existente.
+
+  Definir conceptualmente el orden de registro de:
+
+  - Parser JSON.
+  - Middlewares necesarios.
+  - Routes.
+  - Middleware de rutas inexistentes.
+  - Middleware centralizado de errores.
+
+  Considerar las capacidades nativas de Express 5 para la propagación de errores asíncronos antes de proponer wrappers adicionales.
+
+  El detalle de las validaciones y la implementación del manejo de errores se desarrollará en el Paso 4.
+
+  ### 6. Estrategia de pruebas
+
+  Proponer cómo organizar las pruebas unitarias y de integración de acuerdo con las herramientas existentes.
+
+  Considerar:
+
+  - Pruebas de services con repositories de prueba.
+  - Pruebas de cálculo y reglas de negocio.
+  - Pruebas de integración de los endpoints.
+  - Pruebas de transiciones de estado.
+  - Pruebas de respuestas y errores HTTP.
+
+  Revisar si el comando actual de pruebas permite descubrir archivos dentro de subdirectorios y documentar cualquier ajuste futuro necesario.
+
+  ## Restricciones
+
+  - Mantener el modelo de datos y los contratos HTTP aprobados.
+  - Mantener las reglas R1 a R13.
+  - No incorporar endpoints adicionales.
+  - No seleccionar una base de datos, ORM o herramienta de migraciones.
+  - No incorporar autenticación, pagos ni stock.
+  - Mantener el control de acceso como decisión pendiente y la API limitada al entorno local.
+  - No asumir que las dependencias de Qatu están disponibles en Feria Andina.
+  - No introducir complejidad innecesaria para el MVP.
+  - No implementar código.
+  - No crear archivos de implementación.
+  - No instalar dependencias.
+  - No modificar los documentos existentes todavía.
+  - No modificar las skills.
+  - No ejecutar git add, commit, push ni merge.
+  - No avanzar al Paso 4.
+
+  ## Formato
+
+  Presentá:
+
+  1. Análisis de la arquitectura actual del repositorio.
+  2. Patrones de Qatu que se reutilizarán, cuáles se adaptarán y cuáles quedan fuera del alcance.
+  3. Árbol de carpetas y archivos propuestos.
+  4. Tabla de responsabilidades por componente.
+  5. Diagrama de componentes y dependencias en Mermaid.
+  6. Diagramas de secuencia para los tres endpoints.
+  7. Contratos conceptuales de los repositories.
+  8. Orden de configuración de Express.
+  9. Estrategia de pruebas.
+  10. Decisiones pendientes, alternativas y riesgos.
+
+  Diferenciá las decisiones previamente aprobadas de las nuevas propuestas arquitectónicas.
+
+  Mostrá el resultado únicamente en la conversación y esperá mi revisión y aprobación antes de actualizar api-pedidos.md y bitacora-m2.md.
+  ~~~
+
+- Referencia de Qatu:
+  - El prompt indicaba `docs/modulo2/referencias-arquitectura.md`, que no existía. El único documento de referencia, `docs/referencias-arquitectura.md`, estaba vacío (0 bytes).
+  - No se consultó ninguna guía de Qatu: el diseño usó únicamente las convenciones arquitectónicas indicadas por el equipo en los prompts.
+
+- Verificaciones de la IA antes de proponer:
+  - En una copia aislada, fuera del repositorio, el script `tsx --test src/*.test.ts` no descubría pruebas en subdirectorios; el patrón `"src/**/*.test.ts"` entre comillas sí.
+  - Con Express 5.3.0: JSON inválido produce `entity.parse.failed` (400); un cuerpo mayor de 100 kB, `entity.too.large` (413); `text/plain` o la falta de `Content-Type` no producen error y dejan `req.body` como `undefined`; un handler `async` que lanza llega al middleware de errores sin wrapper; el `message` del error de parseo incluye fragmentos del cuerpo.
+
+- Qué propuso la IA:
+  - Monolito con `modules/` (cooperativas, productos y pedidos) y `shared/`. Solo pedidos con todas las capas; cooperativas y productos con modelo e interfaz de repositorio.
+  - Nombres en español para los componentes transversales: `crearApp`, `crearPedidosService`, `ErrorApp`, `exigirJson`, `rutaNoEncontrada`, `manejarErrores`, `pedido.respuesta.ts` y `pedido.calculo.ts`.
+  - `ErrorApp` y su tabla de estados en un solo archivo, `shared/errores.ts`.
+  - Parser JSON global en `app.ts`, antes de las rutas, y `exigirJson` dentro del router.
+  - Interfaces asíncronas de repositorio, con creación atómica y actualización condicional por estado esperado.
+  - Inyección de dependencias con funciones fábrica, reloj y generador de UUID.
+  - Diagramas de componentes y de secuencia.
+  - Estrategia de pruebas con repositorios simulados y el ajuste del script de pruebas.
+  - Decisiones pendientes PD-A a PD-H y riesgos.
+
 - Qué revisé:
+  - El diseño general del monolito modular y la separación de responsabilidades.
+  - Las decisiones PD-A a PD-H.
+  - La nomenclatura de archivos y componentes.
+  - La organización de carpetas: interfaces de repositorio, implementaciones provisionales, seeds y errores compartidos.
+  - El orden de procesamiento de POST y PATCH y el registro del parser JSON.
+  - La atomicidad y cómo la cumpliría el adaptador en memoria.
+  - La estrategia de pruebas.
+  - La representación de los errores en los diagramas de secuencia.
+
+- Decisiones aprobadas:
+
+  | Decisión | Resultado |
+  |---|---|
+  | Diseño general | Monolito modular con separación de responsabilidades. Se mantienen el modelo, las reglas y los contratos aprobados. |
+  | PD-A | Repositorios en memoria como implementación provisional para el entorno local. Los datos se pierden al reiniciar; no es una elección definitiva de base de datos. |
+  | PD-B | Datos ficticios precargados, separados de la lógica de negocio en archivos de seed. |
+  | PD-C | Función fábrica `createApp(dependencies)` para inyectar dependencias y facilitar las pruebas. |
+  | PD-D | Validación manual o Zod: pendiente, se evaluará en el Paso 4. |
+  | PD-E | Se mantienen `modules/` y los sufijos de archivo por responsabilidad. |
+  | PD-F | `AppError` independiente de Express, con la traducción de códigos a estados HTTP en un archivo separado. |
+  | PD-G | Se aprueba el futuro ajuste de los scripts de pruebas al patrón recursivo verificado. |
+  | PD-H | Límite explícito de 100kb para los cuerpos JSON. |
+
 - Qué corregí y por qué:
+
+  | Propuesta de la IA | Corrección | Motivo |
+  |---|---|---|
+  | Componentes transversales con nombres en español (`crearApp`, `ErrorApp`, `exigirJson`, `rutaNoEncontrada`, `manejarErrores`, `pedido.respuesta.ts`, `pedido.calculo.ts`). | Entidades, módulos y campos del contrato en español; componentes transversales y funciones fábrica en inglés: `createApp`, `createPedidosService`, `AppError`, `requireJson.ts`, `notFound.ts`, `errorHandler.ts`, `pedido.mapper.ts`, `pedido.calculation.ts` y `validation.ts` si corresponde según el Paso 4. | Convención de nomenclatura definida por el equipo. |
+  | `shared/errores.ts` con el error y la tabla de estados juntos. | `shared/errors/AppError.ts` y `shared/errors/errorStatus.ts` por separado; middlewares en `shared/middlewares/`. | Separar el error de su traducción a HTTP (PD-F). |
+  | Sin ubicación para las implementaciones provisionales ni para los datos precargados. | `infrastructure/persistence/memory/` para los repositorios en memoria e `infrastructure/seeds/` para los datos ficticios; interfaces dentro de sus módulos. | Separar los datos de seed de la lógica de negocio (PD-A, PD-B). |
+  | Parser JSON global antes de las rutas, con `exigirJson` en el router. | En POST y PATCH: `requireJson` → `express.json` con límite de 100kb → controller → schemas → service → mapper. Parser solo en las rutas que necesitan cuerpo JSON. | Decisión de la revisión sobre el orden de procesamiento. |
+  | Contrato de atomicidad sin detallar cómo lo cumpliría la implementación provisional. | Definir cómo el adaptador en memoria cumple la creación atómica y la actualización condicional, sin introducir una base de datos. | Requerido al aprobar PD-A. |
+  | Pruebas sin un caso específico para el mapper. | Pruebas del mapper que garanticen que no se exponen los datos personales del comprador. | Proteger los datos personales (PD4 del Paso 2). |
+  | Pruebas con repositorios simulados sin distinguirlas de las de atomicidad. | Diferenciar las pruebas con repositorios simulados de las pruebas de atomicidad de las implementaciones concretas. | Los repositorios simulados no verifican la atomicidad real del almacenamiento. |
+  | Diagramas de secuencia donde, después de un bloque de error, la ejecución continuaba fuera de ese bloque. | Ramas de éxito y error anidadas, sin continuar después de responder con un error. | Los diagramas deben representar correctamente las ramas de éxito y error. |
+
+  Se mantuvieron sin cambios: la desactivación de `x-powered-by`, la escucha solo en `127.0.0.1`, la ausencia de wrappers asíncronos, las interfaces asíncronas de repositorio, la actualización condicional por estado esperado, la independencia de los services y la inyección de repositorios, reloj y generador de UUID en las pruebas.
+
+- Limitaciones y decisiones pendientes:
+  - Persistencia definitiva: sin motor de base de datos elegido; el adaptador en memoria pierde los datos al reiniciar y solo sirve para un proceso.
+  - Mecanismo de validación: manual o Zod, a decidir en el Paso 4.
+  - Control de acceso: sigue pendiente; la API se mantiene limitada al entorno local.
+  - Scripts de pruebas y adaptación de `app.test.ts` a `createApp`: se aplicarán al comenzar la implementación.
+  - Documento de referencia de Qatu: sigue vacío.
+
+- Aprobación final:
+  - Se aprobaron el diseño arquitectónico del Paso 3 y las correcciones aplicadas en `api-pedidos.md`.
+  - Se aprobaron estos detalles, que la IA agregó dentro de la estructura aprobada y que no estaban en la revisión:
+    - Datos precargados separados en `cooperativas.seed.ts` y `productos.seed.ts`.
+    - `now` y `generateId` como nombres de las dependencias inyectadas.
+    - La prueba `errorStatus.test.ts`.
+    - Pruebas específicas de atomicidad del repositorio en memoria.
+    - El aislamiento de los datos mediante copias.
+    - La documentación de las limitaciones del almacenamiento en memoria y de su funcionamiento en un único proceso.
+  - Corrección de nomenclatura:
+
+    | Propuesta de la IA | Corrección | Motivo |
+    |---|---|---|
+    | `cooperativas.memory.ts`, `productos.memory.ts`, `pedidos.memory.ts` y `pedidos.memory.test.ts`. | `cooperativas.memory.repository.ts`, `productos.memory.repository.ts`, `pedidos.memory.repository.ts` y `pedidos.memory.repository.test.ts`. | Mantener una convención consistente entre las interfaces de repositorios y sus implementaciones concretas. |
+
+  - Cambios aplicados en `api-pedidos.md`:
+    - Se renombraron los cuatro archivos en el árbol de carpetas y en la tabla de la estrategia de pruebas.
+    - En la tabla de responsabilidades, las interfaces figuran como `modules/*/*.repository.ts` y las implementaciones como `infrastructure/persistence/memory/*.memory.repository.ts`. Así, el patrón de las interfaces no abarca también a las implementaciones.
+    - Se agregó a «Nomenclatura» y a la fila de las decisiones técnicas el patrón `<módulo>.<tecnología>.repository.ts`, con el módulo en español y la tecnología y el sufijo en inglés.
 
 ### Paso 4 · Validaciones y errores
 - Prompt:
