@@ -1,0 +1,295 @@
+import type pg from 'pg';
+import type { Cooperativa } from '../../../modules/cooperativas/cooperativa.model.js';
+import type { EstadoPedido, LineaPedido, Pedido } from '../../../modules/pedidos/pedido.model.js';
+import type {
+  PedidosRepository,
+  ResultadoCambioEstado,
+} from '../../../modules/pedidos/pedidos.repository.js';
+import type { Producto } from '../../../modules/productos/producto.model.js';
+
+/*
+ * Filas tal como las devuelve `pg`: las columnas bigint llegan como string,
+ * integer como number, timestamptz como Date y uuid en minúsculas.
+ */
+interface FilaCooperativa {
+  id: string;
+  nombre: string;
+  activa: boolean;
+  creada_en: Date;
+}
+
+interface FilaProducto {
+  id: string;
+  cooperativa_id: string;
+  nombre: string;
+  precio_centavos: string;
+  descuento_pb: number;
+  stock: string;
+  activo: boolean;
+  creado_en: Date;
+  actualizado_en: Date;
+}
+
+interface FilaPedido {
+  id: string;
+  cooperativa_id: string;
+  estado: EstadoPedido;
+  comprador_nombre: string;
+  comprador_contacto: string;
+  total_centavos: string;
+  creado_en: Date;
+  actualizado_en: Date;
+}
+
+interface FilaLinea {
+  id: string;
+  producto_id: string;
+  nombre_producto: string;
+  precio_unitario_centavos: string;
+  descuento_pb: number;
+  cantidad: string;
+}
+
+const COLUMNAS_PRODUCTO = `id, cooperativa_id, nombre, precio_centavos, descuento_pb, stock, activo,
+  creado_en, actualizado_en`;
+const COLUMNAS_PEDIDO = `id, cooperativa_id, estado, comprador_nombre, comprador_contacto, total_centavos,
+  creado_en, actualizado_en`;
+const COLUMNAS_LINEA = 'id, producto_id, nombre_producto, precio_unitario_centavos, descuento_pb, cantidad';
+
+const ENTERO = /^-?\d+$/;
+
+/** Convierte un bigint de PostgreSQL a number solo si es un entero seguro; si no, es un error interno. */
+function aEnteroSeguro(valor: string | number): number {
+  const numero = typeof valor === 'string' && ENTERO.test(valor) ? Number(valor) : valor;
+
+  if (typeof numero !== 'number' || !Number.isSafeInteger(numero)) {
+    throw new Error('Entero fuera de rango leído de la base de datos.');
+  }
+
+  return numero;
+}
+
+function aCooperativa(fila: FilaCooperativa): Cooperativa {
+  return { id: fila.id, nombre: fila.nombre, activa: fila.activa, creadaEn: fila.creada_en };
+}
+
+function aProducto(fila: FilaProducto): Producto {
+  return {
+    id: fila.id,
+    cooperativaId: fila.cooperativa_id,
+    nombre: fila.nombre,
+    precioCentavos: aEnteroSeguro(fila.precio_centavos),
+    descuentoPb: fila.descuento_pb,
+    stock: aEnteroSeguro(fila.stock),
+    activo: fila.activo,
+    creadoEn: fila.creado_en,
+    actualizadoEn: fila.actualizado_en,
+  };
+}
+
+function aLinea(fila: FilaLinea): LineaPedido {
+  return {
+    id: fila.id,
+    productoId: fila.producto_id,
+    nombreProducto: fila.nombre_producto,
+    precioUnitarioCentavos: aEnteroSeguro(fila.precio_unitario_centavos),
+    descuentoPb: fila.descuento_pb,
+    cantidad: aEnteroSeguro(fila.cantidad),
+  };
+}
+
+function aPedido(fila: FilaPedido, lineas: readonly FilaLinea[]): Pedido {
+  return {
+    id: fila.id,
+    cooperativaId: fila.cooperativa_id,
+    estado: fila.estado,
+    compradorNombre: fila.comprador_nombre,
+    compradorContacto: fila.comprador_contacto,
+    lineas: lineas.map(aLinea),
+    totalCentavos: aEnteroSeguro(fila.total_centavos),
+    creadoEn: fila.creado_en,
+    actualizadoEn: fila.actualizado_en,
+  };
+}
+
+/**
+ * Ejecuta `operacion` dentro de una transacción con un único cliente del pool.
+ * Ante cualquier error hace ROLLBACK y propaga el error original. Si el ROLLBACK
+ * también falla, el cliente se descarta en lugar de volver al pool.
+ */
+async function enTransaccion<T>(pool: pg.Pool, operacion: (cliente: pg.PoolClient) => Promise<T>): Promise<T> {
+  const cliente = await pool.connect();
+  let clienteRoto = false;
+
+  try {
+    await cliente.query('BEGIN');
+    const resultado = await operacion(cliente);
+    await cliente.query('COMMIT');
+    return resultado;
+  } catch (error) {
+    try {
+      await cliente.query('ROLLBACK');
+    } catch {
+      clienteRoto = true;
+    }
+
+    throw error;
+  } finally {
+    cliente.release(clienteRoto);
+  }
+}
+
+async function leerLineas(ejecutor: pg.Pool | pg.PoolClient, pedidoId: string): Promise<FilaLinea[]> {
+  const { rows } = await ejecutor.query<FilaLinea>(
+    `SELECT ${COLUMNAS_LINEA} FROM lineas_pedido WHERE pedido_id = $1 ORDER BY posicion`,
+    [pedidoId],
+  );
+
+  return rows;
+}
+
+/**
+ * Implementación de `PedidosRepository` sobre PostgreSQL, con consultas parametrizadas.
+ *
+ * Orden de bloqueos, igual en todas las operaciones para evitar deadlocks:
+ * cooperativa (FOR SHARE) o pedido (UPDATE) primero, y después productos ordenados por `id` (FOR UPDATE).
+ */
+export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepository {
+  return {
+    crear(solicitud, construir) {
+      return enTransaccion(pool, async (cliente) => {
+        // 1. Leer y bloquear el catálogo que se usa para construir el pedido.
+        const cooperativas = await cliente.query<FilaCooperativa>(
+          'SELECT id, nombre, activa, creada_en FROM cooperativas WHERE id = $1 FOR SHARE',
+          [solicitud.cooperativaId],
+        );
+        const productos = await cliente.query<FilaProducto>(
+          `SELECT ${COLUMNAS_PRODUCTO} FROM productos WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+          [solicitud.productoIds],
+        );
+
+        const catalogo = productos.rows.map(aProducto);
+
+        // 2. Reglas, snapshots y total sobre los mismos datos bloqueados. Si lanza, hay ROLLBACK.
+        const pedido = construir({
+          cooperativa: cooperativas.rows[0] === undefined ? null : aCooperativa(cooperativas.rows[0]),
+          productos: catalogo,
+        });
+
+        // 3. Stock con los datos bloqueados. Todavía no se escribió nada, así que el COMMIT
+        //    de este camino solo libera los bloqueos.
+        const stockPorId = new Map(catalogo.map((producto) => [producto.id, producto.stock]));
+        const hayStock = pedido.lineas.every((linea) => (stockPorId.get(linea.productoId) ?? 0) >= linea.cantidad);
+
+        if (!hayStock) {
+          return { tipo: 'stockInsuficiente' } as const;
+        }
+
+        // 4. Pedido, líneas en el orden del array y descuento de stock.
+        await cliente.query(
+          `INSERT INTO pedidos (${COLUMNAS_PEDIDO}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            pedido.id, pedido.cooperativaId, pedido.estado, pedido.compradorNombre,
+            pedido.compradorContacto, pedido.totalCentavos, pedido.creadoEn, pedido.actualizadoEn,
+          ],
+        );
+
+        await cliente.query(
+          `INSERT INTO lineas_pedido (id, pedido_id, producto_id, posicion, nombre_producto,
+             precio_unitario_centavos, descuento_pb, cantidad)
+           SELECT linea.id, $1, linea.producto_id, linea.posicion, linea.nombre_producto,
+             linea.precio_unitario_centavos, linea.descuento_pb, linea.cantidad
+           FROM unnest($2::uuid[], $3::uuid[], $4::integer[], $5::text[], $6::bigint[], $7::integer[], $8::bigint[])
+             AS linea(id, producto_id, posicion, nombre_producto, precio_unitario_centavos, descuento_pb, cantidad)`,
+          [
+            pedido.id,
+            pedido.lineas.map((linea) => linea.id),
+            pedido.lineas.map((linea) => linea.productoId),
+            pedido.lineas.map((_linea, posicion) => posicion),
+            pedido.lineas.map((linea) => linea.nombreProducto),
+            pedido.lineas.map((linea) => linea.precioUnitarioCentavos),
+            pedido.lineas.map((linea) => linea.descuentoPb),
+            pedido.lineas.map((linea) => linea.cantidad),
+          ],
+        );
+
+        // `stock >= cantidad` y el CHECK de la tabla impiden el stock negativo aunque fallara
+        // la comprobación anterior; si alguna fila no se actualiza, se revierte todo.
+        const descuento = await cliente.query(
+          `UPDATE productos AS producto
+           SET stock = producto.stock - linea.cantidad, actualizado_en = $3
+           FROM unnest($1::uuid[], $2::bigint[]) AS linea(producto_id, cantidad)
+           WHERE producto.id = linea.producto_id AND producto.stock >= linea.cantidad`,
+          [
+            pedido.lineas.map((linea) => linea.productoId),
+            pedido.lineas.map((linea) => linea.cantidad),
+            pedido.creadoEn,
+          ],
+        );
+
+        if (descuento.rowCount !== pedido.lineas.length) {
+          throw new Error('El descuento de stock no se aplicó a todas las líneas.');
+        }
+
+        return { tipo: 'creado', pedido } as const;
+      });
+    },
+
+    async buscarPorId(id) {
+      const { rows } = await pool.query<FilaPedido>(`SELECT ${COLUMNAS_PEDIDO} FROM pedidos WHERE id = $1`, [id]);
+      const fila = rows[0];
+
+      // Las líneas no cambian después de crear el pedido (R10): no hace falta leerlas en la misma transacción.
+      return fila === undefined ? null : aPedido(fila, await leerLineas(pool, id));
+    },
+
+    async actualizarEstado(id, estadoEsperado, estadoNuevo, actualizadoEn): Promise<ResultadoCambioEstado> {
+      const { rows } = await pool.query<FilaPedido>(
+        `UPDATE pedidos SET estado = $3, actualizado_en = $4
+         WHERE id = $1 AND estado = $2
+         RETURNING ${COLUMNAS_PEDIDO}`,
+        [id, estadoEsperado, estadoNuevo, actualizadoEn],
+      );
+      const fila = rows[0];
+
+      return fila === undefined
+        ? { tipo: 'estadoCambiado' }
+        : { tipo: 'actualizado', pedido: aPedido(fila, await leerLineas(pool, id)) };
+    },
+
+    cancelar(id, estadoEsperado, actualizadoEn) {
+      return enTransaccion(pool, async (cliente): Promise<ResultadoCambioEstado> => {
+        // El UPDATE condicional bloquea el pedido. Solo un pedido no cancelado ni entregado puede
+        // pasar a cancelado, así que el stock se repone una única vez aunque haya peticiones simultáneas.
+        const { rows } = await cliente.query<FilaPedido>(
+          `UPDATE pedidos SET estado = 'cancelado', actualizado_en = $3
+           WHERE id = $1 AND estado = $2 AND estado IN ('pendiente', 'confirmado')
+           RETURNING ${COLUMNAS_PEDIDO}`,
+          [id, estadoEsperado, actualizadoEn],
+        );
+        const fila = rows[0];
+
+        if (fila === undefined) {
+          return { tipo: 'estadoCambiado' };
+        }
+
+        const lineas = await leerLineas(cliente, id);
+
+        // Bloquear los productos en el mismo orden que la creación antes de modificarlos.
+        await cliente.query(
+          'SELECT id FROM productos WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+          [lineas.map((linea) => linea.producto_id)],
+        );
+        await cliente.query(
+          `UPDATE productos AS producto
+           SET stock = producto.stock + linea.cantidad, actualizado_en = $2
+           FROM lineas_pedido AS linea
+           WHERE linea.pedido_id = $1 AND producto.id = linea.producto_id`,
+          [id, actualizadoEn],
+        );
+
+        return { tipo: 'actualizado', pedido: aPedido(fila, lineas) };
+      });
+    },
+  };
+}

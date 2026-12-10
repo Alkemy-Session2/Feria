@@ -1,0 +1,72 @@
+import type pg from 'pg';
+import { loadConfig } from '../config.js';
+import { createPool } from '../persistence/postgres/pool.js';
+
+/*
+ * Datos ficticios para probar la API manualmente en desarrollo. Es independiente de las migraciones
+ * y se puede ejecutar varias veces: las filas existentes, incluido su stock, no se modifican.
+ */
+
+const COOPERATIVAS = [
+  { id: '6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23', nombre: 'Cooperativa Altiplano', activa: true },
+  { id: '7a2d3c9f-5b4e-4f8a-8d2b-3e6f9a1b2c34', nombre: 'Cooperativa Valle Verde', activa: true },
+];
+
+const PRODUCTOS = [
+  // Cooperativa Altiplano.
+  { id: '0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34', cooperativaId: COOPERATIVAS[0].id, nombre: 'Quinua real 1 kg', precioCentavos: 1999, descuentoPb: 1500, stock: 50, activo: true },
+  { id: '9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45', cooperativaId: COOPERATIVAS[0].id, nombre: 'Miel de altura 500 g', precioCentavos: 550, descuentoPb: 1000, stock: 20, activo: true },
+  { id: 'a1b2c3d4-0001-4000-8000-000000000001', cooperativaId: COOPERATIVAS[0].id, nombre: 'Harina de maca 250 g', precioCentavos: 1200, descuentoPb: 0, stock: 0, activo: true },
+  { id: 'a1b2c3d4-0002-4000-8000-000000000002', cooperativaId: COOPERATIVAS[0].id, nombre: 'Chuño 1 kg', precioCentavos: 800, descuentoPb: 0, stock: 10, activo: false },
+  // Cooperativa Valle Verde.
+  { id: 'b2c3d4e5-0001-4000-8000-000000000001', cooperativaId: COOPERATIVAS[1].id, nombre: 'Café de altura 500 g', precioCentavos: 2500, descuentoPb: 0, stock: 30, activo: true },
+  { id: 'b2c3d4e5-0002-4000-8000-000000000002', cooperativaId: COOPERATIVAS[1].id, nombre: 'Tejido de alpaca', precioCentavos: 15000, descuentoPb: 500, stock: 5, activo: true },
+];
+
+async function aplicarSeed(cliente: pg.PoolClient): Promise<void> {
+  for (const cooperativa of COOPERATIVAS) {
+    await cliente.query(
+      'INSERT INTO cooperativas (id, nombre, activa) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING',
+      [cooperativa.id, cooperativa.nombre, cooperativa.activa],
+    );
+  }
+
+  for (const producto of PRODUCTOS) {
+    await cliente.query(
+      `INSERT INTO productos (id, cooperativa_id, nombre, precio_centavos, descuento_pb, stock, activo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (id) DO NOTHING`,
+      [producto.id, producto.cooperativaId, producto.nombre, producto.precioCentavos, producto.descuentoPb,
+        producto.stock, producto.activo],
+    );
+  }
+}
+
+const pool = createPool(loadConfig(process.env).databaseUrl);
+
+try {
+  const cliente = await pool.connect();
+  let clienteRoto = false;
+
+  try {
+    await cliente.query('BEGIN');
+    await aplicarSeed(cliente);
+    await cliente.query('COMMIT');
+  } catch (error) {
+    await cliente.query('ROLLBACK').catch(() => {
+      clienteRoto = true;
+    });
+    throw error;
+  } finally {
+    cliente.release(clienteRoto);
+  }
+
+  console.log(`Seed aplicado: ${COOPERATIVAS.length} cooperativas y ${PRODUCTOS.length} productos (los existentes no se modifican).`);
+} catch (error) {
+  // Los errores de pg pueden incluir el usuario o el host: solo se informa su código.
+  const codigo = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'desconocido';
+  console.error(`No se pudo aplicar el seed (código ${codigo}). Revisá DATABASE_URL y que las migraciones estén aplicadas.`);
+  process.exitCode = 1;
+} finally {
+  await pool.end();
+}
