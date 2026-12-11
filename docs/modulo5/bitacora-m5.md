@@ -814,6 +814,40 @@ Revisión de los cambios de `feature/m5-automatizacion` respecto de `origin/main
 | `CHANGELOG.md` | Se quitó la línea en blanco que cortaba la lista de `Added`. `[Unreleased]` se mantiene hasta que se autorice la publicación. |
 | Bitácora | Paso 10: la frase sobre la protección de `main` se cambió a condicional, porque esa protección no está verificada. |
 
+Estos cambios de documentación se registraron en el commit `97bb0ed docs: record CI demonstration and final M5 review`, el noveno del Pull Request #1.
+
+## Paso 14: preparación de la versión 0.1.0
+
+### Última ejecución del pipeline
+
+| Commit | Resultado | Duración del job | Enlace |
+|---|---|---|---|
+| `97bb0ed` | Éxito | 39 s, informada por el equipo | https://github.com/Alkemy-Session2/Feria/actions/runs/48704787090 |
+
+### Decisión humana
+
+Pasar los cambios de `[Unreleased]` a `[0.1.0] - 2026-12-11`. El 11 de diciembre de 2026 es la fecha prevista de publicación. Se conserva una sección `[Unreleased]` vacía.
+
+### Cambios
+
+* `CHANGELOG.md`:
+    * `[Unreleased]` vacía, seguida de `[0.1.0] - 2026-12-11` con las secciones `Added` y `Security` existentes, sin cambios en sus entradas;
+    * la introducción de la versión ya no dice «prevista como `0.1.0`».
+* Decisión humana: el tag oficial será `v0.1.0`. Al final de `CHANGELOG.md` se agregaron los enlaces de Keep a Changelog:
+    * `[Unreleased]`: comparación `v0.1.0...HEAD`;
+    * `[0.1.0]`: release del tag `v0.1.0`.
+  Ambos enlaces darán 404 hasta que se cree el tag y la release.
+* README: la línea de versión dice «Versión: `0.1.0`», sin indicar si está publicada.
+
+### Verificación
+
+| Verificación | Resultado |
+|---|---|
+| Consistencia de versiones | `0.1.0` en los tres `package.json`, en `package-lock.json` (raíz, `web` y `api`) y en `info.version` de `docs/openapi.yaml` |
+| Cambios pendientes | Solo `CHANGELOG.md`, `README.md` y esta bitácora; sin cambios en código de producción, pruebas ni configuración |
+| `npm run check` | Correcto: lint, typecheck, web 12/12, API 131/131, build y `"valid": true` |
+| Tags y releases | No se crearon. La versión `0.1.0` no está publicada. |
+
 ## Limitaciones pendientes
 
 * `GET /api/productos` no tiene autenticación ni límite de peticiones, como el resto de la API.
@@ -827,7 +861,7 @@ Revisión de los cambios de `feature/m5-automatizacion` respecto de `origin/main
     * proteger `main` exigiendo el estado `Verificar` y verificarlo; sin esa evidencia no se puede afirmar que un fallo bloquee el merge;
     * el título del Pull Request #1 («Feature/m5 automatizacion») no sigue Conventional Commits, y su descripción no tiene la sección «Evidencias de verificación» y todavía presenta RED/GREEN como pendiente: actualizarlos es una decisión de la persona autora;
     * revisión y aprobación humana del Pull Request #1 y su merge;
-    * publicar `0.1.0` (fecha en el changelog y tag), con autorización.
+    * publicar `0.1.0` (tag `v0.1.0` y release), con autorización; la versión ya tiene fecha prevista en el changelog, pero no está publicada.
 * El CI solo ejecuta Node.js 22.x; las versiones 24 y 26 admitidas por `engines` no se verifican en el pipeline.
 * Solo `describir-pr` se puede invocar con `/` en Claude Code; las otras skills no tienen registro en `.claude/skills/`.
 * TypeScript 6.0.3 convive con TypeScript 7 hasta que typescript-eslint admita una versión estable de TypeScript 7.

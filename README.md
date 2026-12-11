@@ -8,7 +8,7 @@ Monorepo con npm workspaces: una web en React (`web/`) y una API REST en Express
 
 Referencia de la API: `docs/openapi.yaml` (OpenAPI 3.1).
 
-Versión: `0.1.0`, todavía sin publicar. Es la misma para la raíz, `web/` y `api/`, sigue [Semantic Versioning](https://semver.org/lang/es/) y sus cambios se registran en [`CHANGELOG.md`](CHANGELOG.md).
+Versión: `0.1.0`. Es la misma para la raíz, `web/` y `api/`, sigue [Semantic Versioning](https://semver.org/lang/es/) y sus cambios se registran en [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Requisitos
 

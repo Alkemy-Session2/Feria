@@ -6,7 +6,9 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ## [Unreleased]
 
-Primera versión de desarrollo, prevista como `0.1.0`. Resume todo el historial del proyecto, porque no hubo versiones publicadas antes.
+## [0.1.0] - 2026-12-11
+
+Primera versión de desarrollo. Resume todo el historial del proyecto, porque no hubo versiones anteriores.
 
 ### Added
 
@@ -35,3 +37,6 @@ Primera versión de desarrollo, prevista como `0.1.0`. Resume todo el historial 
 - La API solo atiende peticiones con el encabezado `Host` igual a `localhost`, `127.0.0.1` o `[::1]`; las demás reciben `421 HOST_NOT_ALLOWED`. Mitiga el DNS rebinding, pero no reemplaza la autenticación.
 - El servidor escucha solo en `127.0.0.1`. La API no tiene autenticación ni autorización: no debe exponerse fuera del entorno local.
 - Los datos del comprador se guardan, pero no se devuelven ni se registran. Los errores no exponen mensajes internos, valores recibidos, la cadena de conexión ni errores de PostgreSQL.
+
+[Unreleased]: https://github.com/Alkemy-Session2/Feria/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Alkemy-Session2/Feria/releases/tag/v0.1.0
