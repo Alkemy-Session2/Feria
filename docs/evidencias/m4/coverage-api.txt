@@ -2,6 +2,7 @@ Reporte de cobertura de la API · Feria Andina · M4
 
 Fecha: 2026-12-10
 Comando: npm run test:coverage --workspace api
+Estado: después de los refactors S1 y S3 y de la corrección de V2 (validación de Host)
 Entorno: Node v22.15.0, tsx, cobertura experimental de node:test (--experimental-test-coverage)
 Base de datos: PostgreSQL 18.4, base feria_andina_test (pruebas de integración)
 Excluidos del reporte: src/**/*.test.ts y src/test-support/**
@@ -50,10 +51,78 @@ ok 9 - crearPedido: control de stock
     ok 1 - E8: la cancelación usa cancelar y las demás transiciones usan actualizarEstado
     ok 2 - E9: si el estado cambió durante la cancelación, responde el conflicto concurrente
 ok 10 - cambiarEstado: cancelación y reposición
+    ok 1 - GET con un Host ajeno responde 421 sin consultar el repositorio
+    ok 2 - POST con un Host ajeno responde 421 sin crear el pedido
+    ok 3 - PATCH con un Host ajeno responde 421 sin cambiar el estado
+ok 11 - Host no autorizado: rechazo antes del router (V2)
+    ok 1 - acepta Host: localhost
+    ok 2 - acepta Host: localhost:3000
+    ok 3 - acepta Host: localhost:1
+    ok 4 - acepta Host: localhost:65535
+    ok 5 - acepta Host: 127.0.0.1
+    ok 6 - acepta Host: 127.0.0.1:3000
+    ok 7 - acepta Host: [::1]
+    ok 8 - acepta Host: [::1]:3000
+    ok 9 - acepta Host: LOCALHOST
+    ok 10 - acepta Host: LocalHost:3000
+ok 12 - Hosts locales permitidos
+    ok 1 - rechaza dominio ajeno con puerto: "atacante.example:3000"
+    ok 2 - rechaza prefijo engañoso: "localhost.atacante.example"
+    ok 3 - rechaza subdominio de localhost: "atacante.localhost"
+    ok 4 - rechaza sufijo pegado: "localhostx"
+    ok 5 - rechaza prefijo pegado: "xlocalhost"
+    ok 6 - rechaza guion engañoso: "localhost-atacante.example"
+    ok 7 - rechaza IP local dentro de un dominio: "127.0.0.1.nip.io"
+    ok 8 - rechaza IP parecida: "127.0.0.10"
+    ok 9 - rechaza otra IP de loopback: "127.0.0.2"
+    ok 10 - rechaza IP abreviada: "127.1"
+    ok 11 - rechaza IP decimal: "2130706433"
+    ok 12 - rechaza IP hexadecimal: "0x7f000001"
+    ok 13 - rechaza todas las interfaces: "0.0.0.0"
+    ok 14 - rechaza punto final en localhost: "localhost."
+    ok 15 - rechaza punto final en la IP: "127.0.0.1."
+    ok 16 - rechaza IPv6 sin corchetes: "::1"
+    ok 17 - rechaza corchete sin cerrar: "[::1"
+    ok 18 - rechaza corchete sin abrir: "::1]"
+    ok 19 - rechaza IPv6 expandida: "[0:0:0:0:0:0:0:1]"
+    ok 20 - rechaza IPv4 mapeada en IPv6: "[::ffff:127.0.0.1]"
+    ok 21 - rechaza puerto vacío: "localhost:"
+    ok 22 - rechaza puerto 0: "localhost:0"
+    ok 23 - rechaza puerto mayor que 65535: "localhost:65536"
+    ok 24 - rechaza puerto no numérico: "localhost:abc"
+    ok 25 - rechaza puerto negativo: "localhost:-1"
+    ok 26 - rechaza puerto con ceros a la izquierda: "localhost:03000"
+    ok 27 - rechaza dos puertos: "localhost:3000:3000"
+    ok 28 - rechaza espacio antes del puerto: "localhost: 3000"
+    ok 29 - rechaza credenciales: "usuario@localhost"
+    ok 30 - rechaza arroba hacia otro host: "localhost@atacante.example"
+    ok 31 - rechaza ruta en el Host: "localhost/atacante"
+    ok 32 - rechaza fragmento en el Host: "localhost\#atacante"
+    ok 33 - rechaza consulta en el Host: "localhost?atacante"
+    ok 34 - rechaza lista separada por coma: "localhost,atacante.example"
+    ok 35 - rechaza espacio interno: "localhost atacante.example"
+    ok 36 - rechaza codificación porcentual: "%6cocalhost"
+ok 13 - Hosts malformados, ambiguos o engañosos (rechazo de Express)
+    ok 1 - rechaza un Host ajeno aunque X-Forwarded-Host sea local
+    ok 2 - rechaza un Host ajeno aunque la app confíe en proxies
+    ok 3 - acepta un Host local aunque X-Forwarded-Host sea ajeno
+ok 14 - X-Forwarded-Host no reemplaza al Host real
+        ok 1 - rechaza Host vacío con 421
+        ok 2 - rechaza HTTP/1.0 sin Host con 421
+        ok 3 - rechaza Host duplicado con el local primero con 421
+        ok 4 - rechaza Host duplicado con el ajeno primero con 421
+        ok 5 - rechaza Host duplicado con dos valores locales con 421
+        ok 6 - rechaza forma absoluta hacia otro host con 421
+    ok 1 - rechazos de Express (llegan a la aplicación)
+        ok 1 - Node.js responde 400 ante HTTP/1.1 sin Host
+        ok 2 - Node.js responde 400 ante carácter NUL en el Host
+        ok 3 - Node.js responde 400 ante Host plegado en dos líneas
+    ok 2 - rechazos de Node.js (no llegan a Express)
+ok 15 - Peticiones HTTP crudas
 
-tests 33
-suites 8
-pass 33
+tests 94
+suites 15
+pass 94
 fail 0
 cancelled 0
 skipped 0
@@ -69,25 +138,26 @@ src                                |        |          |         |
  infrastructure                    |        |          |         | 
   persistence                      |        |          |         | 
    postgres                        |        |          |         | 
-    pedidos.postgres.repository.ts |  81.69 |    81.82 |  100.00 | 1-8 10-19 21-31 33-42 44-51 66-67 133-134 231-232 256
+    pedidos.postgres.repository.ts |  84.16 |    79.49 |  100.00 | 1-8 10-19 21-31 33-42 44-51 66-67 133-134 232-233 302
  modules                           |        |          |         | 
   pedidos                          |        |          |         | 
-   pedido.calculation.ts           |  95.74 |    85.71 |  100.00 | 17-18
-   pedido.mapper.ts                |  47.62 |   100.00 |  100.00 | 1 3-10 12-22 24-25
-   pedido.model.ts                 |  98.08 |   100.00 |  100.00 | 1
-   pedidos.controller.ts           |  88.89 |   100.00 |   75.00 | 1 31-34
+   pedido.calculation.ts           |  93.62 |    85.71 |  100.00 | 17-18 30
+   pedido.mapper.ts                |  50.00 |   100.00 |  100.00 | 1 3-10 12-22 24
+   pedido.model.ts                 |  96.15 |   100.00 |  100.00 | 1 50
+   pedidos.controller.ts           |  97.78 |   100.00 |  100.00 | 1
    pedidos.routes.ts               | 100.00 |   100.00 |  100.00 | 
    pedidos.schemas.ts              |  98.65 |   100.00 |  100.00 | 72
-   pedidos.service.ts              |  93.62 |    87.88 |   93.75 | 36-37 46-47 50-51 62-63 115
+   pedidos.service.ts              |  94.33 |    88.24 |  100.00 | 36-37 46-47 50-51 62-63
  shared                            |        |          |         | 
   errors                           |        |          |         | 
-   AppError.ts                     |  67.16 |   100.00 |  100.00 | 1-16 18-22 24
-   errorStatus.ts                  |  89.47 |   100.00 |  100.00 | 1 3
+   AppError.ts                     |  66.67 |   100.00 |  100.00 | 1-17 19-23 25
+   errorStatus.ts                  |  90.00 |   100.00 |  100.00 | 1 3
   middlewares                      |        |          |         | 
    errorHandler.ts                 |  84.27 |    61.90 |  100.00 | 1 29-30 59-61 71-73 76-80
-   notFound.ts                     |  85.71 |   100.00 |  100.00 | 1
+   hostPermitido.ts                |  98.48 |    94.44 |  100.00 | 1
+   notFound.ts                     |  71.43 |   100.00 |  100.00 | 1 5
    requireJson.ts                  |  79.17 |    66.67 |  100.00 | 1 15 19-21
   validation.ts                    |  85.71 |    85.19 |  100.00 | 1 23-24 55-56 84-95
 -------------------------------------------------------------------------------------------------------------------------
-all files                          |  85.50 |    84.43 |   97.33 | 
+all files                          |  87.03 |    85.16 |  100.00 | 
 -------------------------------------------------------------------------------------------------------------------------

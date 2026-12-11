@@ -1,0 +1,97 @@
+Evidencia RED · V2 (A02:2025 Security Misconfiguration) · Feria Andina · M4
+
+Fecha: 2026-12-10
+Rama: feature/m4-calidad, sobre el commit ea1b256 (S3), sin el middleware de validación de Host
+Archivo de pruebas: api/src/shared/middlewares/hostPermitido.test.ts
+Comando: npx tsx --test src/shared/middlewares/hostPermitido.test.ts (en api/)
+Entorno: Node v22.15.0, node:test, Supertest y sockets TCP para peticiones crudas; repositorio falso, sin PostgreSQL
+Generado a partir de la salida real; el detalle usa un reporter de node:test que lee el actual y el esperado de cada aserción.
+No contiene credenciales ni datos reales.
+
+Criterio de la fase RED
+  Deben fallar las regresiones porque la API atiende Hosts no autorizados (200/201 en lugar de 421 HOST_NOT_ALLOWED).
+  Deben pasar los controles: hosts locales aceptados y rechazos que Node.js hace antes de Express.
+  Todo fallo debe ser de aserción (ERR_ASSERTION), no de importación, tipos o configuración.
+
+Resumen
+  tests 59
+  suites 7
+  pass 12
+  fail 47
+  cancelled 0
+  Fallos por aserción (ERR_ASSERTION): 47
+  Estados obtenidos en los fallos: 46 obtenido 200 → esperado 421; 1 obtenido 201 → esperado 421
+
+Detalle
+[FALLA] Host no autorizado: rechazo antes del router (V2)
+  FALLA  GET con un Host ajeno responde 421 sin consultar el repositorio  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  POST con un Host ajeno responde 421 sin crear el pedido  (obtenido 201 → esperado 421; ERR_ASSERTION)
+  FALLA  PATCH con un Host ajeno responde 421 sin cambiar el estado  (obtenido 200 → esperado 421; ERR_ASSERTION)
+[PASA] Hosts locales permitidos
+  PASA   acepta Host: localhost
+  PASA   acepta Host: localhost:3000
+  PASA   acepta Host: localhost:1
+  PASA   acepta Host: localhost:65535
+  PASA   acepta Host: 127.0.0.1
+  PASA   acepta Host: 127.0.0.1:3000
+  PASA   acepta Host: [::1]
+  PASA   acepta Host: [::1]:3000
+[FALLA] Hosts malformados, ambiguos o engañosos (rechazo de Express)
+  FALLA  rechaza dominio ajeno con puerto: "atacante.example:3000"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza prefijo engañoso: "localhost.atacante.example"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza subdominio de localhost: "atacante.localhost"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza sufijo pegado: "localhostx"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza prefijo pegado: "xlocalhost"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza guion engañoso: "localhost-atacante.example"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza IP local dentro de un dominio: "127.0.0.1.nip.io"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza IP parecida: "127.0.0.10"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza otra IP de loopback: "127.0.0.2"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza IP abreviada: "127.1"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza IP decimal: "2130706433"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza IP hexadecimal: "0x7f000001"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza todas las interfaces: "0.0.0.0"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza punto final en localhost: "localhost."  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza punto final en la IP: "127.0.0.1."  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza IPv6 sin corchetes: "::1"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza corchete sin cerrar: "[::1"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza corchete sin abrir: "::1]"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza IPv6 expandida: "[0:0:0:0:0:0:0:1]"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza IPv4 mapeada en IPv6: "[::ffff:127.0.0.1]"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza puerto vacío: "localhost:"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza puerto 0: "localhost:0"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza puerto mayor que 65535: "localhost:65536"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza puerto no numérico: "localhost:abc"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza puerto negativo: "localhost:-1"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza puerto con ceros a la izquierda: "localhost:03000"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza dos puertos: "localhost:3000:3000"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza espacio antes del puerto: "localhost: 3000"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza credenciales: "usuario@localhost"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza arroba hacia otro host: "localhost@atacante.example"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza ruta en el Host: "localhost/atacante"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza fragmento en el Host: "localhost#atacante"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza consulta en el Host: "localhost?atacante"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza lista separada por coma: "localhost,atacante.example"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza espacio interno: "localhost atacante.example"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza codificación porcentual: "%6cocalhost"  (obtenido 200 → esperado 421; ERR_ASSERTION)
+[FALLA] X-Forwarded-Host no reemplaza al Host real
+  FALLA  rechaza un Host ajeno aunque X-Forwarded-Host sea local  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  FALLA  rechaza un Host ajeno aunque la app confíe en proxies  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  PASA   acepta un Host local aunque X-Forwarded-Host sea ajeno
+[FALLA] Peticiones HTTP crudas
+  [FALLA] rechazos de Express (llegan a la aplicación)
+    FALLA  rechaza Host vacío con 421  (obtenido 200 → esperado 421; ERR_ASSERTION)
+    FALLA  rechaza HTTP/1.0 sin Host con 421  (obtenido 200 → esperado 421; ERR_ASSERTION)
+    FALLA  rechaza Host duplicado con el local primero con 421  (obtenido 200 → esperado 421; ERR_ASSERTION)
+    FALLA  rechaza Host duplicado con el ajeno primero con 421  (obtenido 200 → esperado 421; ERR_ASSERTION)
+    FALLA  rechaza Host duplicado con dos valores locales con 421  (obtenido 200 → esperado 421; ERR_ASSERTION)
+    FALLA  rechaza forma absoluta hacia otro host con 421  (obtenido 200 → esperado 421; ERR_ASSERTION)
+  [PASA] rechazos de Node.js (no llegan a Express)
+    PASA   Node.js responde 400 ante HTTP/1.1 sin Host
+    PASA   Node.js responde 400 ante carácter NUL en el Host
+    PASA   Node.js responde 400 ante Host plegado en dos líneas
+
+Resto de las verificaciones en el mismo estado
+  npm test --workspace api: tests 76 pass 29 fail 47 — las 17 pruebas previas pasan; fallan solo las 47 regresiones de V2
+  npm run test:integration --workspace api: tests 16 pass 16 fail 0 
+  npm run typecheck (raíz): correcto
+  npm run build (raíz): correcto; las pruebas quedan fuera de api/dist/

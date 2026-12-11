@@ -470,6 +470,198 @@ Limitaciones:
 - La indentación de las líneas de continuación del SQL dentro de `insertarLineas` y `descontarStock` queda desalineada respecto del código que las rodea. Se mantuvo a propósito para no cambiar el texto enviado a PostgreSQL. Normalizarla cambiaría solo espacios, pero sería un cambio separado.
 - La defensa `rowCount` sigue sin prueba automatizada. Su comportamiento se comparó solo con el pool falso del script temporal.
 - Los pasos 1 a 3 de `crear` no se extrajeron porque no estaban en el alcance aprobado. El bloqueo de productos sigue duplicado con `cancelar` (S2, pospuesto).
+- Commit: `ea1b256` (`ea1b256ee5a6b0b811c0d95bb26b9e873fe9cff7`), `refactor(api): extract order persistence methods`, realizado por el equipo.
+
+## Seguridad
+
+Referencia: OWASP Top 10:2025. Herramienta: Claude Code, con el rol de ingeniero de seguridad. El diagnóstico no modificó archivos ni bases de datos y no se ejecutó `npm audit fix`. Las sondas HTTP usaron archivos temporales, ya eliminados, con un repositorio falso.
+
+### Auditoría de dependencias
+
+| Comando | Resultado real |
+|---|---|
+| `npm audit` (raíz) | 0 vulnerabilidades, directas o transitivas, en 261 dependencias (87 de producción y 174 de desarrollo). |
+| `npm audit --omit=dev` | 0 vulnerabilidades. |
+| `npm audit signatures` | 187 paquetes con firma del registro verificada y 40 con attestations verificadas. |
+
+Versiones relevantes: `express@5.3.0`, `body-parser@2.4.0`, `path-to-regexp@8.4.2`, `pg@8.23.1` y `zod@4.6.7`.
+
+Limitaciones:
+- `npm audit` solo detecta vulnerabilidades ya publicadas.
+- Los rangos de versión usan `^` y no hay CI que repita la auditoría.
+
+### Búsqueda de secretos
+
+Alcance:
+- Árbol de trabajo, archivos rastreados y los 26 commits de todas las ramas locales y remotas. No hay stashes.
+- Patrones buscados: cadenas de conexión, asignaciones de `password`, `token`, `secret` o `api_key`, claves privadas, tokens de GitHub y AWS, JWT y `PASSWORD '...'` en SQL.
+- Los valores se registran enmascarados.
+
+| Hallazgo | Ubicación | Clasificación |
+|---|---|---|
+| `api/.env` | Local | Ignorado por `.gitignore` y ausente de todo el historial. No se leyó. |
+| `postgres://feria_andina:ca***@127.0.0.1…` | `api/.env.example:8` y `:13` | Valor de ejemplo (marcador para reemplazar). |
+| `postgres://USUARIO:CO***@HOST…` | `api/.env.example:7` | Plantilla. |
+| `CREATE ROLE … PASSWORD 'el***'` | `README.md:20` | Valor de ejemplo. |
+| `postgres://` en un mensaje de error | `api/src/infrastructure/config.ts:24` | Falso positivo. |
+| Claves privadas, tokens o API keys | — | No se encontraron. |
+
+Limitaciones:
+- La búsqueda usa patrones, así que no detecta secretos con formatos no previstos.
+- No se revisaron objetos inalcanzables ni el reflog, y se excluyó `package-lock.json`.
+- Sin leer `api/.env` no se puede confirmar que la clave real sea distinta de los marcadores.
+
+### Hallazgos en los endpoints
+
+Endpoints analizados: `POST /api/pedidos`, `GET /api/pedidos/:id` y `PATCH /api/pedidos/:id/estado`.
+
+| Id | Tipo | Vulnerabilidad o riesgo | Categoría 2025 | Severidad | Evidencia |
+|---|---|---|---|---|---|
+| V1 | Confirmada | Sin autenticación ni autorización: quien conozca el UUID consulta el pedido o cambia su estado. | A01 Broken Access Control (relacionada con A07) | Alta si se expone; media en local | `pedidos.routes.ts:16-18` no tiene middleware de identidad; la sonda obtuvo `GET` con `200` sin credenciales. Pendiente desde M2 (R13). |
+| V2 | Confirmada | Sin validación del encabezado `Host`: el DNS rebinding saltea el aislamiento en `127.0.0.1`, que es la protección que compensa V1. | A02 Security Misconfiguration | Media | La sonda envió `Host: atacante.example` y obtuvo `200`; ningún código lee el Host. |
+| V3 | Confirmada | Cualquiera puede reservar todo el stock: sin límite por pedido o comprador, sin vencimiento de los pendientes ni limitación de peticiones. | A06 Insecure Design | Media | La prueba B1 vacía el stock con un único `POST` anónimo. |
+| V4 | Confirmada | La API usa el rol dueño de la base (sin mínimo privilegio). | A02 Security Misconfiguration | Baja | `README.md:19-21`; la misma credencial migra y atiende la API. |
+| P1 | Potencial | Sin tiempos de espera de conexión, sentencia, bloqueo ni transacción inactiva. | A10 Mishandling of Exceptional Conditions | Baja-media | `pool.ts:9`. No se midió. |
+| P2 | Potencial | Registro insuficiente: solo los `500`, sin fecha, identificador de petición ni eventos de negocio. | A09 Security Logging and Alerting Failures | Baja-media | `errorHandler.ts:82-87`. |
+| P3 | Potencial | Sin `X-Content-Type-Options`, `Cache-Control` ni `Content-Security-Policy`. | A02 Security Misconfiguration | Baja | Verificado con la sonda. Las respuestas no reflejan valores recibidos. |
+| P4 | Potencial | HTTP sin TLS y `pg` sin TLS. | A04 Cryptographic Failures | Baja en local | Aceptable solo en `127.0.0.1`. |
+| P5 | Potencial | Auditoría de dependencias solo manual. | A03 Software Supply Chain Failures | Baja | Sin CI. |
+
+Controles existentes verificados:
+- A05: consultas parametrizadas; las interpolaciones solo insertan constantes de columnas.
+- Validación estricta con Zod: claves desconocidas, `__proto__`, textos, enteros seguros y estados.
+- Cuerpo de hasta 100 kB, sin compresión.
+- Un `POST` con `text/plain` responde `415`, y sin encabezados CORS el navegador bloquea el preflight de otros orígenes.
+- Las respuestas y los registros no incluyen datos del comprador.
+- Errores `500` genéricos y `x-powered-by` desactivado.
+- Máquina de estados y transacciones, verificadas por las pruebas.
+- Escucha en `127.0.0.1` y secretos en variables de entorno.
+
+Evaluados y descartados:
+- La falta de un máximo de líneas: está acotada por los 100 kB del cuerpo y el rechazo de duplicados.
+- Distinguir `404` de `400` para saber si un pedido existe: no es aprovechable con UUID aleatorios.
+- El estado incluido en `INVALID_STATE_TRANSITION`: el `GET` ya lo expone.
+
+### Decisión: corregir V2
+
+V1 y V3 son más graves, pero requieren un diseño de autenticación y decisiones de negocio fuera del alcance de M4. El equipo aprobó corregir V2 con estas decisiones:
+
+| Decisión | Valor |
+|---|---|
+| Estado HTTP | `421 Misdirected Request`. |
+| Código de error | `HOST_NOT_ALLOWED`. |
+| Hosts permitidos | Lista fija: `localhost`, `127.0.0.1` y `[::1]`, con un puerto opcional válido. |
+| Ubicación | Middleware global antes del router. |
+| Fuente | El encabezado `Host` real; nunca `X-Forwarded-Host`. |
+
+La corrección no resuelve V1, que sigue pendiente.
+
+### Fase RED de V2
+
+Pruebas de regresión en `api/src/shared/middlewares/hostPermitido.test.ts`:
+- Usan `node:test`, Supertest y `createApp` con un repositorio falso que cuenta sus llamadas. No necesitan PostgreSQL.
+- Usan sockets TCP para las peticiones que un cliente HTTP no permite construir.
+
+| Grupo | Pruebas | Resultado RED |
+|---|---|---|
+| `GET`, `POST` y `PATCH` con un Host ajeno: `421` y ninguna llamada al repositorio | 3 | Fallan (`200`, `201` y `200`). |
+| Hosts locales con y sin puerto (`localhost`, `127.0.0.1`, `[::1]`; puertos 1, 3000 y 65535) | 8 | Pasan (control). |
+| Hosts malformados, ambiguos o engañosos: dominios con prefijos o sufijos, otras formas de loopback, IPv6 sin corchetes o expandida, puertos inválidos, credenciales, rutas, listas y codificación porcentual | 36 | Fallan (`200`). |
+| `X-Forwarded-Host`: Host ajeno con XFH local, también con `trust proxy` | 2 | Fallan (`200`). |
+| `X-Forwarded-Host` ajeno con Host local | 1 | Pasa (control). |
+| Peticiones crudas que llegan a Express: Host vacío, HTTP/1.0 sin Host, Host duplicado (3 variantes) y URL en forma absoluta hacia otro host | 6 | Fallan (`200`). |
+| Peticiones crudas que Node.js rechaza con `400` antes de Express: HTTP/1.1 sin Host, NUL en el Host y Host plegado en dos líneas | 3 | Pasan (control). |
+
+Resultados reales:
+- `hostPermitido.test.ts`: 59 pruebas, 12 aprobadas y 47 fallidas. Las 47 fallan por aserción (`ERR_ASSERTION`): 46 obtienen `200` y una `201`, cuando se esperaba `421`. Ninguna falla por importación, tipos o configuración.
+- `npm test --workspace api`: 76 pruebas, 29 aprobadas y 47 fallidas. Las 17 pruebas previas pasan.
+- `npm run test:integration --workspace api`: 16/16.
+- `npm run typecheck` y `npm run build`: correctos.
+- Evidencia: `docs/evidencias/m4/security-red.txt`.
+
+Diferencia entre Node.js y Express (verificada con peticiones crudas en Node 22.15.0):
+- Node.js responde `400` sin cuerpo JSON, antes de llegar a la aplicación, cuando falta el Host en HTTP/1.1, cuando el Host contiene caracteres de control y cuando el encabezado está plegado en dos líneas.
+- Node.js deja pasar el Host vacío, el Host duplicado (conserva solo el primer valor en `req.headers.host`), HTTP/1.0 sin Host, los espacios internos y la forma absoluta de la URL. Esos casos los tiene que rechazar el middleware.
+
+Limitaciones de la fase RED:
+- Mientras no se implemente el middleware, `npm test` y `npm run check` fallan por diseño.
+- Algunas expectativas fijan criterios que convendrá confirmar en GREEN: rechazar el punto final (`localhost.`), los ceros a la izquierda en el puerto, la IPv6 expandida y el Host duplicado aunque ambos valores sean locales.
+- No se prueban mayúsculas (`LOCALHOST`), así que queda sin definir si se aceptan.
+- Las pruebas no reproducen un ataque de DNS rebinding en un navegador real: verifican el control del lado del servidor.
+
+### Fase GREEN de V2
+
+Criterios adicionales aprobados por el equipo después de la fase RED:
+- Rechazar `localhost.` (con punto final), los puertos con ceros a la izquierda y la IPv6 expandida.
+- Rechazar siempre un `Host` duplicado.
+- Aceptar `localhost` en cualquier combinación de mayúsculas.
+- Aceptar solo puertos de 1 a 65535.
+- Mensaje: «El host de la petición no está permitido.».
+
+Implementación:
+
+| Archivo | Cambio |
+|---|---|
+| `api/src/shared/middlewares/hostPermitido.ts` (nuevo) | Middleware `hostPermitido`. |
+| `api/src/shared/errors/AppError.ts` | Código `HOST_NOT_ALLOWED` con su mensaje. |
+| `api/src/shared/errors/errorStatus.ts` | `HOST_NOT_ALLOWED: 421`. |
+| `api/src/app.ts` | `app.use(hostPermitido)` antes del router de pedidos, que es donde se aplican los parsers de JSON. |
+| `api/src/shared/middlewares/hostPermitido.test.ts` | Solo se agregaron dos valores a la lista de hosts permitidos: `LOCALHOST` y `LocalHost:3000`. |
+
+Funcionamiento de `hostPermitido`:
+1. Recorre `req.rawHeaders` y exige exactamente un encabezado `Host`. Detecta el duplicado aunque `req.headers.host` conserve solo el primer valor, y rechaza el Host ausente (HTTP/1.0) y el vacío.
+2. Valida la autoridad completa con `^(?:localhost|127\.0\.0\.1|\[::1\])(?::([1-9][0-9]{0,4}))?$` (sin distinguir mayúsculas) y comprueba que el puerto no supere 65535.
+3. Acepta como destino una ruta (`/...`) o una URL absoluta cuya autoridad, tomada tal como llegó, también sea permitida. Cualquier otra forma se rechaza.
+4. No usa `req.hostname` ni `X-Forwarded-Host`, así que `trust proxy` no lo afecta.
+5. Delega `AppError('HOST_NOT_ALLOWED')` al `errorHandler`. No llama al repositorio ni a ninguna otra parte de la aplicación.
+
+No se modificaron la lógica de negocio, la persistencia, las transacciones, las migraciones ni las dependencias.
+
+Comparación RED/GREEN de `hostPermitido.test.ts`:
+
+| Fase | Pruebas | Aprobadas | Fallidas | Detalle |
+|---|---|---|---|---|
+| RED | 59 | 12 | 47 | 46 con `200` y una con `201`, donde se esperaba `421`. |
+| GREEN | 61 | 61 | 0 | Las 59 pruebas de RED conservan su nombre y sus expectativas (comparado por nombre: no falta ninguna). Se agregaron 2 de mayúsculas. |
+
+Resultados reales de GREEN:
+
+| Comando | Resultado |
+|---|---|
+| `npm test` (raíz) | Web 12/12; API 78/78 (17 previas y 61 de Host). |
+| `npm run test:integration --workspace api` | 16/16, sobre `feria_andina_test`. |
+| `npm run test:coverage --workspace api` | 94/94. |
+| `npm run check` (raíz) | Correcto. |
+| `npm audit` (raíz) | 0 vulnerabilidades. |
+
+Evidencias:
+- `docs/evidencias/m4/security-red.txt`: sin cambios desde la fase RED.
+- `docs/evidencias/m4/security-green.txt`: detalle de GREEN.
+- `docs/evidencias/m4/coverage-api.txt`: cobertura actualizada.
+
+Cobertura después de S1, S3 y V2:
+
+| Medida | Paso 3 | GREEN |
+|---|---|---|
+| Líneas | 85,50 % | 87,03 % |
+| Ramas | 84,43 % | 85,16 % |
+| Funciones | 97,33 % | 100,00 % |
+
+Cambios por archivo:
+- `hostPermitido.ts`: 98,48 % de líneas y 94,44 % de ramas. Solo aparece como no cubierta la línea 1, el import de tipos. La herramienta informa una rama sin cubrir, pero no indica cuál.
+- `pedidos.controller.ts`: las funciones pasaron de 75 % a 100 %, porque las pruebas de Host ejercitan `GET /api/pedidos/:id`.
+- `pedidos.postgres.repository.ts`: las ramas bajaron de 81,82 % a 79,49 %. Las líneas sin cubrir son las mismas defensas de antes (66–67, 133–134, la verificación `rowCount` en 232–233 y 302), así que la variación sale de cómo la herramienta cuenta las ramas después de extraer funciones en S3, no de comportamiento que haya quedado sin probar.
+
+Documentación actualizada:
+- `docs/implementacion-pedidos.md`: cambio 12, nuevo error `421 HOST_NOT_ALLOWED`, y limitaciones.
+- `AGENTS.md`: `hostPermitido` en la estructura de `shared/middlewares/`, y una regla de seguridad que exige mantener el middleware antes de las rutas, autorizar solo con el Host real y pedir autorización para ampliar la lista.
+
+Limitaciones:
+- La validación de `Host` mitiga el DNS rebinding contra la API local, pero no reemplaza la autenticación ni la autorización. V1 sigue abierta: cualquier proceso o usuario de la máquina local puede consultar y modificar pedidos, y V3 y V4 siguen pendientes.
+- No se reprodujo un ataque real de DNS rebinding en un navegador. Las pruebas verifican el control del lado del servidor con peticiones Supertest y peticiones TCP crudas.
+- La lista de hosts es fija. Una publicación detrás de un proxy o con otro nombre requiere revisarla junto con la autenticación y TLS.
+- Los rechazos por Host no se registran (P2, A09:2025, sigue pendiente).
+- Node.js rechaza antes de Express, con `400`, las peticiones HTTP/1.1 sin Host, con caracteres de control o con el encabezado plegado. Esos casos no reciben `421 HOST_NOT_ALLOWED`.
 - Commit: pendiente; lo realizará el equipo. Hash: pendiente.
 
 ## Decisiones humanas registradas
@@ -484,3 +676,5 @@ Limitaciones:
 - Aprobar el caso R1 con su diseño de trigger diferido y exigir que la limpieza ocurra aunque la prueba falle y que todo se ejecute solo sobre `feria_andina_test`.
 - Considerar suficiente la cobertura alcanzada y no implementar más casos en esta etapa.
 - Refactor: aprobar S1 y S3 en commits independientes, posponer S2 por su menor impacto y S4 para evitar abstracciones prematuras con un único repositorio.
+- Seguridad: corregir V2 (A02:2025) con `421 HOST_NOT_ALLOWED`, una lista fija de hosts locales, un middleware global antes del router y la validación del Host real sin `X-Forwarded-Host`. Las demás vulnerabilidades quedan pendientes. Se trabaja primero la fase RED.
+- Seguridad, después de RED: aprobar los criterios adicionales (rechazar el punto final, los ceros a la izquierda en el puerto, la IPv6 expandida y el Host duplicado; aceptar mayúsculas; puertos de 1 a 65535) y el mensaje del `421`. Autorizar la fase GREEN sin corregir V1, V3 ni V4.

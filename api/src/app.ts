@@ -4,6 +4,7 @@ import type { PedidosRepository } from './modules/pedidos/pedidos.repository.js'
 import { createPedidosRouter } from './modules/pedidos/pedidos.routes.js';
 import { createPedidosService } from './modules/pedidos/pedidos.service.js';
 import { errorHandler } from './shared/middlewares/errorHandler.js';
+import { hostPermitido } from './shared/middlewares/hostPermitido.js';
 import { notFound } from './shared/middlewares/notFound.js';
 
 /** Dependencias que `server.ts` (o una prueba) inyecta en la aplicación. */
@@ -19,6 +20,8 @@ export function createApp(dependencies: AppDependencies): Express {
   const pedidosService = createPedidosService(dependencies);
 
   app.disable('x-powered-by');
+  // Antes del router y de los parsers: un Host no permitido no llega a ninguna ruta (V2, A02:2025).
+  app.use(hostPermitido);
   app.use(createPedidosRouter(createPedidosController(pedidosService)));
   app.use(notFound);
   app.use(errorHandler);
