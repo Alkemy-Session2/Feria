@@ -6,6 +6,7 @@ import type {
   ResultadoCambioEstado,
 } from '../../../modules/pedidos/pedidos.repository.js';
 import type { Producto } from '../../../modules/productos/producto.model.js';
+import { aEnteroSeguro } from './enteros.js';
 
 /*
  * Filas tal como las devuelve `pg`: las columnas bigint llegan como string,
@@ -55,19 +56,6 @@ const COLUMNAS_PRODUCTO = `id, cooperativa_id, nombre, precio_centavos, descuent
 const COLUMNAS_PEDIDO = `id, cooperativa_id, estado, comprador_nombre, comprador_contacto, total_centavos,
   creado_en, actualizado_en`;
 const COLUMNAS_LINEA = 'id, producto_id, nombre_producto, precio_unitario_centavos, descuento_pb, cantidad';
-
-const ENTERO = /^-?\d+$/;
-
-/** Convierte un bigint de PostgreSQL a number solo si es un entero seguro; si no, es un error interno. */
-function aEnteroSeguro(valor: string | number): number {
-  const numero = typeof valor === 'string' && ENTERO.test(valor) ? Number(valor) : valor;
-
-  if (typeof numero !== 'number' || !Number.isSafeInteger(numero)) {
-    throw new Error('Entero fuera de rango leído de la base de datos.');
-  }
-
-  return numero;
-}
 
 function aCooperativa(fila: FilaCooperativa): Cooperativa {
   return { id: fila.id, nombre: fila.nombre, activa: fila.activa, creadaEn: fila.creada_en };

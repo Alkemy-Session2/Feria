@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { AppError, type ErrorDetail } from '../../shared/errors/AppError.js';
-import { validarCrearPedido } from './pedidos.schemas.js';
+import { AppError, type ErrorDetail } from '../../../src/shared/errors/AppError.js';
+import { validarCrearPedido } from '../../../src/modules/pedidos/pedidos.schemas.js';
 
 const COOPERATIVA_ID = '6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23';
 const PRODUCTO_ID = '0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34';

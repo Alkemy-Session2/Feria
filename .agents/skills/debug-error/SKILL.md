@@ -37,15 +37,15 @@ A partir de un stack trace o de un fallo reportado:
 * Persistencia:
     * la API usa PostgreSQL mediante `api/src/infrastructure/persistence/postgres/`; `dev`, `start` y `db:*` requieren `DATABASE_URL` en `api/.env` o en el entorno;
     * si la API no inicia, distinguir entre configuración (`DATABASE_URL`, servidor no disponible, migraciones sin aplicar) y código;
-    * las pruebas unitarias (`npm test`) no usan PostgreSQL; las de integración (`*.integration.test.ts`) usan solo la base `feria_andina_test` de `TEST_DATABASE_URL`, nunca `DATABASE_URL`.
+    * las pruebas de `api/tests/unit/`, `http/` y `security/` (`npm test`) no usan PostgreSQL; las de `api/tests/integration/` usan solo la base `feria_andina_test` de `TEST_DATABASE_URL`, nunca `DATABASE_URL`.
 * Pruebas existentes que sirven de modelo:
     * `web/src/carrito/calcularTotal.test.ts` (Vitest): `expect(() => ...).toThrow(new Error('...'))`;
-    * `api/src/app.test.ts` (`node:test`): prueba HTTP con `createApp`, dependencias inyectadas y servidor temporal cerrado en `context.after`;
-    * `api/src/modules/pedidos/pedidos.service.test.ts`: service con un doble del repositorio (`mock.fn`);
-    * `api/src/modules/pedidos/pedidos.integration.test.ts`: Supertest con el repositorio real de PostgreSQL, comprobando respuesta, datos persistidos y stock.
+    * `api/tests/http/app.test.ts` (`node:test`): prueba HTTP con `createApp`, dependencias inyectadas y servidor temporal cerrado en `context.after`;
+    * `api/tests/unit/pedidos/pedidos.service.test.ts`: service con un doble del repositorio (`mock.fn`);
+    * `api/tests/integration/pedidos.integration.test.ts`: Supertest con el repositorio real de PostgreSQL, comprobando respuesta, datos persistidos y stock.
 * Comandos:
     * antes de ejecutar pruebas, verificar los scripts vigentes de `package.json`, `web/package.json` y `api/package.json`;
-    * al actualizar esta skill: `npm run test --workspace web` o `npm run test --workspace api` (unitarias de todo `api/src/`, excepto `*.integration.test.ts`) para reproducir, `npm run test:integration --workspace api` si el error involucra PostgreSQL, y `npm run check` para verificar todo (no ejecuta las de integración).
+    * al actualizar esta skill: `npm run test --workspace web` o `npm run test --workspace api` (`api/tests/unit/`, `http/` y `security/`) para reproducir, `npm run test:integration --workspace api` si el error involucra PostgreSQL, y `npm run check` para verificar todo (no ejecuta las de integración).
 
 ## 4. Restricciones
 
@@ -53,7 +53,7 @@ A partir de un stack trace o de un fallo reportado:
 * Distinguir los hechos observados (salida, stack trace) de las hipótesis. Si la causa no es segura, decirlo.
 * Corrección mínima: no refactorizar, renombrar ni "aprovechar" para cambiar otro código.
 * No debilitar validaciones, borrar pruebas ni cambiar las aserciones para que la prueba pase. Si la validación es incorrecta, justificarlo con el contrato o con el requisito.
-* La prueba de regresión va junto al código, con sufijo `.test.ts` o `.test.tsx`, y no usa servicios externos ni datos reales.
+* La prueba de regresión lleva el sufijo `.test.ts` o `.test.tsx` y no usa servicios externos ni datos reales: en web va junto al código; en la API, en la carpeta de `api/tests/` que corresponda (`unit/<módulo>/`, `http/`, `security/` o `integration/`).
 * No mostrar secretos, valores de `.env` ni datos personales que aparezcan en logs o stack traces: reemplazarlos por `<oculto>`.
 * No hacer commits ni push sin autorización explícita.
 

@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { validar } from '../../shared/validation.js';
+import { FORMATO_UUID, validar } from '../../shared/validation.js';
 import { ESTADOS_PEDIDO } from './pedido.model.js';
 
 /**
@@ -13,8 +13,6 @@ const NOMBRES_CONOCIDOS: ReadonlySet<string> = new Set([
   'nombreProducto', 'precioUnitarioCentavos', 'cantidad', 'precio', 'descuento', 'total', 'subtotal',
 ]);
 
-/** Formato canónico 8-4-4-4-12 hexadecimal, sin exigir versión ni variante. */
-const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CARACTER_DE_CONTROL = /\p{Cc}/u;
 
 const uuid = z.string({ error: 'Debe ser un UUID válido.' })

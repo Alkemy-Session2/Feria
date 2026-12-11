@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, mock, test } from 'node:test';
 import pg from 'pg';
 import request from 'supertest';
-import { createApp } from '../../app.js';
-import { createPedidosPostgresRepository } from '../../infrastructure/persistence/postgres/pedidos.postgres.repository.js';
-import { BaseDePruebas } from '../../test-support/testDatabase.js';
+import { createApp } from '../../src/app.js';
+import { createPedidosPostgresRepository } from '../../src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
+import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
+import { BaseDePruebas } from '../support/testDatabase.js';
 
 /*
  * Integración del control de stock: HTTP con Supertest, `createApp` y el repositorio real de
@@ -26,6 +27,7 @@ let base: BaseDePruebas;
 function crearAplicacion(generateId: () => string = randomUUID) {
   return createApp({
     pedidosRepository: createPedidosPostgresRepository(base.pool),
+    productosRepository: createProductosPostgresRepository(base.pool),
     now: () => AHORA,
     generateId,
   });

@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
-import { AppError } from '../../shared/errors/AppError.js';
-import { errorStatus } from '../../shared/errors/errorStatus.js';
-import type { Pedido } from './pedido.model.js';
+import { AppError } from '../../../src/shared/errors/AppError.js';
+import { errorStatus } from '../../../src/shared/errors/errorStatus.js';
+import type { Pedido } from '../../../src/modules/pedidos/pedido.model.js';
 import type {
   PedidosRepository,
   ResultadoCambioEstado,
   ResultadoCrearPedido,
-} from './pedidos.repository.js';
-import { validarCrearPedido } from './pedidos.schemas.js';
-import { createPedidosService } from './pedidos.service.js';
+} from '../../../src/modules/pedidos/pedidos.repository.js';
+import { validarCrearPedido } from '../../../src/modules/pedidos/pedidos.schemas.js';
+import { createPedidosService } from '../../../src/modules/pedidos/pedidos.service.js';
 
 const AHORA = new Date('2026-12-10T12:00:00.000Z');
 const COOPERATIVA_ID = '6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23';

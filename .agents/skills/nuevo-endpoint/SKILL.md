@@ -25,15 +25,17 @@ Archivos reales a leer antes de escribir código:
 | Archivo | Qué aporta |
 |---|---|
 | `AGENTS.md` | Convenciones, seguridad y límites de alcance. |
-| `docs/` | Contratos de la API. En cada ejecución, listar los archivos de `docs/` y leer los contratos disponibles; no asumir que el contrato existe o no existe. Hoy: `docs/modulo2/api-pedidos.md` (diseño aprobado) y `docs/implementacion-pedidos.md` (cambios posteriores). |
-| `api/src/app.ts` | Exporta `createApp(dependencies)`: desactiva `x-powered-by`, registra el router de pedidos y después `notFound` y `errorHandler`. |
-| `api/src/server.ts` | Punto de composición: `loadConfig`, pool de PostgreSQL, repositorio, `createApp`, escucha en `127.0.0.1` y apagado ordenado. |
+| `docs/` | Contratos de la API. En cada ejecución, listar los archivos de `docs/` y leer los contratos disponibles; no asumir que el contrato existe o no existe. Hoy: `docs/modulo2/api-pedidos.md` (diseño aprobado), `docs/implementacion-pedidos.md` (cambios posteriores) y `docs/modulo5/api-productos.md` (catálogo). |
+| `api/src/app.ts` | Exporta `createApp(dependencies)`: desactiva `x-powered-by`, registra `hostPermitido`, los routers de pedidos y productos y después `notFound` y `errorHandler`. Un repositorio nuevo se agrega a `AppDependencies`, a `server.ts` y a cada prueba que llama a `createApp` (`api/tests/http/`, `security/` e `integration/`). |
+| `api/src/server.ts` | Punto de composición: `loadConfig`, pool de PostgreSQL, repositorios, `createApp`, escucha en `127.0.0.1` y apagado ordenado. |
+| `api/src/modules/productos/` | Patrón de una lectura con query: `productos.schemas.ts` valida la query con `validar(..., 'query')`, sin `requireJson` ni parser JSON. |
 | `api/src/modules/pedidos/` | Patrón de un módulo completo: `pedidos.routes.ts` (rutas con patrón completo, `requireJson` y `express.json` por ruta), `pedidos.controller.ts`, `pedidos.schemas.ts` (Zod), `pedidos.service.ts`, `pedido.mapper.ts` y la interfaz `pedidos.repository.ts`. |
 | `api/src/shared/` | `errors/AppError.ts` (códigos y mensajes), `errors/errorStatus.ts` (código → estado HTTP), `middlewares/` y `validation.ts` (adaptador de Zod a `VALIDATION_ERROR`). Las respuestas de error las genera solo el `errorHandler`. |
-| `api/src/app.test.ts` | Patrón de prueba HTTP: `createApp` con dependencias inyectadas, servidor en puerto `0`, `fetch` local y cierre del servidor en `context.after`. |
-| `api/src/modules/pedidos/*.test.ts` | Pruebas unitarias de schemas, cálculo y service (con un doble del repositorio). `pedidos.integration.test.ts`: Supertest contra la base `feria_andina_test` con `api/src/test-support/testDatabase.ts`. |
-| `package.json` y `api/package.json` | Scripts. Verificar los scripts vigentes antes de ejecutar pruebas. Al actualizar esta skill: `test` ejecuta las unitarias de todo `api/src/` (excepto `*.integration.test.ts`), `test:integration` las de integración en serie con `TEST_DATABASE_URL` y `test:coverage` todas con cobertura. |
-| `api/tsconfig.json` | `module: NodeNext`, `strict`, `noUnusedLocals` y `noUnusedParameters`. |
+| `api/tests/http/app.test.ts` | Patrón de prueba HTTP: `createApp` con dependencias inyectadas, servidor en puerto `0`, `fetch` local y cierre del servidor en `context.after`. `productos.http.test.ts`: lo mismo con Supertest. |
+| `api/tests/unit/<módulo>/` | Pruebas unitarias de schemas, cálculo y service (con un doble del repositorio). |
+| `api/tests/integration/` | Supertest contra la base `feria_andina_test` con `api/tests/support/testDatabase.ts`. |
+| `package.json` y `api/package.json` | Scripts. Verificar los scripts vigentes antes de ejecutar pruebas. Al actualizar esta skill: `test` ejecuta `api/tests/unit/`, `http/` y `security/`, `test:integration` ejecuta `api/tests/integration/` en serie con `TEST_DATABASE_URL` y `test:coverage` todas con cobertura de `src/`. |
+| `api/tsconfig.json` | `module: NodeNext`, `strict`, `noUnusedLocals` y `noUnusedParameters`; incluye `src` y `tests`. `tsconfig.build.json` compila solo `src`. |
 
 Convenciones que aplican:
 
@@ -42,14 +44,14 @@ Convenciones que aplican:
 * Acceso a datos mediante la interfaz de repositorio del módulo; la implementación de PostgreSQL usa SQL parametrizado y no se llama desde el service.
 * Dos espacios, comillas simples, punto y coma; PascalCase para tipos y camelCase para funciones y variables; sin `any`.
 * Express 5 propaga a su manejador de errores los rechazos de handlers `async`.
-* Pruebas junto al código con sufijo `.test.ts`, usando `node:test` y `node:assert/strict`, sin servicios externos ni datos reales.
+* Pruebas en `api/tests/` con sufijo `.test.ts`, usando `node:test` y `node:assert/strict`, sin servicios externos ni datos reales: `unit/<módulo>/` para schemas y service, `http/` para la ruta con `createApp` y dobles, `security/` para regresiones de seguridad e `integration/` para PostgreSQL.
 
 ## 4. Restricciones
 
 * Sin contrato no hay endpoint. Revisar los contratos de `docs/` en cada ejecución. Si ninguno describe el endpoint, o el contrato es ambiguo o incompleto (falta un código de estado, un formato de error o el tipo de un campo), detenerse y preguntar. No inventar campos, rutas ni respuestas.
 * Implementar solo lo que pide el contrato: nada de endpoints adicionales, persistencia, autenticación ni middlewares que el contrato no requiera.
 * No agregar dependencias. Si la validación parece necesitar una librería, proponerla y pedir autorización.
-* Antes de ejecutar pruebas, verificar los scripts vigentes de `package.json` y `api/package.json`. Las pruebas que usan PostgreSQL llevan el sufijo `.integration.test.ts` y solo se ejecutan con `test:integration`; avisar si una prueba nueva queda fuera de los scripts. Cambiar los scripts requiere autorización.
+* Antes de ejecutar pruebas, verificar los scripts vigentes de `package.json` y `api/package.json`. Las pruebas que usan PostgreSQL van en `api/tests/integration/` y solo se ejecutan con `test:integration`; avisar si una prueba nueva queda fuera de los scripts. Cambiar los scripts requiere autorización.
 * Validar tipos, rangos y campos obligatorios; responder con el código y el mensaje de error que define el contrato. No devolver stack traces ni detalles internos.
 * No registrar datos sensibles ni desactivar controles existentes, como `app.disable('x-powered-by')`.
 * Mantener el servidor en `127.0.0.1`. No exponerlo públicamente.
@@ -82,14 +84,15 @@ Entrada:
 
 > Contrato: cualquier ruta no configurada responde `404` y la respuesta no incluye `x-powered-by`.
 
-Salida esperada (sección 4, Pruebas), tal como está en `api/src/app.test.ts`:
+Salida esperada (sección 4, Pruebas), tal como está en `api/tests/http/app.test.ts`:
 
 ```ts
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { createApp } from './app.js';
-import type { PedidosRepository } from './modules/pedidos/pedidos.repository.js';
+import { createApp } from '../../src/app.js';
+import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
+import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 
 /** Esta prueba no llega a la persistencia: cualquier uso del repositorio falla. */
 const sinPersistencia = (): never => {
@@ -103,9 +106,14 @@ const pedidosRepository: PedidosRepository = {
   cancelar: sinPersistencia,
 };
 
+const productosRepository: ProductosRepository = {
+  listarCatalogo: sinPersistencia,
+};
+
 test('responde 404 para una ruta no configurada', async (context) => {
   const server = createApp({
     pedidosRepository,
+    productosRepository,
     now: () => new Date(0),
     generateId: sinPersistencia,
   }).listen(0, '127.0.0.1');

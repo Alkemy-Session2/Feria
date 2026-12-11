@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { loadConfig } from './infrastructure/config.js';
 import { createPedidosPostgresRepository } from './infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createPool } from './infrastructure/persistence/postgres/pool.js';
+import { createProductosPostgresRepository } from './infrastructure/persistence/postgres/productos.postgres.repository.js';
 
 /* Punto de composición: configuración, pool, repositorio de PostgreSQL y aplicación. */
 
@@ -20,6 +21,7 @@ try {
 
 const app = createApp({
   pedidosRepository: createPedidosPostgresRepository(pool),
+  productosRepository: createProductosPostgresRepository(pool),
   now: () => new Date(),
   generateId: randomUUID,
 });

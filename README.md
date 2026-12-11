@@ -1,6 +1,6 @@
 ﻿# Feria Andina
 
-Configuración inicial con dos aplicaciones y npm workspaces. La web solo muestra el nombre del proyecto; la API define `POST /api/pedidos`, `GET /api/pedidos/:id` y `PATCH /api/pedidos/:id/estado` según `docs/modulo2/api-pedidos.md`, con persistencia en PostgreSQL. Las decisiones que amplían ese diseño están en `docs/implementacion-pedidos.md`.
+Configuración inicial con dos aplicaciones y npm workspaces. La web solo muestra el nombre del proyecto; la API define `POST /api/pedidos`, `GET /api/pedidos/:id` y `PATCH /api/pedidos/:id/estado` según `docs/modulo2/api-pedidos.md`, y `GET /api/productos` según `docs/modulo5/api-productos.md`, con persistencia en PostgreSQL. Las decisiones que amplían el diseño de pedidos están en `docs/implementacion-pedidos.md`.
 
 ## Requisitos e instalación
 
@@ -57,7 +57,7 @@ La API valida `PORT` y `DATABASE_URL` y comprueba la conexión al iniciar; si fa
 | `npm run build` | Compila web en `web/dist/` y API en `api/dist/`, sin pruebas |
 | `npm run check` | Ejecuta tipos, pruebas y compilación, deteniéndose si falla un paso |
 | `npm run test:watch --workspace web` | Pruebas web en modo observación |
-| `npm run test:watch --workspace api` | Pruebas unitarias de la API en modo observación |
+| `npm run test:watch --workspace api` | Pruebas de la API sin PostgreSQL en modo observación |
 | `npm run test:integration --workspace api` | Pruebas de integración de la API contra la base de pruebas (requiere `TEST_DATABASE_URL`) |
 | `npm run test:coverage --workspace api` | Todas las pruebas de la API con reporte de cobertura (requiere `TEST_DATABASE_URL`) |
 | `npm run preview --workspace web` | Sirve localmente la web compilada |
@@ -65,14 +65,24 @@ La API valida `PORT` y `DATABASE_URL` y comprueba la conexión al iniciar; si fa
 
 Para ejecutar `dev`, `typecheck`, `test` o `build` de una sola aplicación, usar `npm run <script> --workspace web` o `--workspace api`. Compilar antes de `preview` o `start`.
 
-`npm test` ejecuta las pruebas de la web y las unitarias de la API (`*.test.ts` de todo `api/src/`, excepto `*.integration.test.ts`); no requieren servicios externos, PostgreSQL ni datos reales.
+Las pruebas de la API están en `api/tests/`, separadas del código:
 
-Las pruebas de integración (`*.integration.test.ts`) usan Supertest y una base PostgreSQL exclusiva llamada `feria_andina_test`, creada por separado igual que la de desarrollo (`CREATE DATABASE feria_andina_test OWNER feria_andina;`) y configurada en `TEST_DATABASE_URL` de `api/.env`. Antes de migrar o borrar datos verifican con `current_database()` que la conexión apunta a esa base, aplican las migraciones, limpian las tablas antes de cada prueba con datos ficticios propios y se ejecutan en serie. Nunca usan `DATABASE_URL`. El alcance y los resultados están en `docs/modulo4/bitacora-m4.md`.
+| Carpeta | Contenido | Script |
+| --- | --- | --- |
+| `unit/<módulo>/` | Schemas, cálculo y services, con dobles del repositorio | `test` |
+| `http/` | Peticiones HTTP a `createApp` con repositorios falsos | `test` |
+| `security/` | Regresiones de seguridad, como la validación del Host | `test` |
+| `integration/` | Supertest con los repositorios reales de PostgreSQL | `test:integration` |
+| `support/` | Utilidades de prueba, como la conexión a la base de pruebas | — |
+
+`npm test` ejecuta las pruebas de la web y las de `unit/`, `http/` y `security/` de la API; no requieren servicios externos, PostgreSQL ni datos reales. La compilación (`tsconfig.build.json`) incluye solo `api/src/`.
+
+Las pruebas de integración (`api/tests/integration/`) usan Supertest y una base PostgreSQL exclusiva llamada `feria_andina_test`, creada por separado igual que la de desarrollo (`CREATE DATABASE feria_andina_test OWNER feria_andina;`) y configurada en `TEST_DATABASE_URL` de `api/.env`. Antes de migrar o borrar datos verifican con `current_database()` que la conexión apunta a esa base, aplican las migraciones, limpian las tablas antes de cada prueba con datos ficticios propios y se ejecutan en serie. Nunca usan `DATABASE_URL`. El alcance y los resultados están en `docs/modulo4/bitacora-m4.md`.
 
 ## Estructura
 
 - `web/`: React, TypeScript, Vite y Vitest; entrada `index.html`, código y pruebas en `src/`.
-- `api/`: Node.js, Express, TypeScript y PostgreSQL (`pg`); `src/app.ts` crea la aplicación con `createApp`, `src/server.ts` compone el pool, el repositorio y la aplicación, `src/modules/` agrupa cooperativas, productos y pedidos, `src/infrastructure/` contiene la configuración, el repositorio de PostgreSQL y el seed, y `src/shared/` contiene errores, middlewares y validación; migraciones SQL en `migrations/` (`node-pg-migrate`); pruebas junto al código. Diseño en `docs/modulo2/api-pedidos.md`. Configuración de compilación en `tsconfig.build.json`.
+- `api/`: Node.js, Express, TypeScript y PostgreSQL (`pg`); `src/app.ts` crea la aplicación con `createApp`, `src/server.ts` compone el pool, el repositorio y la aplicación, `src/modules/` contiene pedidos, el catálogo de productos y el modelo de cooperativas, `src/infrastructure/` contiene la configuración, los repositorios de PostgreSQL y el seed, y `src/shared/` contiene errores, middlewares y validación; migraciones SQL en `migrations/` (`node-pg-migrate`); pruebas en `tests/`. Diseño en `docs/modulo2/api-pedidos.md`. Configuración de compilación en `tsconfig.build.json`.
 - `docs/comparativa-m1.md`: comparativa de M1. `docs/modulo2/`: diseño aprobado de la API de pedidos. `docs/implementacion-pedidos.md`: decisiones y verificación de la implementación.
 - `.agents/skills/`: skills reutilizables (`nuevo-endpoint`, `debug-error`, `refactor-seguro`).
 - `package.json` y `package-lock.json`: workspaces, scripts y dependencias fijadas.
