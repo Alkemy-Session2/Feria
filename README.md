@@ -14,15 +14,13 @@ Referencia de la API: `docs/openapi.yaml` (OpenAPI 3.1).
 | --- | --- |
 | Node.js | `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0` (campo `engines` de `package.json`) |
 | npm | 10 o superior |
-| PostgreSQL | Instalado y administrado por separado. El equipo lo verificó con PostgreSQL 18.4; no se definió una versión mínima. Las migraciones no requieren extensiones. |
+| PostgreSQL | Instalado y administrado por separado. No hay una versión mínima comprobada (ver [Entornos verificados](#entornos-verificados)). Las migraciones no requieren extensiones. |
 | `psql` | Para crear el rol y las bases; puede ser otro cliente de PostgreSQL. |
 | `curl` | Solo para los ejemplos de la API. |
 
 Typecheck, `npm test` y la compilación no requieren PostgreSQL. El servidor, las migraciones, el seed, las pruebas de integración y la cobertura sí.
 
 ## Inicio rápido desde un clon limpio
-
-> Esta secuencia se armó a partir de los scripts y archivos del repositorio, pero todavía no se ejecutó completa en un clon limpio.
 
 1. Instalar las dependencias fijadas en `package-lock.json`, desde la raíz:
 
@@ -60,6 +58,15 @@ Typecheck, `npm test` y la compilación no requieren PostgreSQL. El servidor, la
    npm run test:integration --workspace api
    ```
 
+### Entornos verificados
+
+| Verificación | Sistema | Node.js | npm | PostgreSQL | Alcance |
+| --- | --- | --- | --- | --- | --- |
+| Manual del equipo, Módulo 2 | No registrado | No registrado | No registrado | 18.4 | Migraciones, seed, inicio del servidor y endpoints de pedidos |
+| Manual desde un clon limpio, commit `68659ce` | Ubuntu 24.04 | 22.23.5 | 10.9.9 | Cliente `psql` 16.16; versión del servidor no registrada | Los seis pasos del inicio rápido |
+
+Estas son las únicas combinaciones comprobadas; no son versiones mínimas. El detalle de la verificación está en `docs/modulo5/bitacora-m5.md`.
+
 ## Configuración
 
 La API lee las variables del entorno o de `api/.env`, si existe. `api/.env` está ignorado por Git: nunca versionarlo ni compartirlo.
@@ -77,7 +84,12 @@ La API lee las variables del entorno o de `api/.env`, si existe. `api/.env` est�
 
 ## Base de datos
 
-Con un usuario administrador de PostgreSQL, por ejemplo `psql -h 127.0.0.1 -p 5432 -U postgres`, crear un rol y dos bases. El nombre del rol y la clave son ejemplos a reemplazar; la base de pruebas tiene que llamarse `feria_andina_test`.
+Con un usuario administrador de PostgreSQL, crear un rol y dos bases. El nombre del rol y la clave son ejemplos a reemplazar; la base de pruebas tiene que llamarse `feria_andina_test`.
+
+Formas de abrir `psql` como administrador:
+
+* Con usuario y clave: `psql -h 127.0.0.1 -p 5432 -U postgres`.
+* En Ubuntu y otras distribuciones Linux, donde el usuario `postgres` suele autenticarse por el sistema operativo y no por clave: `sudo -u postgres psql`. Si el comando anterior falla con «password authentication failed for user postgres», usar este, sin cambiar las credenciales del administrador.
 
 ```sql
 CREATE ROLE feria_andina LOGIN PASSWORD 'elegir-una-clave';

@@ -438,12 +438,58 @@ Cobertura de la API: 91,73 % de líneas, 93,75 % de ramas y 100 % de funciones, 
 | `errorHandler.ts` | 63,64 % | 83,33 % |
 | `requireJson.ts` | 66,67 % | 100 % |
 
+## Paso 7: verificación manual del README desde un clon limpio
+
+Realizada por el equipo en una segunda computadora. Los datos y resultados de esta sección son los que informó el equipo; el asistente no ejecutó esta verificación ni tiene capturas de ella.
+
+### Entorno
+
+| Elemento | Valor |
+|---|---|
+| Sistema operativo | Ubuntu 24.04 |
+| Editor | WebStorm |
+| Node.js | 22.23.5 |
+| npm | 10.9.9 |
+| Git | 2.43.0 |
+| PostgreSQL | Cliente `psql` 16.16. La versión del servidor no se registró. |
+| Rama | `feature/m5-automatizacion` |
+| Commit | `68659ce` (`docs(api): add OpenAPI specification and contract tests`) |
+
+### Problema y solución
+
+* Problema: en el paso 2, `psql -h 127.0.0.1 -p 5432 -U postgres`, el comando que indicaba el README, falló con «password authentication failed for user postgres».
+* Solución: entrar como administrador con `sudo -u postgres psql`, sin modificar las credenciales del administrador.
+
+### Resultado
+
+Con esa solución se completaron los seis pasos del inicio rápido:
+
+1. Instalación de dependencias (`npm ci`).
+2. Creación del rol y de las bases `feria_andina` y `feria_andina_test`.
+3. Configuración de `api/.env`.
+4. Migraciones y seed.
+5. Ejecución del frontend y del backend.
+6. Consulta de productos y verificaciones.
+
+El equipo informó el resultado del conjunto, no la salida ni la cantidad de pruebas de cada comando, así que no se registran.
+
+### Cambios en el README
+
+* Base de datos: se agregó `sudo -u postgres psql` como alternativa para Ubuntu y otras distribuciones Linux, con el mensaje de error que indica cuándo usarla.
+* Se quitó la advertencia de que el inicio rápido no estaba verificado en un clon limpio.
+* Nueva subsección «Entornos verificados»:
+    * la verificación manual de M2 con PostgreSQL 18.4;
+    * esta verificación, con Ubuntu 24.04, Node.js 22.23.5, npm 10.9.9 y el cliente `psql` 16.16.
+* Se aclara que esas combinaciones no son versiones mínimas. La fila de PostgreSQL en «Requisitos» dice que no hay una versión mínima comprobada.
+
+No se modificó código de producción ni pruebas.
+
 ## Limitaciones pendientes
 
 * `GET /api/productos` no tiene autenticación ni límite de peticiones, como el resto de la API.
 * La paginación por desplazamiento puede saltear o repetir productos si el catálogo cambia entre páginas, y su costo crece con el desplazamiento.
 * El orden alfabético depende de la intercalación de la base; las pruebas usan nombres sin acentos para no depender de ella.
-* El README no se verificó en un clon limpio. Los ejemplos se ejecutaron contra el servidor real conectado a `feria_andina_test`, no contra la base de desarrollo.
+* La verificación desde un clon limpio se hizo en Ubuntu 24.04; Windows y macOS no se verificaron desde un clon limpio. La versión del servidor PostgreSQL de esa verificación no se registró.
 * La prueba de contrato no está en `npm run check` porque necesita PostgreSQL; hay que ejecutar `test:integration`.
 * No cubre el `409` por cambio concurrente de estado (D5), que requiere una carrera entre peticiones.
 * El enrutamiento sin distinguir mayúsculas y con barra final se mantiene por decisión; queda documentado, no restringido.
