@@ -293,6 +293,17 @@ La web y la API compilan con TypeScript 7. La raíz instala además TypeScript 6
 * Las pruebas de integración usan un servicio `postgres:18-alpine` con la base `feria_andina_test`. Sus credenciales son valores ficticios del propio workflow, no secretos, y `DATABASE_URL` no se define.
 * No mide cobertura.
 
+### Automatizaciones
+
+| Tarea | Cómo se automatiza | Criterio de aceptación |
+| --- | --- | --- |
+| Verificación local | Script `npm run check`: lint, tipos, pruebas sin PostgreSQL, compilación y OpenAPI | Termina sin errores; no requiere interpretación |
+| Verificación de cada Pull Request | GitHub Actions (`.github/workflows/ci.yml`), con los mismos scripts más las pruebas de integración | El estado `Verificar` del Pull Request |
+| Descripción del Pull Request | Skill de IA `describir-pr` (`.agents/skills/describir-pr/SKILL.md`); en Claude Code, `/describir-pr [rama-base]` | Una persona revisa y corrige la propuesta antes de publicarla |
+| Aprobación y merge | No se automatizan | Revisión humana |
+
+La skill lee la rama, los commits y el diff con comandos de Git de solo lectura, más `git fetch` para actualizar la referencia remota de la rama base, y propone un título en formato Conventional Commits y una descripción con «Qué cambia», «Por qué», «Cómo probarlo», «Riesgos y limitaciones» y «Evidencias de verificación». No inventa resultados ni da por aprobado el CI sin evidencia, señala los cambios que requieren revisión humana y no abre ni publica el Pull Request.
+
 ## Estructura
 
 ```
@@ -318,7 +329,8 @@ La web y la API compilan con TypeScript 7. La raíz instala además TypeScript 6
 │   ├── modulo2/               Diseño aprobado de la API de pedidos y bitácora
 │   ├── modulo4/               Bitácora y evidencias de calidad y seguridad
 │   └── modulo5/               Contrato del catálogo y bitácora
-├── .agents/skills/            nuevo-endpoint, debug-error y refactor-seguro
+├── .agents/skills/            nuevo-endpoint, debug-error, refactor-seguro y describir-pr
+├── .claude/skills/            Registro de describir-pr en Claude Code (remite a .agents/skills/)
 ├── .github/workflows/ci.yml   Integración continua (GitHub Actions)
 ├── AGENTS.md                  Convenciones, seguridad y alcance (también para CLAUDE.md)
 ├── CHANGELOG.md               Cambios notables por versión (Keep a Changelog)

@@ -672,6 +672,68 @@ El pipeline no se ejecutó todavía en GitHub; su funcionamiento remoto no está
 * `CHANGELOG.md`, en `[Unreleased]`, sección `Added`: ESLint, CI y el requisito de Node. Como todavía no hay una versión publicada, no se usó `Changed`.
 * `AGENTS.md` y `.github/copilot-instructions.md`: Node, `lint`, `check`, la coexistencia de TypeScript y el CI.
 
+## Paso 10: automatizaciones reutilizables (skill `describir-pr`)
+
+### Skill
+
+* `.agents/skills/describir-pr/SKILL.md` sigue la estructura de las skills de M2: metadatos YAML, Rol, Objetivo, Contexto, Restricciones, Formato y ejemplo few-shot.
+* Obtiene los cambios con comandos de Git de solo lectura, más `git fetch`:
+    * rama actual y cambios sin commit;
+    * `git fetch origin <base>` y `rev-list` para comprobar la sincronización con la base. La corrección del Paso 9 mostró que comparar con una referencia remota desactualizada da un diagnóstico falso. `git fetch` no es estrictamente de solo lectura, porque escribe las referencias remotas y sus objetos en el repositorio local, pero está permitido: no modifica ramas locales, el área de preparación, los archivos de trabajo ni el remoto;
+    * commits, `diff --stat`, `--name-status` y el diff de cada archivo.
+* Clasifica los cambios en funcionales, técnicos, de documentación y de seguridad, con las rutas habituales de este repositorio.
+* Propone:
+    * un título en formato Conventional Commits;
+    * una descripción con «Qué cambia», «Por qué», «Cómo probarlo», «Riesgos y limitaciones» y «Evidencias de verificación»;
+    * la lista de revisión humana y los datos faltantes.
+* Restricciones:
+    * no inventa motivos ni resultados; las evidencias deben venir de comandos ejecutados, de archivos del repositorio o del usuario, citando la fuente;
+    * el CI queda «Pendiente» sin un enlace o un estado aportado por el usuario;
+    * no lee ni cita secretos, y si el diff contiene algo parecido a un secreto, se detiene y avisa;
+    * no abre ni publica el Pull Request ni ejecuta operaciones de Git que escriban.
+* El ejemplo few-shot usa el commit real `90ca902` (validación del `Host`). Sus evidencias se toman de `docs/modulo4/evidencias/m4/security-red.txt` y `security-green.txt`, y el CI figura como pendiente porque en M4 no existía.
+
+### Integración con Claude Code
+
+* Claude Code carga las skills del proyecto desde `.claude/skills/`, no desde `.agents/skills/`.
+* Un enlace simbólico no es viable en este repositorio: `core.symlinks` es `false` en Windows, y Git lo guardaría como un archivo de texto.
+* `.claude/skills/describir-pr/SKILL.md` es un registro mínimo:
+    * en los metadatos, `argument-hint: "[rama-base]"`;
+    * `disable-model-invocation: true`, para que solo se ejecute cuando una persona escribe `/describir-pr`;
+    * `allowed-tools` limitado a lectura, a comandos de Git de solo lectura y a `git fetch`;
+    * el cuerpo pide leer y seguir `.agents/skills/describir-pr/SKILL.md`, la única fuente de instrucciones, sin copiarlas.
+* Verificación: se inició una sesión de Claude Code 2.1.334 en modo `--print`, con un solo turno, sin herramientas y con el prompt «Respondé solo: OK», para no ejecutar la skill. Su mensaje inicial (`system/init`) incluye `describir-pr` en `skills` y en `slash_commands`.
+* No se ejecutó `/describir-pr`, para no generar todavía la descripción del Pull Request.
+* Las skills `nuevo-endpoint`, `debug-error` y `refactor-seguro` no aparecen en esa lista porque no tienen registro en `.claude/skills/`. Se usan pidiendo al agente que lea su archivo.
+
+### Por qué cada tarea se automatiza de una manera distinta
+
+* `npm run check` es un script porque la verificación es determinista:
+    * los mismos comandos (lint, tipos, pruebas, compilación y validación de OpenAPI) dan siempre el mismo resultado para el mismo código;
+    * un script los ejecuta en orden, se detiene en el primer error y no requiere interpretación;
+    * la IA no aporta nada ahí, y agregaría costo y variabilidad;
+    * el CI reutiliza los mismos scripts, así que lo que se verifica en local es lo mismo que se verifica en el Pull Request.
+* La descripción del Pull Request se automatiza con IA porque es una tarea de interpretación:
+    * hay que leer commits y diffs, agrupar cambios por intención, explicar el motivo, detectar riesgos y decidir qué necesita revisión;
+    * un script podría listar archivos, pero no explicar qué cambia ni por qué;
+    * la IA ahorra ese trabajo de redacción;
+    * como puede equivocarse o completar con lo que parece plausible, la skill la limita a los datos reales, la obliga a citar fuentes y a marcar lo no verificado, y su resultado es solo una propuesta.
+* La aprobación y el merge quedan bajo control humano:
+    * integrar en `main` acepta un cambio y su responsabilidad: si el diseño es correcto, si los riesgos son aceptables y si las decisiones respetan lo autorizado (contrato aprobado, seguridad, alcance);
+    * ni el CI ni la IA pueden juzgar eso: el CI solo prueba lo que tiene pruebas, y la IA puede describir con convicción algo incorrecto;
+    * además, `AGENTS.md` exige autorización explícita para commits, push, merge y publicaciones;
+    * la protección de `main` (estado `Verificar` obligatorio) impide integrar código que falla, pero no reemplaza la aprobación de una persona.
+
+### Cambios en la documentación
+
+* `AGENTS.md`:
+    * ubicación de las skills y del registro de Claude Code, con la regla de no duplicar instrucciones;
+    * regla de Pull Requests: la IA propone la descripción; abrir, publicar, aprobar y hacer merge son decisiones humanas.
+* README: sección «Automatizaciones» (qué se automatiza, cómo y con qué criterio de aceptación) y las carpetas de skills en el árbol.
+* `CHANGELOG.md`: no se modificó. La skill es una herramienta interna del equipo, sin efecto para quien usa o despliega el proyecto.
+
+No se modificó código de producción ni pruebas.
+
 ## Limitaciones pendientes
 
 * `GET /api/productos` no tiene autenticación ni límite de peticiones, como el resto de la API.
@@ -685,4 +747,5 @@ El pipeline no se ejecutó todavía en GitHub; su funcionamiento remoto no está
     * ejecutar el pipeline en GitHub y demostrar RED y GREEN en el Pull Request;
     * proteger `main` exigiendo el estado `Verificar`;
     * publicar `0.1.0` (fecha en el changelog y tag).
+* Solo `describir-pr` se puede invocar con `/` en Claude Code; las otras skills no tienen registro en `.claude/skills/`.
 * TypeScript 6.0.3 convive con TypeScript 7 hasta que typescript-eslint admita una versión estable de TypeScript 7.

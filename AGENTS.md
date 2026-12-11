@@ -14,6 +14,7 @@
 - `api/migrations/`: migraciones SQL de `node-pg-migrate`, con secciones `-- Up Migration` y `-- Down Migration`. Columnas en snake_case; dominio en camelCase.
 - `api/tsconfig.build.json` compila solo `src/`, sin pruebas. Cada aplicación genera `dist/`.
 - `docs/modulo2/api-pedidos.md`: diseño aprobado de la API (no modificar sin autorización). `docs/implementacion-pedidos.md`: decisiones que lo amplían o modifican. `docs/modulo5/api-productos.md`: contrato de `GET /api/productos`. `docs/openapi.yaml`: especificación OpenAPI 3.1 de todos los endpoints. `docs/modulo4/` y `docs/modulo5/`: bitácoras y evidencias de cada módulo. `docs/comparativa-m1.md`: comparativa de M1. `README.md`: instalación y comandos. `.github/copilot-instructions.md`: resumen consistente. `CLAUDE.md`: referencia `@AGENTS.md`. `CHANGELOG.md`: cambios notables por versión.
+- Skills de IA en `.agents/skills/<nombre>/SKILL.md` (fuente única de sus instrucciones): `nuevo-endpoint`, `debug-error`, `refactor-seguro` y `describir-pr`. `.claude/skills/describir-pr/SKILL.md` solo registra `describir-pr` en Claude Code para invocarla con `/describir-pr [rama-base]` y remite a la skill principal; no duplicar instrucciones en `.claude/skills/`.
 
 ## Comandos desde la raíz
 
@@ -57,6 +58,7 @@
 - No quitar ni saltear el middleware `hostPermitido`, que debe seguir registrado en `createApp` antes de las rutas y los parsers. Toda ruta nueva queda detrás de él. Para autorizar una petición, usar el encabezado `Host` real y nunca `req.hostname` ni `X-Forwarded-Host`. Ampliar la lista de hosts requiere autorización. Escuchar en `127.0.0.1` y validar el Host no reemplaza la autenticación.
 - No implementar funcionalidades ni agregar código, dependencias, configuraciones o archivos fuera del alcance solicitado.
 - No hacer commits, push, publicaciones, despliegues ni modificar el remoto sin autorización.
+- Pull Requests: la descripción puede proponerla la IA con `describir-pr`, a partir de los cambios reales y sin inventar resultados ni afirmar que el CI pasó sin evidencia. Abrir el Pull Request, publicar su descripción, aprobarlo y hacer el merge son decisiones humanas.
 - No ejecutar operaciones destructivas, reescribir historial ni descartar cambios del usuario sin autorización.
 - No leer ni modificar credenciales, datos de producción o servicios externos con efectos de escritura sin autorización.
 
