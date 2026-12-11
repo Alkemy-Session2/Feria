@@ -29,7 +29,7 @@ Aplicar una mejora estructural acotada (simplificar, renombrar, extraer o reorga
     * web: `web/src/App.test.tsx` y `web/src/carrito/calcularTotal.test.ts` (Vitest);
     * API, unitarias (`npm test`): `api/src/app.test.ts` y `api/src/modules/pedidos/*.test.ts` (schemas, cálculo y service);
     * API, integración (`npm run test:integration --workspace api`, requiere `TEST_DATABASE_URL`): `pedidos.integration.test.ts`, con el control de stock, rollback y concurrencia;
-    * al actualizar esta skill, las pruebas cubrían solo los casos aprobados en M4 (`docs/bitacora-m4.md`); `GET /api/pedidos/:id`, varios errores 422, middlewares, configuración, pool y seed no tenían pruebas, así que antes de refactorizarlos hay que agregar pruebas que fijen el comportamiento actual.
+    * al actualizar esta skill, las pruebas cubrían solo los casos aprobados en M4 (`docs/modulo4/bitacora-m4.md`); `GET /api/pedidos/:id`, varios errores 422, middlewares, configuración, pool y seed no tenían pruebas, así que antes de refactorizarlos hay que agregar pruebas que fijen el comportamiento actual.
 * Arquitectura de la API (`AGENTS.md` y `docs/implementacion-pedidos.md`):
     * capas en `api/src/modules/<funcionalidad>/`, con los services independientes de Express y de PostgreSQL;
     * `api/src/infrastructure/` para configuración y persistencia, y `api/src/shared/` para errores, middlewares y validación;

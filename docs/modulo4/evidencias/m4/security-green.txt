@@ -8,7 +8,7 @@ Entorno: Node v22.15.0, node:test, Supertest y sockets TCP para peticiones cruda
 Generado a partir de la salida real, con el mismo reporter de node:test usado en la fase RED. No contiene credenciales ni datos reales.
 
 Comparación RED/GREEN
-  RED (docs/evidencias/m4/security-red.txt): 59 pruebas, 12 aprobadas, 47 fallidas (46 con 200 y 1 con 201 en lugar de 421)
+  RED (docs/modulo4/evidencias/m4/security-red.txt): 59 pruebas, 12 aprobadas, 47 fallidas (46 con 200 y 1 con 201 en lugar de 421)
   GREEN: 61 pruebas aprobadas, 0 fallidas
   Las 59 pruebas de RED conservan su nombre y sus expectativas; las 47 regresiones ahora pasan.
   Pruebas nuevas en GREEN (criterio aprobado: aceptar mayúsculas): «acepta Host: LOCALHOST» «acepta Host: LocalHost:3000» 
@@ -86,6 +86,6 @@ Detalle
 Verificaciones completas
   npm test (raíz): web Tests 12 passed (12); API tests 78 pass 78 fail 0 
   npm run test:integration --workspace api (base feria_andina_test): tests 16 pass 16 fail 0 
-  npm run test:coverage --workspace api: tests 94 pass 94 fail 0 — reporte en docs/evidencias/m4/coverage-api.txt
+  npm run test:coverage --workspace api: tests 94 pass 94 fail 0 — reporte en docs/modulo4/evidencias/m4/coverage-api.txt
   npm run check (raíz): correcto
   npm audit (raíz): found 0 vulnerabilities

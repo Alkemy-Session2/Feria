@@ -83,12 +83,12 @@ Verificación manual realizada por el equipo contra PostgreSQL 18.4, con los com
 Alcance de esta verificación:
 
 * Fue manual y secuencial.
-* En M4 se agregaron pruebas automatizadas del control de stock (unitarias y de integración con PostgreSQL), registradas en `docs/bitacora-m4.md`. Cubren casos seleccionados de rollback (F1) y concurrencia (G1, G4); el resto de los escenarios de atomicidad y concurrencia descritos en «Transacciones y bloqueos» sigue sin pruebas automatizadas.
+* En M4 se agregaron pruebas automatizadas del control de stock (unitarias y de integración con PostgreSQL), registradas en `docs/modulo4/bitacora-m4.md`. Cubren casos seleccionados de rollback (F1) y concurrencia (G1, G4); el resto de los escenarios de atomicidad y concurrencia descritos en «Transacciones y bloqueos» sigue sin pruebas automatizadas.
 * Durante la implementación, sin acceso a la base, solo se comprobaron `npm run check` y los fallos controlados al iniciar sin `DATABASE_URL` o con el servidor inaccesible.
 
 ## Limitaciones
 
-* Las pruebas automatizadas cubren solo los casos aprobados en M4 (ver `docs/bitacora-m4.md`).
+* Las pruebas automatizadas cubren solo los casos aprobados en M4 (ver `docs/modulo4/bitacora-m4.md`).
 * Siguen pendientes de M2 la idempotencia de `POST` y el control de acceso: la API debe mantenerse en el entorno local. La validación de `Host` (cambio 12) solo impide que un sitio externo use la API mediante DNS rebinding; cualquier proceso o usuario de la máquina local sigue pudiendo consultar y modificar pedidos.
 * La lista de hosts permitidos es fija. Publicar la API detrás de un proxy o con otro nombre requiere revisar esa lista junto con la autenticación, la autorización y TLS.
 * Reponer stock puede superar el máximo del `CHECK` solo si el stock creció en el medio, lo que hoy no es posible sin endpoints de catálogo. En ese caso la cancelación se revierte y responde `500`.

@@ -67,7 +67,7 @@ Para ejecutar `dev`, `typecheck`, `test` o `build` de una sola aplicación, usar
 
 `npm test` ejecuta las pruebas de la web y las unitarias de la API (`*.test.ts` de todo `api/src/`, excepto `*.integration.test.ts`); no requieren servicios externos, PostgreSQL ni datos reales.
 
-Las pruebas de integración (`*.integration.test.ts`) usan Supertest y una base PostgreSQL exclusiva llamada `feria_andina_test`, creada por separado igual que la de desarrollo (`CREATE DATABASE feria_andina_test OWNER feria_andina;`) y configurada en `TEST_DATABASE_URL` de `api/.env`. Antes de migrar o borrar datos verifican con `current_database()` que la conexión apunta a esa base, aplican las migraciones, limpian las tablas antes de cada prueba con datos ficticios propios y se ejecutan en serie. Nunca usan `DATABASE_URL`. El alcance y los resultados están en `docs/bitacora-m4.md`.
+Las pruebas de integración (`*.integration.test.ts`) usan Supertest y una base PostgreSQL exclusiva llamada `feria_andina_test`, creada por separado igual que la de desarrollo (`CREATE DATABASE feria_andina_test OWNER feria_andina;`) y configurada en `TEST_DATABASE_URL` de `api/.env`. Antes de migrar o borrar datos verifican con `current_database()` que la conexión apunta a esa base, aplican las migraciones, limpian las tablas antes de cada prueba con datos ficticios propios y se ejecutan en serie. Nunca usan `DATABASE_URL`. El alcance y los resultados están en `docs/modulo4/bitacora-m4.md`.
 
 ## Estructura
 
