@@ -13,13 +13,14 @@
 - `api/tests/`: `unit/<módulo>/` (unitarias por módulo), `http/` (HTTP con `createApp` y dobles, sin PostgreSQL), `security/` (regresiones de seguridad), `integration/` (Supertest con PostgreSQL) y `support/` (utilidades, como `testDatabase.ts`). Importan el código desde `../../src/` o `../../../src/`; `tsconfig.json` incluye `src` y `tests`, y `tsconfig.build.json` compila solo `src`.
 - `api/migrations/`: migraciones SQL de `node-pg-migrate`, con secciones `-- Up Migration` y `-- Down Migration`. Columnas en snake_case; dominio en camelCase.
 - `api/tsconfig.build.json` compila solo `src/`, sin pruebas. Cada aplicación genera `dist/`.
-- `docs/modulo2/api-pedidos.md`: diseño aprobado de la API (no modificar sin autorización). `docs/implementacion-pedidos.md`: decisiones que lo amplían o modifican. `docs/modulo5/api-productos.md`: contrato de `GET /api/productos`. `docs/modulo4/` y `docs/modulo5/`: bitácoras y evidencias de cada módulo. `docs/comparativa-m1.md`: comparativa de M1. `README.md`: instalación y comandos. `.github/copilot-instructions.md`: resumen consistente. `CLAUDE.md`: referencia `@AGENTS.md`.
+- `docs/modulo2/api-pedidos.md`: diseño aprobado de la API (no modificar sin autorización). `docs/implementacion-pedidos.md`: decisiones que lo amplían o modifican. `docs/modulo5/api-productos.md`: contrato de `GET /api/productos`. `docs/openapi.yaml`: especificación OpenAPI 3.1 de todos los endpoints. `docs/modulo4/` y `docs/modulo5/`: bitácoras y evidencias de cada módulo. `docs/comparativa-m1.md`: comparativa de M1. `README.md`: instalación y comandos. `.github/copilot-instructions.md`: resumen consistente. `CLAUDE.md`: referencia `@AGENTS.md`.
 
 ## Comandos desde la raíz
 
 - `npm ci`: instalar las dependencias fijadas en el lockfile; `npm install` al actualizar dependencias autorizadas.
 - `npm run dev:web` / `npm run dev:api`: desarrollo local en terminales separadas.
-- `npm run typecheck`, `npm test`, `npm run build`: verificar ambas aplicaciones; `npm run check`: ejecutar los tres pasos.
+- `npm run typecheck`, `npm test`, `npm run build`: verificar ambas aplicaciones; `npm run check`: ejecutar los tres pasos y `openapi:validate`.
+- `npm run openapi:validate`: validar `docs/openapi.yaml` con `@seriousme/openapi-schema-validator` (esquema de OpenAPI 3.1 y referencias internas).
 - `npm run <script> --workspace web|api`: ejecutar un script de una aplicación (elegir `web` o `api`). Ambas ofrecen `dev`, `build`, `typecheck`, `test` y `test:watch`; web agrega `preview`, API agrega `start` después de compilar.
 - `npm run db:migrate|db:migrate:down|db:seed --workspace api`: aplicar las migraciones, revertir la última o cargar datos ficticios de desarrollo (sin sobrescribir los existentes).
 - `dev`, `start` y los scripts `db:*` de la API leen `api/.env` si existe (copiado de `api/.env.example`) y requieren `DATABASE_URL` hacia un PostgreSQL administrado por separado. Typecheck, `npm test` y compilación no requieren PostgreSQL.
@@ -30,6 +31,7 @@
 - Usar TypeScript estricto y ESM, dos espacios, comillas simples y punto y coma.
 - PascalCase para componentes y tipos; camelCase para funciones y variables. Componentes funcionales de React e imports relativos de API con extensión `.js`.
 - Evitar `any`, código muerto y abstracciones prematuras. Documentar en español y mantener documentación consistente.
+- Al agregar o cambiar un endpoint, sus parámetros, respuestas o códigos de error, actualizar `docs/openapi.yaml` en el mismo cambio, agregar a `api/tests/integration/openapi.integration.test.ts` un caso por cada estado documentado y ejecutar `npm run check` y `test:integration`. Se documenta el enrutamiento real de Express (`HEAD`, `OPTIONS`, mayúsculas y barra final).
 - Usar siempre consultas SQL parametrizadas. Las escrituras que deben ser atómicas van en una transacción; los conflictos de negocio de los repositorios se devuelven como resultados tipados.
 - Pruebas con sufijo `.test.ts` o `.test.tsx`: en web, junto al código con Vitest; en la API, en la carpeta de `api/tests/` que corresponda a su tipo, con `node:test`. Verificar comportamiento observable. Una prueba que use PostgreSQL va solo en `tests/integration/`.
 - No usar servicios externos ni datos reales en pruebas; cerrar recursos abiertos. Verificar tipos, pruebas y compilación; informar resultados y verificaciones no disponibles.

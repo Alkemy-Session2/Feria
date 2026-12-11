@@ -188,10 +188,263 @@ Los nombres de archivo se conservaron. En el contenido solo cambiaron las rutas 
 
 Cobertura: 90,11 % de líneas, 87,89 % de ramas y 100 % de funciones. Las ramas y las funciones no cambiaron. Las líneas por archivo variaron entre dos ejecuciones seguidas con el mismo código: líneas de cierre o de declaración en `pedido.mapper.ts`, `producto.mapper.ts`, `productos.schemas.ts` y `errorHandler.ts` aparecen cubiertas en una ejecución y no en la otra. Es una limitación de la cobertura experimental de Node, no un cambio de comportamiento.
 
+## Paso 5: documentación (README y OpenAPI)
+
+Paso 1 de la actividad de M5. Se pidió:
+
+* reescribir el README a partir de los archivos reales y del diagnóstico del Paso 1;
+* crear `docs/openapi.yaml` en OpenAPI 3.1 con los cuatro endpoints;
+* incorporar un validador como dependencia de desarrollo;
+* comparar la especificación con la implementación.
+
+No se modificaron la lógica de negocio ni las pruebas.
+
+### Elección del validador
+
+Datos tomados del registro de npm (`npm view`) el 2026-12-10:
+
+| Candidato | Versión | Dependencias directas | `engines.node` | Evaluación |
+|---|---|---|---|---|
+| `@seriousme/openapi-schema-validator` | 2.12.0 | 4 (`ajv`, `ajv-draft-04`, `ajv-formats`, `yaml`) | Sin restricción | Elegido. |
+| `@redocly/cli` | 2.90.0 | No informadas por `npm view` | `>=22.13.0` | Excluye Node 22.12, que el proyecto admite. Es una herramienta más amplia (lint, bundle, documentación) de lo que se necesita. |
+| `@apidevtools/swagger-parser` | 13.1.0 | 7 | `>=22.19.0` | Excluye Node 22.12 a 22.18. Es una biblioteca sin CLI: requería escribir un script. |
+| `@stoplight/spectral-cli` | 6.17.1 | 20 | `^22.0 \|\| >= 24.0` | Linter de estilo más que validador. Muchas dependencias e incluye `@scarf/scarf`, que reporta instalaciones. |
+
+`@seriousme/openapi-schema-validator` se eligió porque:
+* valida el documento contra los esquemas JSON oficiales de OpenAPI 3.1 y comprueba que las `$ref` internas se resuelvan;
+* trae la CLI `validate-api`, que termina con código 1 si el documento es inválido;
+* tiene pocas dependencias, sin telemetría ni restricción de versión de Node;
+* está publicado con licencia MIT.
+
+Cambios en dependencias y scripts:
+* Instalado con `npm install --save-dev` en la raíz, porque `docs/openapi.yaml` no pertenece a ningún workspace: `"@seriousme/openapi-schema-validator": "^2.12.0"`.
+* `npm audit`: 0 vulnerabilidades.
+* npm reformateó el array `workspaces` de `package.json`; se restauró a una línea.
+* Script nuevo: `npm run openapi:validate` (`validate-api docs/openapi.yaml`).
+
+Limitación: valida la estructura del documento, no el estilo, ni que los ejemplos cumplan sus esquemas, ni que la especificación coincida con la API. Eso se cubrió con la comparación de más abajo.
+
+Para comprobar que el validador detecta errores, se validaron dos copias alteradas en una carpeta temporal. Ambas se rechazaron con código 1:
+* con una `$ref` a un esquema inexistente: «Can't resolve #/components/schemas/PedidoInexistente»;
+* con una propiedad desconocida en una operación: `unevaluatedProperties`.
+
+### Contenido de `docs/openapi.yaml`
+
+* `info` describe la falta de autenticación, la regla del `Host`, el formato de éxito y de error, y los contratos de referencia.
+* `servers`: `http://127.0.0.1:3000` y `http://localhost:3000`.
+* Cuatro operaciones: `listarProductos`, `crearPedido`, `obtenerPedido` y `cambiarEstadoPedido`.
+* Componentes:
+    * parámetros `PedidoId`, `CooperativaIdQuery`, `Limite` y `Desplazamiento`;
+    * esquemas de petición y respuesta con `additionalProperties: false`;
+    * `CodigoError` con los 15 códigos;
+    * una respuesta reutilizable por error, con su `code` restringido. Las respuestas sin `details` lo prohíben con `not: required`.
+* Ejemplos con los datos del seed, que coinciden con las respuestas reales (ver «Comparación»).
+
+Reglas que OpenAPI no puede expresar y quedaron en las descripciones:
+* el recorte de espacios antes de medir la longitud de los textos (el esquema describe el valor ya recortado);
+* el formato estricto de `limite` y `desplazamiento`: solo dígitos y sin ceros a la izquierda;
+* el rechazo de parámetros de query desconocidos o repetidos;
+* el orden de precedencia de las validaciones;
+* las respuestas `400` que Node emite por su cuenta cuando el `Host` falta o es inválido.
+
+### Comparación con la implementación
+
+Script temporal, no versionado. Usa `createApp` con los repositorios reales sobre `feria_andina_test` (la identidad la verifica `BaseDePruebas`) y datos iguales a los del seed. Para provocar `500` usa repositorios que fallan. Hace lo siguiente:
+
+1. Compara las rutas registradas en el router de Express con las del documento.
+2. Envía 41 peticiones que provocan cada código documentado de cada operación. Exige que el estado esté documentado para esa operación y que el cuerpo cumpla el esquema de esa respuesta, validado con Ajv 2020 y formatos. En el `201` comprueba además el encabezado `Location`.
+3. Exige que cada estado documentado se haya observado al menos una vez.
+4. Valida los ejemplos del documento contra sus propios esquemas y los compara con las respuestas reales.
+5. Prueba comportamientos no documentados, solo para registrarlos.
+
+Para confirmar que la validación detecta errores, se comprobó aparte que Ajv rechaza:
+* un producto con `stock`;
+* un UUID en mayúsculas en una respuesta;
+* un `400` sin `details`;
+* un `404` con `details`;
+* un texto con caracteres de control.
+
+Resultados:
+
+| Comprobación | Resultado |
+|---|---|
+| Rutas de Express frente a las del documento | Iguales: `GET /api/productos`, `POST /api/pedidos`, `GET /api/pedidos/:id`, `PATCH /api/pedidos/:id/estado` |
+| 41 peticiones | Las 41 con el estado esperado y el cuerpo conforme al esquema |
+| Estados documentados sin observar | Ninguno. Están todos: `200`, `201`, `400`, `404`, `409`, `413`, `415`, `421`, `422` y `500`, cada uno en las operaciones donde corresponde |
+| Ejemplos frente a sus esquemas | Todos válidos |
+| Ejemplo de `GET /api/productos` frente a la respuesta real | Idénticos |
+| Ejemplo de `POST /api/pedidos` frente a la respuesta real | Idénticos, salvo el `id` y las fechas |
+
+Diferencias encontradas y decisión:
+
+| # | Diferencia | Decisión |
+|---|---|---|
+| D1 | `OPTIONS` sobre una ruta existente responde `200` con `Allow` y cuerpo de texto (por ejemplo `GET, HEAD`), generado por Express. Contradice la precedencia de M2 («método no definido: `404`»), que no contempló `OPTIONS`. | No corregido, porque cambiaría el comportamiento de la API, y no documentado en OpenAPI. Pendiente de decisión. |
+| D2 | `HEAD /api/productos` responde `200` sin cuerpo: Express lo deriva del `GET`. | No documentado; mismo criterio que D1. |
+| D3 | `/api/productos/`, con barra final, y `/API/PRODUCTOS` responden igual que `/api/productos`, porque el enrutamiento de Express no es estricto ni distingue mayúsculas. | No documentado; mismo criterio que D1. |
+| D4 | El ejemplo de M2 muestra `Content-Type: application/json`; la API envía `application/json; charset=utf-8`. | Sin impacto en OpenAPI, que usa el tipo de medio `application/json`. M2 no se modifica. |
+| D5 | El mensaje de `409` por cambio concurrente de estado no se provocó en la comparación, porque requiere una carrera entre peticiones. | Documentado a partir del código (`pedidos.service.ts`). |
+| D6 | M2 (`docs/modulo2/api-pedidos.md`) no tiene `INSUFFICIENT_STOCK`, `HOST_NOT_ALLOWED` ni el catálogo. | El OpenAPI integra M2, `docs/implementacion-pedidos.md` (cambios 2 y 12) y `docs/modulo5/api-productos.md`. M2 no se modifica. |
+
+Correcciones: la primera versión de `docs/openapi.yaml` pasó la validación y la comparación sin cambios. No se corrigió nada del documento; los únicos ajustes fueron del script temporal, que tuvo que ejecutarse como ESM (`.mts`).
+
+### README
+
+Reescrito con estas secciones:
+* introducción y estado del proyecto;
+* requisitos;
+* inicio rápido desde un clon limpio;
+* configuración;
+* base de datos, con las dos bases y los identificadores del seed;
+* API, con ejemplos;
+* pruebas, con la estructura de `api/tests/`;
+* verificación y compilación;
+* estructura;
+* seguridad y limitaciones.
+
+Corrige los hallazgos R1 a R9 del Paso 1. El inicio rápido está marcado como no verificado en un clon limpio.
+
+Los comandos y ejemplos se ejecutaron contra el servidor real, sin usar la base de desarrollo:
+
+* `DATABASE_URL` se tomó de `TEST_DATABASE_URL` en el entorno del proceso, sin imprimirla.
+* Antes de migrar, un control comprobó con `current_database()` que la base era `feria_andina_test`.
+
+| Comando o ejemplo | Resultado |
+|---|---|
+| `npm run db:migrate --workspace api` | `No migrations to run!`: la base ya estaba migrada por las pruebas |
+| `npm run db:seed --workspace api` | `Seed aplicado: 2 cooperativas y 6 productos` |
+| `npm run dev:api` | `API disponible en http://127.0.0.1:3000` |
+| `curl` del catálogo | Respuesta idéntica a la del README |
+| `curl` de creación | `201 Created`, `Location: /api/pedidos/{id}`, `Content-Type: application/json; charset=utf-8`, total 5592 |
+| `curl` de consulta y confirmación | `200`, con estado `pendiente` y luego `confirmado` |
+| `curl` con `limite=0` | El `400` del README |
+| `curl` con `Host: atacante.example:3000` | `421 HOST_NOT_ALLOWED` |
+
+El servidor se detuvo al terminar. La base de pruebas quedó con los datos del seed y un pedido; las pruebas de integración la vacían antes de cada caso.
+
+### Otros cambios
+
+* `AGENTS.md`:
+    * agrega `docs/openapi.yaml` y `npm run openapi:validate`;
+    * regla nueva: al agregar o cambiar un endpoint, actualizar `docs/openapi.yaml` en el mismo cambio y validarlo.
+* `.github/copilot-instructions.md` y la skill `nuevo-endpoint`: la misma regla.
+
+### Resultados
+
+| Comando | Resultado |
+|---|---|
+| `npm run openapi:validate` | `{ "valid": true }` |
+| `npm run check` | Correcto: web 12/12, API 131/131 y compilación |
+| `npm run test:integration --workspace api` | 27/27 |
+| `npm audit` | 0 vulnerabilidades |
+
+## Paso 6: enrutamiento de Express, prueba de contrato y `check`
+
+### Decisiones humanas
+
+* Mantener el comportamiento actual de Express para `OPTIONS`, `HEAD`, mayúsculas y barras finales (D1 a D3), y documentarlo en OpenAPI y en esta bitácora.
+* Convertir el script temporal de comparación en una prueba de contrato reutilizable en `api/tests/integration/`, porque usa PostgreSQL.
+* Declarar explícitamente las dependencias de esa prueba.
+* Incorporar la validación de OpenAPI a `npm run check`.
+
+### Comportamiento observado
+
+Sondeo con `createApp` y repositorios falsos, antes de documentar:
+
+| Petición | Respuesta real |
+|---|---|
+| `OPTIONS /api/productos` y `OPTIONS /api/pedidos/{id}` | `200`, `Allow: GET, HEAD`, `Content-Type: text/plain`, `X-Content-Type-Options: nosniff`, cuerpo `GET, HEAD` |
+| `OPTIONS /api/pedidos` | `200`, `Allow: POST`, cuerpo `POST` |
+| `OPTIONS /api/pedidos/{id}/estado` | `200`, `Allow: PATCH`, cuerpo `PATCH` |
+| `OPTIONS /api/pedidos/123` | `200`: no valida el formato de `id` porque no ejecuta el manejador |
+| `OPTIONS /api/pedidos/%E0` | `400 VALIDATION_ERROR` (`field: id`): el router falla al decodificar el parámetro |
+| `OPTIONS` con Host ajeno / ruta inexistente | `421 HOST_NOT_ALLOWED` / `404 ROUTE_NOT_FOUND` |
+| `HEAD /api/productos`, `HEAD /api/pedidos/{id}` | El mismo estado que el `GET` (`200`, `400`, `404`, `421`), con `Content-Type: application/json` y `Content-Length`, sin cuerpo |
+| `HEAD /api/pedidos`, `HEAD /api/pedidos/{id}/estado` | `404`: esas rutas no tienen `GET` |
+| `/API/PRODUCTOS`, `/Api/Pedidos/{id}`, `/api/productos/`, `/Api/Pedidos/{id}/ESTADO/` | Igual que la ruta canónica |
+| `/api/productos//` | `404 ROUTE_NOT_FOUND` |
+
+### Cambios en `docs/openapi.yaml`
+
+* `info.description`: sección «Enrutamiento» con las reglas de mayúsculas, la barra final (y el `404` con dos barras), `HEAD` y `OPTIONS`.
+* Operaciones `head`:
+    * en `/api/productos` (`listarProductosEncabezados`) y en `/api/pedidos/{id}` (`obtenerPedidoEncabezados`);
+    * documentan los mismos estados que el `GET`, con la respuesta `SinCuerpo`.
+* Operaciones `options`:
+    * en las cuatro rutas, con `200`, el encabezado `Allow` y el cuerpo `text/plain` como `const` (respuesta `OpcionesGetHead` o definición propia), y `421`;
+    * en las rutas con `{id}`, también `400` por la codificación inválida, con el parámetro `IdSinValidar`.
+* `npm run openapi:validate`: válido.
+
+### Prueba de contrato
+
+`api/tests/integration/openapi.integration.test.ts`, ejecutada por `test:integration` y `test:coverage`. Reemplaza al script temporal y cubre más casos.
+
+* Usa `createApp` con los repositorios de PostgreSQL sobre `feria_andina_test` y datos iguales a los del seed. Antes de cada caso, `beforeEach` vacía la base y vuelve a cargar esos datos. Para provocar `500` usa repositorios que fallan.
+* La lista de casos define 60 peticiones:
+    * cada una exige el estado esperado y que esté documentado para la operación;
+    * exige que la respuesta cumpla lo documentado: el esquema JSON del cuerpo, el tipo de contenido, los encabezados documentados (`Location`, `Allow`) y, en `HEAD`, la ausencia de cuerpo.
+* Comprobaciones del documento:
+    * las rutas del router de Express coinciden con las operaciones `GET`, `POST` y `PATCH` documentadas;
+    * cada ruta documenta `OPTIONS`, y `HEAD` si tiene `GET`;
+    * cada estado documentado tiene un caso, y cada caso un estado documentado;
+    * los ejemplos cumplen sus esquemas.
+* Los ejemplos de `GET /api/productos` y `POST /api/pedidos` se comparan con las respuestas reales.
+* Tres pruebas del enrutamiento: mayúsculas, barra final (una sí, dos no) y métodos no definidos (`404`).
+
+Para confirmar que detecta desvíos, se modificó temporalmente `docs/openapi.yaml` de dos maneras:
+* `Allow` documentado como `GET` en lugar de `GET, HEAD`;
+* sin la respuesta `422` de `POST /api/pedidos`.
+
+Fallaron 9 pruebas: las 3 de `OPTIONS` con `GET, HEAD`, las 5 de `422` y la de correspondencia entre estados y casos. El archivo se restauró desde una copia y se verificó que el hash coincidiera con el original.
+
+Dependencias de desarrollo declaradas en `api/package.json`, con `npm install --save-dev --workspace api`:
+* `ajv` ^8.20.0, que valida con JSON Schema 2020-12, el dialecto de OpenAPI 3.1;
+* `ajv-formats` ^3.0.1, para `format: date-time`;
+* `yaml` ^2.9.1, para leer el documento.
+
+Ya estaban en el lockfile como dependencias transitivas del validador, en las mismas versiones (`npm ls`), así que no se descargó ninguna versión nueva. `supertest` y `pg` ya estaban declaradas. `npm audit`: 0 vulnerabilidades.
+
+### `npm run check`
+
+Ahora es `npm run typecheck && npm test && npm run build && npm run openapi:validate`. Sigue sin ejecutar las pruebas de integración, incluida la de contrato, porque requieren PostgreSQL.
+
+### Otros cambios
+
+* README:
+    * reglas de enrutamiento en la sección API;
+    * la prueba de contrato en la tabla de pruebas;
+    * `check` con la validación.
+* `AGENTS.md`, `.github/copilot-instructions.md` y la skill `nuevo-endpoint`:
+    * cada endpoint nuevo o modificado agrega a la prueba de contrato un caso por estado documentado;
+    * documenta `HEAD` y `OPTIONS` si corresponde.
+* El README sigue sin marcarse como verificado en un clon limpio.
+* No se modificaron la lógica de negocio, las pruebas existentes ni los documentos históricos (M2 y M4).
+
+### Resultados
+
+| Comando | Resultado |
+|---|---|
+| `npm run check` | Correcto: web 12/12, API 131/131, compilación y `{ "valid": true }` |
+| `npm test` | Web 12/12; API 131/131 |
+| `npm run test:integration --workspace api` | 96/96 (27 anteriores y 69 de la prueba de contrato) |
+| `npm run test:coverage --workspace api` | 227/227 |
+| `npm run build --workspace api` | Sin archivos de prueba en `api/dist/` |
+| `npm audit` | 0 vulnerabilidades |
+
+Cobertura de la API: 91,73 % de líneas, 93,75 % de ramas y 100 % de funciones, frente a 90,11 %, 87,89 % y 100 % del Paso 4. La subida viene de los casos de error de la prueba de contrato:
+
+| Archivo | Ramas en el Paso 4 | Ramas ahora |
+|---|---|---|
+| `errorHandler.ts` | 63,64 % | 83,33 % |
+| `requireJson.ts` | 66,67 % | 100 % |
+
 ## Limitaciones pendientes
 
 * `GET /api/productos` no tiene autenticación ni límite de peticiones, como el resto de la API.
 * La paginación por desplazamiento puede saltear o repetir productos si el catálogo cambia entre páginas, y su costo crece con el desplazamiento.
 * El orden alfabético depende de la intercalación de la base; las pruebas usan nombres sin acentos para no depender de ella.
-* No se probó la ruta contra el servidor real (`npm run dev:api`) ni contra la base de desarrollo: la verificación usó `createApp` con Supertest y `feria_andina_test`.
-* Pendientes de M5: `docs/openapi.yaml` y su validador, ESLint, el pipeline de GitHub Actions, el changelog y el README definitivo.
+* El README no se verificó en un clon limpio. Los ejemplos se ejecutaron contra el servidor real conectado a `feria_andina_test`, no contra la base de desarrollo.
+* La prueba de contrato no está en `npm run check` porque necesita PostgreSQL; hay que ejecutar `test:integration`.
+* No cubre el `409` por cambio concurrente de estado (D5), que requiere una carrera entre peticiones.
+* El enrutamiento sin distinguir mayúsculas y con barra final se mantiene por decisión; queda documentado, no restringido.
+* Pendientes de M5: ESLint, el pipeline de GitHub Actions y el changelog.

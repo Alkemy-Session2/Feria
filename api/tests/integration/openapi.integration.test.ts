@@ -1,0 +1,425 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, describe, mock, test } from 'node:test';
+import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import request, { type Response } from 'supertest';
+import { parse } from 'yaml';
+import { createApp } from '../../src/app.js';
+import { createPedidosPostgresRepository } from '../../src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
+import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
+import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
+import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
+import { BaseDePruebas } from '../support/testDatabase.js';
+
+/*
+ * Prueba de contrato: docs/openapi.yaml frente a la API real. Usa createApp con los repositorios de
+ * PostgreSQL sobre feria_andina_test y datos iguales a los del seed de desarrollo; para provocar 500 usa
+ * repositorios que fallan. Cada caso exige que el estado esté documentado para la operación y que la
+ * respuesta cumpla lo documentado: el esquema JSON del cuerpo, `Location` en 201, `Allow` y el texto
+ * en OPTIONS, y la ausencia de cuerpo en HEAD. También comprueba que cada estado documentado tenga un
+ * caso, que las rutas de Express coincidan con las documentadas y que los ejemplos sean válidos.
+ */
+
+interface MediaDocumentada {
+  readonly schema?: unknown;
+  readonly example?: unknown;
+  readonly examples?: Readonly<Record<string, { readonly value?: unknown; readonly $ref?: string }>>;
+}
+
+interface RespuestaDocumentada {
+  readonly $ref?: string;
+  readonly headers?: Readonly<Record<string, { readonly schema: unknown }>>;
+  readonly content?: Readonly<Record<string, MediaDocumentada>>;
+}
+
+interface OperacionDocumentada {
+  readonly requestBody?: { readonly content: Readonly<Record<string, MediaDocumentada>> };
+  readonly responses: Readonly<Record<string, RespuestaDocumentada>>;
+}
+
+interface DocumentoOpenApi {
+  readonly paths: Readonly<Record<string, Readonly<Record<string, OperacionDocumentada>>>>;
+  readonly components: {
+    readonly responses: Readonly<Record<string, RespuestaDocumentada>>;
+    readonly examples: Readonly<Record<string, { readonly value: unknown }>>;
+  };
+}
+
+const RUTA_DOCUMENTO = new URL('../../../docs/openapi.yaml', import.meta.url);
+const documento: DocumentoOpenApi = parse(readFileSync(RUTA_DOCUMENTO, 'utf8'));
+
+const ajv = new Ajv2020({ strict: false, allErrors: true, validateSchema: false });
+addFormats.default(ajv);
+ajv.addSchema(documento, 'oas');
+
+/** Escapa un segmento para un puntero JSON. */
+function segmento(texto: string): string {
+  return texto.replace(/~/g, '~0').replace(/\//g, '~1');
+}
+
+function nombreDeReferencia(ref: string): string {
+  return ref.slice(ref.lastIndexOf('/') + 1);
+}
+
+/** Puntero de la respuesta documentada, resolviendo una `$ref` a `components/responses`. */
+function punteroDeRespuesta(ruta: string, metodo: string, estado: string): string {
+  const respuesta = documento.paths[ruta]?.[metodo]?.responses[estado];
+  assert.ok(respuesta, `${metodo.toUpperCase()} ${ruta} no documenta ${estado}`);
+  return respuesta.$ref === undefined
+    ? `oas#/paths/${segmento(ruta)}/${metodo}/responses/${estado}`
+    : `oas${respuesta.$ref}`;
+}
+
+function respuestaDocumentada(ruta: string, metodo: string, estado: string): RespuestaDocumentada {
+  const respuesta = documento.paths[ruta]?.[metodo]?.responses[estado];
+  assert.ok(respuesta, `${metodo.toUpperCase()} ${ruta} no documenta ${estado}`);
+  return respuesta.$ref === undefined ? respuesta : documento.components.responses[nombreDeReferencia(respuesta.$ref)] ?? {};
+}
+
+const validadores = new Map<string, ValidateFunction>();
+
+/** Valida `valor` contra el esquema del puntero; devuelve los errores o `null`. */
+function erroresDe(puntero: string, valor: unknown): string | null {
+  let validador = validadores.get(puntero);
+
+  if (validador === undefined) {
+    validador = ajv.compile({ $ref: puntero });
+    validadores.set(puntero, validador);
+  }
+
+  return validador(valor) ? null : ajv.errorsText(validador.errors);
+}
+
+/** Comprueba que la respuesta real cumpla lo documentado para (ruta, método, estado). */
+function cumpleLoDocumentado(ruta: string, metodo: string, respuesta: Response): void {
+  const estado = String(respuesta.status);
+  const documentada = respuestaDocumentada(ruta, metodo, estado);
+  const puntero = punteroDeRespuesta(ruta, metodo, estado);
+  const tipo = respuesta.headers['content-type'] ?? '';
+
+  if (metodo === 'head') {
+    assert.equal(documentada.content, undefined, 'HEAD no debe documentar cuerpo');
+    assert.equal(respuesta.text ?? '', '');
+    assert.match(tipo, /^application\/json/);
+    return;
+  }
+
+  const media = Object.keys(documentada.content ?? {});
+  assert.equal(media.length, 1, 'cada respuesta documenta un único tipo de contenido');
+  const tipoDocumentado = media[0] ?? '';
+  assert.ok(tipo.startsWith(tipoDocumentado), `Content-Type ${tipo}, documentado ${tipoDocumentado}`);
+  const cuerpo = tipoDocumentado === 'application/json' ? respuesta.body : respuesta.text;
+  assert.equal(erroresDe(`${puntero}/content/${segmento(tipoDocumentado)}/schema`, cuerpo), null);
+
+  for (const encabezado of Object.keys(documentada.headers ?? {})) {
+    const valor = respuesta.headers[encabezado.toLowerCase()];
+    assert.equal(erroresDe(`${puntero}/headers/${encabezado}/schema`, valor), null, `encabezado ${encabezado}`);
+  }
+}
+
+// --- Datos iguales a los del seed de desarrollo (api/src/infrastructure/seeds/dev.seed.ts) ---
+const ALTIPLANO = '6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23';
+const VALLE_VERDE = '7a2d3c9f-5b4e-4f8a-8d2b-3e6f9a1b2c34';
+const QUINUA = '0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34';
+const MIEL = '9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45';
+const MACA = 'a1b2c3d4-0001-4000-8000-000000000001';
+const CHUNO = 'a1b2c3d4-0002-4000-8000-000000000002';
+const CAFE = 'b2c3d4e5-0001-4000-8000-000000000001';
+const CARO = 'f0000000-0000-4000-8000-000000000001';
+const INEXISTENTE = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+const HOST_AJENO = 'atacante.example';
+
+let base: BaseDePruebas;
+
+function crearAplicacion() {
+  return createApp({
+    pedidosRepository: createPedidosPostgresRepository(base.pool),
+    productosRepository: createProductosPostgresRepository(base.pool),
+    now: () => new Date(),
+    generateId: randomUUID,
+  });
+}
+
+const falla = (): Promise<never> => Promise.reject(new Error('falla simulada'));
+const pedidosQueFallan: PedidosRepository = { crear: falla, buscarPorId: falla, actualizarEstado: falla, cancelar: falla };
+const productosQueFallan: ProductosRepository = { listarCatalogo: falla };
+const aplicacionQueFalla = createApp({
+  pedidosRepository: pedidosQueFallan,
+  productosRepository: productosQueFallan,
+  now: () => new Date(),
+  generateId: randomUUID,
+});
+
+const ejemploDeCreacion = documento.paths['/api/pedidos']?.post?.requestBody?.content['application/json']?.examples?.dosLineas?.value;
+const cuerpoDeCreacion = ejemploDeCreacion as Record<string, unknown>;
+const cuerpoGrande = JSON.stringify({ relleno: 'x'.repeat(102400) });
+
+function crearPedido(app = crearAplicacion(), cuerpo: unknown = cuerpoDeCreacion) {
+  return request(app).post('/api/pedidos').set('Content-Type', 'application/json').send(cuerpo as object);
+}
+
+function conLineas(lineas: readonly { productoId: string; cantidad: number }[]) {
+  return { ...cuerpoDeCreacion, lineas };
+}
+
+/** Crea un pedido real y devuelve su id. */
+async function idDePedidoNuevo(): Promise<string> {
+  const respuesta = await crearPedido();
+  assert.equal(respuesta.status, 201);
+  return respuesta.body.data.id;
+}
+
+function cambiarEstado(id: string, cuerpo: unknown, app = crearAplicacion()) {
+  return request(app).patch(`/api/pedidos/${id}/estado`).set('Content-Type', 'application/json').send(cuerpo as object);
+}
+
+interface Caso {
+  readonly ruta: string;
+  readonly metodo: 'get' | 'post' | 'patch' | 'head' | 'options';
+  readonly estado: number;
+  readonly descripcion: string;
+  readonly enviar: () => Promise<Response>;
+}
+
+const P = '/api/productos';
+const PP = '/api/pedidos';
+const PI = '/api/pedidos/{id}';
+const PE = '/api/pedidos/{id}/estado';
+
+const casos: readonly Caso[] = [
+  // GET y HEAD /api/productos
+  { ruta: P, metodo: 'get', estado: 200, descripcion: 'catálogo completo', enviar: () => request(crearAplicacion()).get(P) },
+  { ruta: P, metodo: 'get', estado: 200, descripcion: 'filtro y paginación', enviar: () => request(crearAplicacion()).get(`${P}?cooperativaId=${ALTIPLANO}&limite=2`) },
+  { ruta: P, metodo: 'get', estado: 400, descripcion: 'limite=0', enviar: () => request(crearAplicacion()).get(`${P}?limite=0`) },
+  { ruta: P, metodo: 'get', estado: 400, descripcion: 'parámetro desconocido', enviar: () => request(crearAplicacion()).get(`${P}?pagina=1`) },
+  { ruta: P, metodo: 'get', estado: 400, descripcion: 'parámetro repetido', enviar: () => request(crearAplicacion()).get(`${P}?limite=1&limite=2`) },
+  { ruta: P, metodo: 'get', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).get(P).set('Host', HOST_AJENO) },
+  { ruta: P, metodo: 'get', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionQueFalla).get(P) },
+  { ruta: P, metodo: 'head', estado: 200, descripcion: 'catálogo', enviar: () => request(crearAplicacion()).head(P) },
+  { ruta: P, metodo: 'head', estado: 400, descripcion: 'limite=0', enviar: () => request(crearAplicacion()).head(`${P}?limite=0`) },
+  { ruta: P, metodo: 'head', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).head(P).set('Host', HOST_AJENO) },
+  { ruta: P, metodo: 'head', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionQueFalla).head(P) },
+  { ruta: P, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(P) },
+  { ruta: P, metodo: 'options', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).options(P).set('Host', HOST_AJENO) },
+
+  // POST /api/pedidos
+  { ruta: PP, metodo: 'post', estado: 201, descripcion: 'ejemplo del documento', enviar: () => crearPedido() },
+  { ruta: PP, metodo: 'post', estado: 400, descripcion: 'JSON inválido', enviar: () => crearPedido(crearAplicacion(), '{"cooperativaId":') },
+  { ruta: PP, metodo: 'post', estado: 400, descripcion: 'cantidad 0', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: QUINUA, cantidad: 0 }])) },
+  { ruta: PP, metodo: 'post', estado: 400, descripcion: 'campo desconocido', enviar: () => crearPedido(crearAplicacion(), { ...cuerpoDeCreacion, total: 1 }) },
+  { ruta: PP, metodo: 'post', estado: 409, descripcion: 'sin stock', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: MACA, cantidad: 1 }])) },
+  { ruta: PP, metodo: 'post', estado: 413, descripcion: 'cuerpo mayor que 100 kB', enviar: () => crearPedido(crearAplicacion(), cuerpoGrande) },
+  { ruta: PP, metodo: 'post', estado: 415, descripcion: 'text/plain', enviar: () => request(crearAplicacion()).post(PP).set('Content-Type', 'text/plain').send(JSON.stringify(cuerpoDeCreacion)) },
+  { ruta: PP, metodo: 'post', estado: 415, descripcion: 'cuerpo comprimido', enviar: () => crearPedido().set('Content-Encoding', 'gzip') },
+  { ruta: PP, metodo: 'post', estado: 421, descripcion: 'Host ajeno', enviar: () => crearPedido().set('Host', HOST_AJENO) },
+  { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto duplicado', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: QUINUA, cantidad: 1 }, { productoId: QUINUA, cantidad: 1 }])) },
+  { ruta: PP, metodo: 'post', estado: 422, descripcion: 'cooperativa inexistente', enviar: () => crearPedido(crearAplicacion(), { ...cuerpoDeCreacion, cooperativaId: INEXISTENTE }) },
+  { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto inactivo', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: CHUNO, cantidad: 1 }])) },
+  { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto de otra cooperativa', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: CAFE, cantidad: 1 }])) },
+  { ruta: PP, metodo: 'post', estado: 422, descripcion: 'total fuera de rango', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: CARO, cantidad: 2 }])) },
+  { ruta: PP, metodo: 'post', estado: 500, descripcion: 'el repositorio falla', enviar: () => crearPedido(aplicacionQueFalla) },
+  { ruta: PP, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(PP) },
+  { ruta: PP, metodo: 'options', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).options(PP).set('Host', HOST_AJENO) },
+
+  // GET, HEAD y OPTIONS /api/pedidos/{id}
+  { ruta: PI, metodo: 'get', estado: 200, descripcion: 'pedido creado', enviar: async () => request(crearAplicacion()).get(`${PP}/${await idDePedidoNuevo()}`) },
+  { ruta: PI, metodo: 'get', estado: 200, descripcion: 'id en mayúsculas', enviar: async () => request(crearAplicacion()).get(`${PP}/${(await idDePedidoNuevo()).toUpperCase()}`) },
+  { ruta: PI, metodo: 'get', estado: 400, descripcion: 'id inválido', enviar: () => request(crearAplicacion()).get(`${PP}/123`) },
+  { ruta: PI, metodo: 'get', estado: 400, descripcion: 'codificación %E0', enviar: () => request(crearAplicacion()).get(`${PP}/%E0`) },
+  { ruta: PI, metodo: 'get', estado: 404, descripcion: 'pedido inexistente', enviar: () => request(crearAplicacion()).get(`${PP}/${INEXISTENTE}`) },
+  { ruta: PI, metodo: 'get', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).get(`${PP}/${INEXISTENTE}`).set('Host', HOST_AJENO) },
+  { ruta: PI, metodo: 'get', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionQueFalla).get(`${PP}/${INEXISTENTE}`) },
+  { ruta: PI, metodo: 'head', estado: 200, descripcion: 'pedido creado', enviar: async () => request(crearAplicacion()).head(`${PP}/${await idDePedidoNuevo()}`) },
+  { ruta: PI, metodo: 'head', estado: 400, descripcion: 'id inválido', enviar: () => request(crearAplicacion()).head(`${PP}/123`) },
+  { ruta: PI, metodo: 'head', estado: 404, descripcion: 'pedido inexistente', enviar: () => request(crearAplicacion()).head(`${PP}/${INEXISTENTE}`) },
+  { ruta: PI, metodo: 'head', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).head(`${PP}/${INEXISTENTE}`).set('Host', HOST_AJENO) },
+  { ruta: PI, metodo: 'head', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionQueFalla).head(`${PP}/${INEXISTENTE}`) },
+  { ruta: PI, metodo: 'options', estado: 200, descripcion: 'id inexistente', enviar: () => request(crearAplicacion()).options(`${PP}/${INEXISTENTE}`) },
+  { ruta: PI, metodo: 'options', estado: 200, descripcion: 'id sin formato UUID: no se valida', enviar: () => request(crearAplicacion()).options(`${PP}/123`) },
+  { ruta: PI, metodo: 'options', estado: 400, descripcion: 'codificación %E0', enviar: () => request(crearAplicacion()).options(`${PP}/%E0`) },
+  { ruta: PI, metodo: 'options', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).options(`${PP}/${INEXISTENTE}`).set('Host', HOST_AJENO) },
+
+  // PATCH y OPTIONS /api/pedidos/{id}/estado
+  { ruta: PE, metodo: 'patch', estado: 200, descripcion: 'confirmar', enviar: async () => cambiarEstado(await idDePedidoNuevo(), { estado: 'confirmado' }) },
+  {
+    ruta: PE, metodo: 'patch', estado: 200, descripcion: 'cancelar un pendiente repone el stock',
+    enviar: async () => {
+      const respuesta = await cambiarEstado(await idDePedidoNuevo(), { estado: 'cancelado' });
+      assert.equal(await base.stockDe(QUINUA), 50);
+      return respuesta;
+    },
+  },
+  { ruta: PE, metodo: 'patch', estado: 400, descripcion: 'estado desconocido', enviar: () => cambiarEstado(INEXISTENTE, { estado: 'enviado' }) },
+  { ruta: PE, metodo: 'patch', estado: 400, descripcion: 'id inválido', enviar: () => cambiarEstado('123', { estado: 'confirmado' }) },
+  { ruta: PE, metodo: 'patch', estado: 400, descripcion: 'JSON inválido', enviar: () => cambiarEstado(INEXISTENTE, '{') },
+  { ruta: PE, metodo: 'patch', estado: 404, descripcion: 'pedido inexistente', enviar: () => cambiarEstado(INEXISTENTE, { estado: 'confirmado' }) },
+  {
+    ruta: PE, metodo: 'patch', estado: 409, descripcion: 'cancelar un entregado',
+    enviar: async () => {
+      const id = await idDePedidoNuevo();
+      assert.equal((await cambiarEstado(id, { estado: 'confirmado' })).status, 200);
+      assert.equal((await cambiarEstado(id, { estado: 'entregado' })).status, 200);
+      return cambiarEstado(id, { estado: 'cancelado' });
+    },
+  },
+  { ruta: PE, metodo: 'patch', estado: 413, descripcion: 'cuerpo mayor que 100 kB', enviar: () => cambiarEstado(INEXISTENTE, cuerpoGrande) },
+  { ruta: PE, metodo: 'patch', estado: 415, descripcion: 'text/plain', enviar: () => request(crearAplicacion()).patch(`${PP}/${INEXISTENTE}/estado`).set('Content-Type', 'text/plain').send('{"estado":"confirmado"}') },
+  { ruta: PE, metodo: 'patch', estado: 421, descripcion: 'Host ajeno', enviar: () => cambiarEstado(INEXISTENTE, { estado: 'confirmado' }).set('Host', HOST_AJENO) },
+  { ruta: PE, metodo: 'patch', estado: 500, descripcion: 'el repositorio falla', enviar: () => cambiarEstado(INEXISTENTE, { estado: 'confirmado' }, aplicacionQueFalla) },
+  { ruta: PE, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(`${PP}/${INEXISTENTE}/estado`) },
+  { ruta: PE, metodo: 'options', estado: 400, descripcion: 'codificación %E0', enviar: () => request(crearAplicacion()).options(`${PP}/%E0/estado`) },
+  { ruta: PE, metodo: 'options', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).options(`${PP}/${INEXISTENTE}/estado`).set('Host', HOST_AJENO) },
+];
+
+before(async () => {
+  base = await BaseDePruebas.abrir();
+});
+
+after(async () => {
+  await base.cerrar();
+});
+
+beforeEach(async () => {
+  await base.limpiar();
+  await base.crearCooperativa({ id: ALTIPLANO, nombre: 'Cooperativa Altiplano' });
+  await base.crearCooperativa({ id: VALLE_VERDE, nombre: 'Cooperativa Valle Verde' });
+  await base.crearProducto({ id: QUINUA, cooperativaId: ALTIPLANO, nombre: 'Quinua real 1 kg', precioCentavos: 1999, descuentoPb: 1500, stock: 50 });
+  await base.crearProducto({ id: MIEL, cooperativaId: ALTIPLANO, nombre: 'Miel de altura 500 g', precioCentavos: 550, descuentoPb: 1000, stock: 20 });
+  await base.crearProducto({ id: MACA, cooperativaId: ALTIPLANO, nombre: 'Harina de maca 250 g', precioCentavos: 1200, stock: 0 });
+  await base.crearProducto({ id: CHUNO, cooperativaId: ALTIPLANO, nombre: 'Chuño 1 kg', precioCentavos: 800, stock: 10, activo: false });
+  await base.crearProducto({ id: CAFE, cooperativaId: VALLE_VERDE, nombre: 'Café de altura 500 g', precioCentavos: 2500, stock: 30 });
+  await base.crearProducto({ id: 'b2c3d4e5-0002-4000-8000-000000000002', cooperativaId: VALLE_VERDE, nombre: 'Tejido de alpaca', precioCentavos: 15000, descuentoPb: 500, stock: 5 });
+  await base.crearProducto({ id: CARO, cooperativaId: ALTIPLANO, nombre: 'Producto de precio máximo', precioCentavos: Number.MAX_SAFE_INTEGER, stock: 10 });
+});
+
+describe('OpenAPI: el documento', () => {
+  test('las rutas de Express son exactamente las operaciones GET, POST y PATCH documentadas', () => {
+    interface Capa {
+      readonly route?: { readonly path: string; readonly methods: Readonly<Record<string, boolean>> };
+      readonly handle?: { readonly stack?: readonly Capa[] };
+    }
+    const rutas = (pila: readonly Capa[]): string[] => pila.flatMap((capa) => {
+      if (capa.route !== undefined) {
+        const { path } = capa.route;
+        return Object.keys(capa.route.methods).map((metodo) => `${metodo.toUpperCase()} ${path}`);
+      }
+      return capa.handle?.stack === undefined ? [] : rutas(capa.handle.stack);
+    });
+    const app = crearAplicacion() as unknown as { readonly router: { readonly stack: readonly Capa[] } };
+    const documentadas = Object.entries(documento.paths).flatMap(([ruta, operaciones]) => Object.keys(operaciones)
+      .filter((metodo) => metodo !== 'head' && metodo !== 'options')
+      .map((metodo) => `${metodo.toUpperCase()} ${ruta.replace(/\{(\w+)\}/g, ':$1')}`));
+
+    assert.deepEqual(rutas(app.router.stack).sort(), documentadas.sort());
+  });
+
+  test('cada ruta documenta OPTIONS, y HEAD si tiene GET', () => {
+    for (const [ruta, operaciones] of Object.entries(documento.paths)) {
+      assert.ok(operaciones.options, `${ruta} sin OPTIONS`);
+      assert.equal(operaciones.head !== undefined, operaciones.get !== undefined, `${ruta}: HEAD y GET no coinciden`);
+    }
+  });
+
+  test('cada estado documentado tiene al menos un caso, y cada caso un estado documentado', () => {
+    const conCaso = new Set(casos.map((caso) => `${caso.metodo} ${caso.ruta} ${caso.estado}`));
+    const documentados = Object.entries(documento.paths).flatMap(([ruta, operaciones]) => Object.entries(operaciones)
+      .flatMap(([metodo, operacion]) => Object.keys(operacion.responses).map((estado) => `${metodo} ${ruta} ${estado}`)));
+
+    assert.deepEqual([...new Set(documentados)].filter((clave) => !conCaso.has(clave)), []);
+    assert.deepEqual([...conCaso].filter((clave) => !documentados.includes(clave)), []);
+  });
+
+  test('los ejemplos de petición y de respuesta cumplen sus esquemas', () => {
+    const errores: string[] = [];
+
+    for (const [ruta, operaciones] of Object.entries(documento.paths)) {
+      for (const [metodo, operacion] of Object.entries(operaciones)) {
+        for (const [nombre, ejemplo] of Object.entries(operacion.requestBody?.content['application/json']?.examples ?? {})) {
+          const error = erroresDe(`oas#/paths/${segmento(ruta)}/${metodo}/requestBody/content/application~1json/schema`, ejemplo.value);
+          if (error !== null) errores.push(`${metodo} ${ruta} petición ${nombre}: ${error}`);
+        }
+
+        for (const estado of Object.keys(operacion.responses)) {
+          const media = respuestaDocumentada(ruta, metodo, estado).content?.['application/json'];
+          const puntero = `${punteroDeRespuesta(ruta, metodo, estado)}/content/application~1json/schema`;
+          const ejemplos: [string, unknown][] = Object.entries(media?.examples ?? {}).map(([nombre, ejemplo]) => [
+            nombre,
+            ejemplo.$ref === undefined ? ejemplo.value : documento.components.examples[nombreDeReferencia(ejemplo.$ref)]?.value,
+          ]);
+          if (media?.example !== undefined) ejemplos.push(['example', media.example]);
+
+          for (const [nombre, valor] of ejemplos) {
+            const error = erroresDe(puntero, valor);
+            if (error !== null) errores.push(`${metodo} ${ruta} ${estado} ${nombre}: ${error}`);
+          }
+        }
+      }
+    }
+
+    assert.deepEqual(errores, []);
+  });
+});
+
+describe('OpenAPI: la API real cumple lo documentado', () => {
+  for (const caso of casos) {
+    test(`${caso.metodo.toUpperCase()} ${caso.ruta} ${caso.estado}: ${caso.descripcion}`, async (context) => {
+      const registro = mock.method(console, 'error', () => {});
+      context.after(() => registro.mock.restore());
+
+      const respuesta = await caso.enviar();
+
+      assert.equal(respuesta.status, caso.estado);
+      cumpleLoDocumentado(caso.ruta, caso.metodo, respuesta);
+
+      if (caso.estado === 201) {
+        assert.equal(respuesta.headers.location, `/api/pedidos/${respuesta.body.data.id}`);
+      }
+    });
+  }
+
+  test('el ejemplo de GET /api/productos coincide con la respuesta real', async () => {
+    const respuesta = await request(crearAplicacion()).get(`${P}?cooperativaId=${ALTIPLANO}&limite=2`);
+    const ejemplo = documento.paths[P]?.get?.responses['200']?.content?.['application/json']?.examples?.primeraPagina?.value;
+
+    assert.deepEqual(respuesta.body, ejemplo);
+  });
+
+  test('el ejemplo de POST /api/pedidos coincide con la respuesta real, salvo el id y las fechas', async () => {
+    const respuesta = await crearPedido();
+    const ejemplo = documento.components.examples.PedidoPendiente?.value as { data: Record<string, unknown> };
+    const sinVariables = (pedido: Record<string, unknown>) => ({ ...pedido, id: '-', creadoEn: '-', actualizadoEn: '-' });
+
+    assert.deepEqual(sinVariables(respuesta.body.data), sinVariables(ejemplo.data));
+  });
+});
+
+describe('OpenAPI: enrutamiento de Express documentado', () => {
+  test('las rutas no distinguen mayúsculas', async () => {
+    const id = await idDePedidoNuevo();
+
+    assert.deepEqual((await request(crearAplicacion()).get('/API/PRODUCTOS')).body, (await request(crearAplicacion()).get(P)).body);
+    assert.equal((await request(crearAplicacion()).get(`/Api/Pedidos/${id.toUpperCase()}`)).body.data.id, id);
+  });
+
+  test('se admite una barra final, pero no dos', async () => {
+    const id = await idDePedidoNuevo();
+
+    assert.deepEqual((await request(crearAplicacion()).get(`${P}/`)).body, (await request(crearAplicacion()).get(P)).body);
+    const confirmado = await request(crearAplicacion()).patch(`${PP}/${id}/estado/`).set('Content-Type', 'application/json').send({ estado: 'confirmado' });
+    assert.equal(confirmado.status, 200);
+    assert.equal(confirmado.body.data.estado, 'confirmado');
+
+    const doble = await request(crearAplicacion()).get(`${P}//`);
+    assert.equal(doble.status, 404);
+    assert.equal(doble.body.code, 'ROUTE_NOT_FOUND');
+  });
+
+  test('un método no definido sigue respondiendo 404 ROUTE_NOT_FOUND', async () => {
+    for (const respuesta of [await request(crearAplicacion()).delete(P), await request(crearAplicacion()).put(`${PP}/${INEXISTENTE}`)]) {
+      assert.equal(respuesta.status, 404);
+      assert.equal(respuesta.body.code, 'ROUTE_NOT_FOUND');
+    }
+  });
+});

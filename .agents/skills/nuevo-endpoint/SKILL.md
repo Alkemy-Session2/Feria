@@ -16,6 +16,7 @@ Implementar un endpoint descrito en un contrato de `docs/`, de modo que:
 * responda exactamente lo que define el contrato (método, ruta, cuerpo, códigos de estado y mensajes de error);
 * valide toda entrada externa (parámetros, query y cuerpo) antes de usarla;
 * tenga pruebas `node:test` que verifiquen el comportamiento observable por HTTP, incluidos los errores de validación;
+* quede documentado en `docs/openapi.yaml` (parámetros, cuerpo, respuestas, códigos de error y, si corresponde, `HEAD` y `OPTIONS`), con un caso por estado documentado en `api/tests/integration/openapi.integration.test.ts`;
 * pase `npm run check`.
 
 ## 3. Contexto

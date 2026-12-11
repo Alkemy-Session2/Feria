@@ -14,6 +14,10 @@
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build && npm run openapi:validate",
+    "openapi:validate": "validate-api docs/openapi.yaml"
+  },
+  "devDependencies": {
+    "@seriousme/openapi-schema-validator": "^2.12.0"
   }
 }

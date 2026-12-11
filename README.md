@@ -1,92 +1,307 @@
 ﻿# Feria Andina
 
-Configuración inicial con dos aplicaciones y npm workspaces. La web solo muestra el nombre del proyecto; la API define `POST /api/pedidos`, `GET /api/pedidos/:id` y `PATCH /api/pedidos/:id/estado` según `docs/modulo2/api-pedidos.md`, y `GET /api/productos` según `docs/modulo5/api-productos.md`, con persistencia en PostgreSQL. Las decisiones que amplían el diseño de pedidos están en `docs/implementacion-pedidos.md`.
+Monorepo con npm workspaces: una web en React (`web/`) y una API REST en Express con PostgreSQL (`api/`).
 
-## Requisitos e instalación
+* La API implementa el catálogo de productos y la creación, consulta y cambio de estado de pedidos, con control de stock.
+* La web solo muestra el nombre del proyecto y todavía no consume la API.
+* La API no tiene autenticación: está pensada para el entorno local y escucha solo en `127.0.0.1`.
 
-Node.js `^22.12.0 || ^24.0.0 || >=26.0.0` y npm >=10. El rango de Node respeta los requisitos de Vitest instalado. Ejecutar desde la raíz:
+Referencia de la API: `docs/openapi.yaml` (OpenAPI 3.1).
 
-```sh
-npm ci
-```
+## Requisitos
 
-El `package-lock.json` raíz fija las versiones de ambas aplicaciones. Usar `npm install` al modificar dependencias.
+| Herramienta | Versión |
+| --- | --- |
+| Node.js | `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0` (campo `engines` de `package.json`) |
+| npm | 10 o superior |
+| PostgreSQL | Instalado y administrado por separado. El equipo lo verificó con PostgreSQL 18.4; no se definió una versión mínima. Las migraciones no requieren extensiones. |
+| `psql` | Para crear el rol y las bases; puede ser otro cliente de PostgreSQL. |
+| `curl` | Solo para los ejemplos de la API. |
+
+Typecheck, `npm test` y la compilación no requieren PostgreSQL. El servidor, las migraciones, el seed, las pruebas de integración y la cobertura sí.
+
+## Inicio rápido desde un clon limpio
+
+> Esta secuencia se armó a partir de los scripts y archivos del repositorio, pero todavía no se ejecutó completa en un clon limpio.
+
+1. Instalar las dependencias fijadas en `package-lock.json`, desde la raíz:
+
+   ```sh
+   npm ci
+   ```
+
+2. Crear el rol y las dos bases de datos (ver [Base de datos](#base-de-datos)).
+3. Copiar la configuración de ejemplo y completar las cadenas de conexión reales:
+
+   ```sh
+   cp api/.env.example api/.env
+   ```
+
+4. Aplicar las migraciones y cargar los datos de desarrollo:
+
+   ```sh
+   npm run db:migrate --workspace api
+   npm run db:seed --workspace api
+   ```
+
+5. Levantar la API y la web en terminales separadas:
+
+   ```sh
+   npm run dev:api
+   npm run dev:web
+   ```
+
+   La API queda en `http://127.0.0.1:3000` y la web en `http://127.0.0.1:5173` (Vite elige otro puerto si ese está ocupado).
+
+6. Verificar:
+
+   ```sh
+   npm run check
+   npm run test:integration --workspace api
+   ```
+
+## Configuración
+
+La API lee las variables del entorno o de `api/.env`, si existe. `api/.env` está ignorado por Git: nunca versionarlo ni compartirlo.
+
+| Variable | Obligatoria | Uso |
+| --- | --- | --- |
+| `PORT` | No (predeterminado `3000`) | Puerto de la API, de 1 a 65535. |
+| `DATABASE_URL` | Para `dev`, `start` y `db:*` | Base de desarrollo, `postgres://USUARIO:CLAVE@HOST:PUERTO/BASE`. |
+| `TEST_DATABASE_URL` | Para `test:integration` y `test:coverage` | Base de pruebas. Debe llamarse `feria_andina_test`; las pruebas nunca usan `DATABASE_URL`. |
+
+* Al iniciar, la API valida `PORT` y `DATABASE_URL` y comprueba la conexión. Si algo falla, termina con un mensaje que no incluye la cadena de conexión.
+* Con `Ctrl+C` (`SIGINT`) o `SIGTERM`, deja de aceptar conexiones, espera las peticiones en curso y cierra el pool.
+* Solo atiende peticiones con el encabezado `Host` igual a `localhost`, `127.0.0.1` o `[::1]`, con un puerto opcional. Cualquier otro host, por ejemplo la IP de la máquina o un nombre propio, recibe `421 HOST_NOT_ALLOWED`.
+* La web no necesita variables de entorno.
 
 ## Base de datos
 
-La API usa PostgreSQL; la instalación y el servicio se administran por separado. Las migraciones no requieren extensiones. El equipo verificó manualmente contra PostgreSQL 18.4 las migraciones, el seed, el inicio del servidor, los tres endpoints y el descuento y la reposición de stock (detalle y alcance en `docs/implementacion-pedidos.md`). Con un usuario administrador, crear un rol y una base para el proyecto; el nombre y la clave son ejemplos a reemplazar:
+Con un usuario administrador de PostgreSQL, por ejemplo `psql -h 127.0.0.1 -p 5432 -U postgres`, crear un rol y dos bases. El nombre del rol y la clave son ejemplos a reemplazar; la base de pruebas tiene que llamarse `feria_andina_test`.
 
 ```sql
 CREATE ROLE feria_andina LOGIN PASSWORD 'elegir-una-clave';
 CREATE DATABASE feria_andina OWNER feria_andina;
+CREATE DATABASE feria_andina_test OWNER feria_andina;
 ```
 
-Por ejemplo: `psql -h 127.0.0.1 -p 5432 -U postgres`, y ejecutar las dos sentencias. Si hay varias versiones instaladas, cada una escucha en su propio puerto.
+Si hay varias versiones de PostgreSQL instaladas, cada una escucha en su propio puerto: usar el mismo en `psql` y en las cadenas de conexión.
 
-Copiar `api/.env.example` como `api/.env` (ignorado por Git) y completar `DATABASE_URL` con el usuario, la clave, el puerto y la base reales. Los scripts de la API leen ese archivo si existe; también se pueden definir las variables en el entorno.
-
-Desde la raíz:
-
-| Comando | Resultado |
+| Comando, desde la raíz | Resultado |
 | --- | --- |
-| `npm run db:migrate --workspace api` | Aplica las migraciones pendientes de `api/migrations/` |
-| `npm run db:migrate:down --workspace api` | Revierte la última migración aplicada |
-| `npm run db:seed --workspace api` | Carga cooperativas y productos ficticios; si ya existen, no los modifica (tampoco su stock) |
+| `npm run db:migrate --workspace api` | Aplica a `DATABASE_URL` las migraciones pendientes de `api/migrations/`. |
+| `npm run db:migrate:down --workspace api` | Revierte la última migración aplicada. |
+| `npm run db:seed --workspace api` | Carga datos ficticios de desarrollo. Si ya existen, no los modifica, tampoco su stock. |
 
-El seed (`api/src/infrastructure/seeds/dev.seed.ts`) crea dos cooperativas y seis productos con identificadores fijos para probar la API manualmente, entre ellos uno sin stock y uno inactivo.
+La base de pruebas no se migra a mano: las pruebas de integración aplican las migraciones pendientes antes de empezar.
 
-## Desarrollo local
+Datos del seed (`api/src/infrastructure/seeds/dev.seed.ts`):
 
-Con la base migrada, ejecutar en terminales separadas:
+| Cooperativa | `id` |
+| --- | --- |
+| Cooperativa Altiplano | `6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23` |
+| Cooperativa Valle Verde | `7a2d3c9f-5b4e-4f8a-8d2b-3e6f9a1b2c34` |
+
+| Producto | Cooperativa | `id` | Precio (centavos) | Descuento (pb) | Stock | Activo |
+| --- | --- | --- | --- | --- | --- | --- |
+| Quinua real 1 kg | Altiplano | `0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34` | 1999 | 1500 | 50 | Sí |
+| Miel de altura 500 g | Altiplano | `9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45` | 550 | 1000 | 20 | Sí |
+| Harina de maca 250 g | Altiplano | `a1b2c3d4-0001-4000-8000-000000000001` | 1200 | 0 | 0 | Sí |
+| Chuño 1 kg | Altiplano | `a1b2c3d4-0002-4000-8000-000000000002` | 800 | 0 | 10 | No |
+| Café de altura 500 g | Valle Verde | `b2c3d4e5-0001-4000-8000-000000000001` | 2500 | 0 | 30 | Sí |
+| Tejido de alpaca | Valle Verde | `b2c3d4e5-0002-4000-8000-000000000002` | 15000 | 500 | 5 | Sí |
+
+## API
+
+| Método y ruta | Uso | Éxito |
+| --- | --- | --- |
+| `GET /api/productos` | Catálogo de productos que se pueden pedir, con filtro por cooperativa y paginación | `200` |
+| `POST /api/pedidos` | Crea un pedido pendiente y descuenta el stock | `201`, con `Location` |
+| `GET /api/pedidos/{id}` | Consulta un pedido | `200` |
+| `PATCH /api/pedidos/{id}/estado` | Confirma, entrega o cancela un pedido; cancelar repone el stock | `200` |
+
+* Las respuestas exitosas tienen la forma `{ "data": ... }`; el catálogo agrega `paginacion`.
+* Los errores tienen la forma `{ "code", "message", "details"? }`, donde `details` solo aparece en `VALIDATION_ERROR`.
+* Los importes son enteros en centavos de ARS y los descuentos, enteros en puntos básicos.
+* Los datos del comprador se guardan, pero no se devuelven.
+* Una ruta o un método que no existe responde `404 ROUTE_NOT_FOUND`.
+* Enrutamiento de Express, documentado en el OpenAPI:
+    * las rutas no distinguen mayúsculas y admiten una barra final;
+    * `HEAD` responde como el `GET` equivalente, sin cuerpo;
+    * `OPTIONS` responde `200` con el encabezado `Allow`.
+
+La especificación completa, con parámetros, validaciones, respuestas y los 15 códigos de error, está en `docs/openapi.yaml`. La prueba de contrato `api/tests/integration/openapi.integration.test.ts` comprueba que la API real la cumpla. Para validar solo el documento:
 
 ```sh
-npm run dev:web
-npm run dev:api
+npm run openapi:validate
 ```
 
-Web: `http://127.0.0.1:5173` (Vite elige otro puerto si está ocupado). API: `http://127.0.0.1:3000`. La API acepta `PORT` entre 1 y 65535 mediante el entorno. Ambos servidores escuchan únicamente en la interfaz local.
+Contratos y decisiones: `docs/modulo2/api-pedidos.md` (diseño de pedidos), `docs/implementacion-pedidos.md` (cambios posteriores) y `docs/modulo5/api-productos.md` (catálogo).
 
-La API valida `PORT` y `DATABASE_URL` y comprueba la conexión al iniciar; si falla, termina con un mensaje que no incluye la cadena de conexión. Al recibir `Ctrl+C` (`SIGINT`) o `SIGTERM`, deja de aceptar conexiones y cierra el pool.
+### Ejemplos
+
+Con la API en marcha y los datos del seed recién cargados. Los ejemplos usan `sh` (por ejemplo, Git Bash en Windows). En PowerShell, `curl` puede ser un alias de `Invoke-WebRequest`: usar `curl.exe` y adaptar las comillas.
+
+Consultar los dos primeros productos de la Cooperativa Altiplano:
+
+```sh
+curl -s "http://127.0.0.1:3000/api/productos?cooperativaId=6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23&limite=2"
+```
+
+```json
+{
+  "data": [
+    {
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "cooperativaId": "6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23",
+      "nombre": "Harina de maca 250 g",
+      "precioCentavos": 1200,
+      "descuentoPb": 0,
+      "moneda": "ARS",
+      "disponible": false
+    },
+    {
+      "id": "9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45",
+      "cooperativaId": "6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23",
+      "nombre": "Miel de altura 500 g",
+      "precioCentavos": 550,
+      "descuentoPb": 1000,
+      "moneda": "ARS",
+      "disponible": true
+    }
+  ],
+  "paginacion": { "limite": 2, "desplazamiento": 0, "siguienteDesplazamiento": 2 }
+}
+```
+
+La página siguiente se pide con `desplazamiento=2`; cuando `siguienteDesplazamiento` es `null`, no hay más productos. El orden alfabético depende de la intercalación de la base de datos.
+
+Crear un pedido con 3 unidades de quinua y 1 de miel:
+
+```sh
+curl -s -i -X POST http://127.0.0.1:3000/api/pedidos \
+  -H "Content-Type: application/json" \
+  -d '{"cooperativaId":"6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23","comprador":{"nombre":"Ana Ejemplo","contacto":"ana@example.com"},"lineas":[{"productoId":"0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34","cantidad":3},{"productoId":"9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45","cantidad":1}]}'
+```
+
+Responde `201 Created` con el encabezado `Location: /api/pedidos/{id}` y el pedido. El `id` y las fechas cambian en cada ejecución:
+
+```json
+{
+  "data": {
+    "id": "c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07",
+    "cooperativaId": "6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23",
+    "estado": "pendiente",
+    "lineas": [
+      { "productoId": "0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34", "nombreProducto": "Quinua real 1 kg", "precioUnitarioCentavos": 1999, "descuentoPb": 1500, "cantidad": 3 },
+      { "productoId": "9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45", "nombreProducto": "Miel de altura 500 g", "precioUnitarioCentavos": 550, "descuentoPb": 1000, "cantidad": 1 }
+    ],
+    "totalCentavos": 5592,
+    "moneda": "ARS",
+    "creadoEn": "2026-12-09T19:30:00.000Z",
+    "actualizadoEn": "2026-12-09T19:30:00.000Z"
+  }
+}
+```
+
+El total lo calcula el servidor: 1999 × 3 × 0,85 + 550 × 1 × 0,90 = 5592,45, que se redondea a 5592 centavos ($ 55,92).
+
+Consultar y confirmar el pedido, reemplazando `{id}` por el de la respuesta anterior:
+
+```sh
+curl -s http://127.0.0.1:3000/api/pedidos/{id}
+curl -s -X PATCH http://127.0.0.1:3000/api/pedidos/{id}/estado \
+  -H "Content-Type: application/json" \
+  -d '{"estado":"confirmado"}'
+```
+
+Un error de validación, por ejemplo con `limite=0`, responde `400`:
+
+```json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "La petición contiene datos inválidos.",
+  "details": [{ "field": "limite", "message": "Debe ser un entero entre 1 y 100." }]
+}
+```
+
+## Pruebas
+
+Las pruebas de la web están junto al código (`web/src/`, Vitest). Las de la API están en `api/tests/` (`node:test`, ejecutado con `tsx`):
+
+| Carpeta | Contenido | Script | PostgreSQL |
+| --- | --- | --- | --- |
+| `unit/<módulo>/` | Schemas, cálculo y services, con dobles del repositorio | `test` | No |
+| `http/` | Peticiones HTTP a `createApp` con repositorios falsos | `test` | No |
+| `security/` | Regresiones de seguridad, como la validación del Host | `test` | No |
+| `integration/` | Supertest con los repositorios reales, incluida la prueba de contrato de `docs/openapi.yaml` (`openapi.integration.test.ts`) | `test:integration` | Sí, `feria_andina_test` |
+| `support/` | Utilidades, como la conexión verificada a la base de pruebas | — | — |
+
+| Comando, desde la raíz | Resultado |
+| --- | --- |
+| `npm test` | Pruebas de la web y de `unit/`, `http/` y `security/` de la API |
+| `npm run test:watch --workspace web` | Pruebas de la web en modo observación |
+| `npm run test:watch --workspace api` | Pruebas de la API sin PostgreSQL, en modo observación |
+| `npm run test:integration --workspace api` | Pruebas de `integration/`, en serie, sobre `TEST_DATABASE_URL` |
+| `npm run test:coverage --workspace api` | Todas las pruebas de la API con la cobertura experimental de Node, que mide solo `api/src/` |
+
+Las pruebas de integración:
+
+* verifican con `current_database()` que la conexión apunta a `feria_andina_test` antes de migrar o borrar datos;
+* aplican las migraciones pendientes;
+* vacían las tablas antes de cada prueba y cargan sus propios datos ficticios, independientes del seed;
+* fallan, sin saltearse, si falta `TEST_DATABASE_URL`.
+
+Los resultados y la cobertura de cada módulo están en `docs/modulo4/` y `docs/modulo5/`. No hay umbrales mínimos de cobertura.
 
 ## Verificación y compilación
 
-| Comando desde raíz | Resultado |
+| Comando, desde la raíz | Resultado |
 | --- | --- |
-| `npm run typecheck` | Verifica tipos de web y API, incluidas las pruebas |
-| `npm test` | Ejecuta Vitest en web y `node:test` mediante `tsx` en API |
-| `npm run build` | Compila web en `web/dist/` y API en `api/dist/`, sin pruebas |
-| `npm run check` | Ejecuta tipos, pruebas y compilación, deteniéndose si falla un paso |
-| `npm run test:watch --workspace web` | Pruebas web en modo observación |
-| `npm run test:watch --workspace api` | Pruebas de la API sin PostgreSQL en modo observación |
-| `npm run test:integration --workspace api` | Pruebas de integración de la API contra la base de pruebas (requiere `TEST_DATABASE_URL`) |
-| `npm run test:coverage --workspace api` | Todas las pruebas de la API con reporte de cobertura (requiere `TEST_DATABASE_URL`) |
-| `npm run preview --workspace web` | Sirve localmente la web compilada |
-| `npm start --workspace api` | Inicia localmente la API compilada |
+| `npm run typecheck` | Verifica los tipos de la web y de la API, incluidas las pruebas |
+| `npm run build` | Compila la web en `web/dist/` y la API en `api/dist/`, sin pruebas |
+| `npm run check` | Tipos, pruebas sin PostgreSQL, compilación y validación de `docs/openapi.yaml`, deteniéndose si falla un paso |
+| `npm run openapi:validate` | Valida `docs/openapi.yaml` contra el esquema de OpenAPI 3.1 |
+| `npm run preview --workspace web` | Sirve la web compilada |
+| `npm start --workspace api` | Inicia la API compilada (requiere `npm run build` antes) |
 
-Para ejecutar `dev`, `typecheck`, `test` o `build` de una sola aplicación, usar `npm run <script> --workspace web` o `--workspace api`. Compilar antes de `preview` o `start`.
-
-Las pruebas de la API están en `api/tests/`, separadas del código:
-
-| Carpeta | Contenido | Script |
-| --- | --- | --- |
-| `unit/<módulo>/` | Schemas, cálculo y services, con dobles del repositorio | `test` |
-| `http/` | Peticiones HTTP a `createApp` con repositorios falsos | `test` |
-| `security/` | Regresiones de seguridad, como la validación del Host | `test` |
-| `integration/` | Supertest con los repositorios reales de PostgreSQL | `test:integration` |
-| `support/` | Utilidades de prueba, como la conexión a la base de pruebas | — |
-
-`npm test` ejecuta las pruebas de la web y las de `unit/`, `http/` y `security/` de la API; no requieren servicios externos, PostgreSQL ni datos reales. La compilación (`tsconfig.build.json`) incluye solo `api/src/`.
-
-Las pruebas de integración (`api/tests/integration/`) usan Supertest y una base PostgreSQL exclusiva llamada `feria_andina_test`, creada por separado igual que la de desarrollo (`CREATE DATABASE feria_andina_test OWNER feria_andina;`) y configurada en `TEST_DATABASE_URL` de `api/.env`. Antes de migrar o borrar datos verifican con `current_database()` que la conexión apunta a esa base, aplican las migraciones, limpian las tablas antes de cada prueba con datos ficticios propios y se ejecutan en serie. Nunca usan `DATABASE_URL`. El alcance y los resultados están en `docs/modulo4/bitacora-m4.md`.
+`npm run check` no ejecuta las pruebas de integración. Para correr un script de una sola aplicación: `npm run <script> --workspace web` o `--workspace api`.
 
 ## Estructura
 
-- `web/`: React, TypeScript, Vite y Vitest; entrada `index.html`, código y pruebas en `src/`.
-- `api/`: Node.js, Express, TypeScript y PostgreSQL (`pg`); `src/app.ts` crea la aplicación con `createApp`, `src/server.ts` compone el pool, el repositorio y la aplicación, `src/modules/` contiene pedidos, el catálogo de productos y el modelo de cooperativas, `src/infrastructure/` contiene la configuración, los repositorios de PostgreSQL y el seed, y `src/shared/` contiene errores, middlewares y validación; migraciones SQL en `migrations/` (`node-pg-migrate`); pruebas en `tests/`. Diseño en `docs/modulo2/api-pedidos.md`. Configuración de compilación en `tsconfig.build.json`.
-- `docs/comparativa-m1.md`: comparativa de M1. `docs/modulo2/`: diseño aprobado de la API de pedidos. `docs/implementacion-pedidos.md`: decisiones y verificación de la implementación.
-- `.agents/skills/`: skills reutilizables (`nuevo-endpoint`, `debug-error`, `refactor-seguro`).
-- `package.json` y `package-lock.json`: workspaces, scripts y dependencias fijadas.
-- `AGENTS.md`, `.github/copilot-instructions.md` y `CLAUDE.md`: instrucciones para asistentes.
-- `.gitignore`: dependencias, compilados, archivos sensibles y artefactos locales excluidos de Git.
+```
+.
+├── api/
+│   ├── migrations/            Migraciones SQL (node-pg-migrate)
+│   ├── src/
+│   │   ├── app.ts             createApp(dependencias): middlewares, rutas y manejo de errores
+│   │   ├── server.ts          Composición: configuración, pool, repositorios y servidor
+│   │   ├── modules/           pedidos/ y productos/ (rutas, controller, schemas, service, mapper,
+│   │   │                      interfaz del repositorio) y el modelo de cooperativas/
+│   │   ├── infrastructure/    config.ts, persistence/postgres/ y seeds/
+│   │   └── shared/            errores, middlewares y validación
+│   ├── tests/                 unit/, http/, security/, integration/ y support/
+│   ├── tsconfig.json          Tipos de src/ y tests/
+│   └── tsconfig.build.json    Compilación de src/ solamente
+├── web/                       React, Vite y Vitest (index.html, src/)
+├── docs/
+│   ├── openapi.yaml           Especificación OpenAPI 3.1
+│   ├── implementacion-pedidos.md
+│   ├── referencias-arquitectura.md
+│   ├── comparativa-m1.md
+│   ├── modulo2/               Diseño aprobado de la API de pedidos y bitácora
+│   ├── modulo4/               Bitácora y evidencias de calidad y seguridad
+│   └── modulo5/               Contrato del catálogo y bitácora
+├── .agents/skills/            nuevo-endpoint, debug-error y refactor-seguro
+├── AGENTS.md                  Convenciones, seguridad y alcance (también para CLAUDE.md)
+└── package.json               Workspaces y scripts de la raíz
+```
 
-Consultar `AGENTS.md` para convenciones y seguridad. La única funcionalidad de negocio implementada es la API de pedidos; la web todavía no la consume.
+## Seguridad y limitaciones
+
+* Sin autenticación ni autorización: cualquier proceso o usuario de la máquina puede consultar y modificar pedidos. No exponer la API fuera del entorno local.
+* La validación del `Host` mitiga el DNS rebinding, pero no reemplaza la autenticación.
+* Sin límite de peticiones ni idempotencia en `POST /api/pedidos`: un reenvío puede crear pedidos duplicados.
+* La web todavía no consume la API.
+
+Consultar `AGENTS.md` para las convenciones, las reglas de seguridad y las autorizaciones necesarias.
