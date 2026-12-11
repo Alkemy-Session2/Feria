@@ -722,7 +722,7 @@ El pipeline no se ejecutó todavía en GitHub; su funcionamiento remoto no está
     * integrar en `main` acepta un cambio y su responsabilidad: si el diseño es correcto, si los riesgos son aceptables y si las decisiones respetan lo autorizado (contrato aprobado, seguridad, alcance);
     * ni el CI ni la IA pueden juzgar eso: el CI solo prueba lo que tiene pruebas, y la IA puede describir con convicción algo incorrecto;
     * además, `AGENTS.md` exige autorización explícita para commits, push, merge y publicaciones;
-    * la protección de `main` (estado `Verificar` obligatorio) impide integrar código que falla, pero no reemplaza la aprobación de una persona.
+    * si se configura la protección de `main` con el estado `Verificar` obligatorio, impediría integrar código que falla, pero no reemplaza la aprobación de una persona. Al cierre de M5 esa protección no está verificada (ver «Limitaciones pendientes»).
 
 ### Cambios en la documentación
 
@@ -734,6 +734,86 @@ El pipeline no se ejecutó todavía en GitHub; su funcionamiento remoto no está
 
 No se modificó código de producción ni pruebas.
 
+## Paso 11: ejecución real de `/describir-pr main`
+
+### Ejecución
+
+* La ejecutó el equipo en Claude Code, con `/describir-pr main`, sobre `feature/m5-automatizacion` cuando su último commit era `7f5cb24`, antes de abrir el Pull Request.
+* La skill siguió `.agents/skills/describir-pr/SKILL.md`:
+    * `git fetch origin main`; `rev-list` dio `0 6`: la rama estaba al día con la base y aportaba 6 commits, sin cambios sin commit;
+    * leyó los commits, `diff --stat`, `--name-status` y el diff de los archivos de código, configuración, workflow y changelog, junto con la bitácora;
+    * ejecutó `npm run check` (correcto: web 12/12, API 131/131, build y `"valid": true`) y `npm run test:integration --workspace api` (96/96 sobre `feria_andina_test`).
+* Resultado, en el formato de la skill:
+    * análisis: 45 archivos clasificados por tipo; observó que `80126d8` mezcla el endpoint con el traslado de pruebas y que `68659ce` (`docs`) agrega pruebas, dependencias y un cambio en `npm run check`, sin proponer reescribirlos;
+    * título propuesto: `feat(api): add product catalog, OpenAPI contract and CI quality checks`;
+    * descripción con «Qué cambia», «Por qué», «Cómo probarlo», «Riesgos y limitaciones» y «Evidencias de verificación». El CI figuraba como «Pendiente»;
+    * revisión humana: dependencias y lockfile, workflow y permisos, `shared/validation.ts`, contrato OpenAPI, cambio del mínimo de Node y de `npm run check`, versión y changelog, datos de prueba ficticios;
+    * datos faltantes: estado del CI, si el cambio de requisitos es incompatible, nota sobre los dos commits y una línea en blanco dentro de una lista de `CHANGELOG.md`.
+* No inventó resultados: las evidencias citadas eran los comandos de esa sesión o la bitácora, y el CI quedó pendiente. No abrió el Pull Request ni ejecutó operaciones de Git que escriban.
+
+### Uso en el Pull Request #1
+
+Pull Request: https://github.com/Alkemy-Session2/Feria/pull/1 (`feature/m5-automatizacion` hacia `main`). La persona autora lo abrió y publicó su descripción. Según la página del Pull Request, consultada al cierre del módulo:
+
+* La descripción publicada tiene las secciones «Qué cambia», «Por qué», «Cómo probarlo» y «Riesgos y limitaciones». Su contenido coincide en lo esencial con la propuesta, incluida la nota sobre los dos commits que mezclan cambios.
+* Diferencias con la propuesta:
+    * el título publicado es «Feature/m5 automatizacion», el que GitHub genera desde la rama, y no el propuesto en formato Conventional Commits;
+    * no incluye la sección «Evidencias de verificación»;
+    * en «Riesgos y limitaciones» figura la demostración RED/GREEN como pendiente, porque se publicó antes de hacerla.
+* Revisiones: la página indica «No reviews». No hay aprobaciones registradas.
+* Los motivos de los cambios que la persona autora hizo a la propuesta no quedaron registrados: a completar por el autor.
+
+## Paso 12: demostración RED/GREEN en GitHub Actions
+
+### Procedimiento
+
+* Prueba elegida: «suma varios productos válidos», en `web/src/carrito/calcularTotal.test.ts`, que espera `24.95` (10 × 2 + 5,5 × 0,9).
+* RED: se cambió solo el valor esperado de la aserción, de `24.95` a `24.96`, sin tocar código de producción. Antes del commit se verificó en local:
+    * `npm run lint` y `npm run typecheck`: correctos;
+    * `npm run test --workspace web`: 1 prueba falla y 11 pasan, de 12; el error es `expected 24.95 to be 24.96`.
+* GREEN: se restauró `24.95`. El archivo quedó idéntico a su versión de `7f5cb24`. Antes del commit se verificó en local:
+    * `npm run check`: correcto, con lint, typecheck, web 12/12, API 131/131, build y `"valid": true`;
+    * `npm run test:integration --workspace api`: 96/96, sin omitidas.
+* Commits:
+    * `cfc200c test(web): intentionally fail assertion for CI demonstration`;
+    * `da440b0 test(web): restore assertion after CI demonstration`.
+
+### Evidencias de GitHub Actions
+
+Workflow CI (`ci.yml`), job «Verificar», evento `pull_request` del Pull Request #1. Las duraciones del job son las informadas por el equipo; la página de cada ejecución muestra además la duración total de la ejecución.
+
+| Ejecución | Commit | Resultado | Duración del job | Duración total | Enlace |
+|---|---|---|---|---|---|
+| GREEN inicial (apertura del PR) | `7f5cb24` | Éxito, 1/1 checks | 31 s | 34 s | https://github.com/Alkemy-Session2/Feria/actions/runs/48703421491 |
+| RED | `cfc200c` | Falla, 0/1 checks | 43 s | 47 s | https://github.com/Alkemy-Session2/Feria/actions/runs/48704001688 |
+| GREEN final | `da440b0` | Éxito, 1/1 checks | 30 s | 33 s | https://github.com/Alkemy-Session2/Feria/actions/runs/48704286745 |
+
+* En la ejecución RED, las anotaciones de GitHub señalan `web/src/carrito/calcularTotal.test.ts`, línea 22: `suma varios productos válidos`, `expected 24.95 to be 24.96`. El paso termina con `Process completed with exit code 1`.
+* Las anotaciones apuntan al paso 8 del job. Por el orden del workflow, ese paso es «Pruebas unitarias, HTTP y de seguridad» (`npm test`). Es una deducción: el nombre del paso no se ve en la página pública sin iniciar sesión.
+* Como el job se detiene en el primer paso que falla, en RED no se ejecutaron integración, build ni la validación de OpenAPI.
+
+### Qué demuestra y qué no
+
+* Demuestra que el pipeline detecta una prueba que falla en un Pull Request a `main` y que vuelve a pasar cuando se corrige, con los mismos scripts que se ejecutan en local.
+* No demuestra que el merge haya quedado bloqueado durante RED. No hay evidencia de que `main` tenga protección con el estado `Verificar` obligatorio, y la página del Pull Request consultada no muestra el estado del merge.
+* Los commits `cfc200c` y `da440b0` quedan en el historial de la rama. No se reescriben porque ya están publicados.
+
+## Paso 13: revisión final de M5
+
+Revisión de los cambios de `feature/m5-automatizacion` respecto de `origin/main` (8 commits, `0 8` en `rev-list` después de `git fetch`). No se modificó código de producción ni pruebas.
+
+| Tema | Resultado |
+|---|---|
+| Seguridad del código | `hostPermitido` sin cambios y registrado antes de las rutas; la ruta nueva queda detrás de él. `GET /api/productos` usa SQL parametrizado, no selecciona la cantidad de stock y valida la query de forma estricta. `shared/validation.ts` agrega mensajes controlados y la raíz `query`; los `details` no incluyen valores recibidos. |
+| Regresiones | Las pruebas movidas solo cambian sus imports y pasan `productosRepository` a `createApp`. Local: `npm run check` correcto (web 12/12, API 131/131) e integración 96/96. CI: GREEN final en `da440b0`. |
+| Dependencias | Solo de desarrollo: ESLint 10 y sus plugins, `typescript` 6.0.3 (solo para typescript-eslint), `@seriousme/openapi-schema-validator`, `ajv`, `ajv-formats` y `yaml`. Todas las entradas del lockfile se resuelven desde `registry.npmjs.org` con `integrity`, salvo los workspaces propios. `npm audit`: 0 vulnerabilidades. |
+| Contrato OpenAPI | `docs/openapi.yaml` (OpenAPI 3.1) documenta `/api/productos`, `/api/pedidos`, `/api/pedidos/{id}` y `/api/pedidos/{id}/estado`, con `HEAD` y `OPTIONS`. `openapi:validate` da `"valid": true`, y la prueba de contrato está en `test:integration`. Sin cambios en `docs/modulo2/api-pedidos.md`. |
+| Workflow | Solo `pull_request` hacia `main` (no `pull_request_target`), `permissions: contents: read`, `persist-credentials: false`, acciones fijadas por SHA de 40 caracteres, `timeout-minutes: 15`, `concurrency` por Pull Request y sin `secrets.`. Las credenciales del servicio PostgreSQL son ficticias y solo valen dentro del runner. No se verificó que cada SHA corresponda a la etiqueta del comentario. |
+| Secretos y `.env` | El único archivo `.env*` versionado es `api/.env.example`, con valores ficticios. Ningún `.env` aparece agregado en el historial. `.gitignore` excluye `.env`, `.env.*` y claves. Sin patrones de tokens o claves privadas en el diff. |
+| Versión | `0.1.0` en los tres `package.json`, en las entradas de la raíz, `web` y `api` de `package-lock.json` y en `info.version` de `docs/openapi.yaml`. Sin tags ni releases creados. |
+| `CHANGELOG.md` | Se quitó la línea en blanco que cortaba la lista de `Added`. `[Unreleased]` se mantiene hasta que se autorice la publicación. |
+| Bitácora | Paso 10: la frase sobre la protección de `main` se cambió a condicional, porque esa protección no está verificada. |
+
 ## Limitaciones pendientes
 
 * `GET /api/productos` no tiene autenticación ni límite de peticiones, como el resto de la API.
@@ -744,8 +824,10 @@ No se modificó código de producción ni pruebas.
 * No cubre el `409` por cambio concurrente de estado (D5), que requiere una carrera entre peticiones.
 * El enrutamiento sin distinguir mayúsculas y con barra final se mantiene por decisión; queda documentado, no restringido.
 * Pendientes de M5:
-    * ejecutar el pipeline en GitHub y demostrar RED y GREEN en el Pull Request;
-    * proteger `main` exigiendo el estado `Verificar`;
-    * publicar `0.1.0` (fecha en el changelog y tag).
+    * proteger `main` exigiendo el estado `Verificar` y verificarlo; sin esa evidencia no se puede afirmar que un fallo bloquee el merge;
+    * el título del Pull Request #1 («Feature/m5 automatizacion») no sigue Conventional Commits, y su descripción no tiene la sección «Evidencias de verificación» y todavía presenta RED/GREEN como pendiente: actualizarlos es una decisión de la persona autora;
+    * revisión y aprobación humana del Pull Request #1 y su merge;
+    * publicar `0.1.0` (fecha en el changelog y tag), con autorización.
+* El CI solo ejecuta Node.js 22.x; las versiones 24 y 26 admitidas por `engines` no se verifican en el pipeline.
 * Solo `describir-pr` se puede invocar con `/` en Claude Code; las otras skills no tienen registro en `.claude/skills/`.
 * TypeScript 6.0.3 convive con TypeScript 7 hasta que typescript-eslint admita una versión estable de TypeScript 7.
