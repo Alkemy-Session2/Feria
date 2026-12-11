@@ -1,0 +1,875 @@
+openapi: 3.1.0
+info:
+  title: Feria Andina API
+  version: 0.1.0
+  summary: API local de pedidos y catálogo de productos de Feria Andina.
+  description: |
+    API REST en JSON (UTF-8) para crear y consultar pedidos de una cooperativa y consultar el catálogo.
+
+    Seguridad y alcance:
+
+    * Sin autenticación ni autorización: cualquiera que alcance el servidor puede consultar y modificar
+      pedidos. El servidor escucha solo en `127.0.0.1` y debe mantenerse en el entorno local.
+    * Toda petición debe llevar exactamente un encabezado `Host` igual a `localhost` (sin distinguir
+      mayúsculas), `127.0.0.1` o `[::1]`, con un puerto opcional de 1 a 65535 sin ceros a la izquierda.
+      Si no, responde `421 HOST_NOT_ALLOWED` antes de cualquier otra validación. Mitiga el DNS
+      rebinding; no reemplaza la autenticación.
+
+    Convenciones:
+
+    * Éxito: `{ "data": ... }`; el catálogo agrega `paginacion`.
+    * Error: `{ "code", "message", "details"? }`. `details` solo aparece en `VALIDATION_ERROR` y nunca
+      repite el valor recibido.
+    * Importes: enteros seguros en centavos de ARS. Descuentos: enteros en puntos básicos (0 a 10000).
+    * Fechas: ISO 8601 en UTC.
+    * Una ruta o un método no definidos responden `404 ROUTE_NOT_FOUND`.
+
+    Enrutamiento (comportamiento de Express 5, que se mantiene a propósito):
+
+    * Las rutas no distinguen mayúsculas: `/API/PRODUCTOS` equivale a `/api/productos`. El valor de `{id}`
+      tampoco, porque se normaliza a minúsculas.
+    * Se admite una barra final: `/api/productos/` equivale a `/api/productos`. Dos barras finales
+      (`/api/productos//`) responden `404 ROUTE_NOT_FOUND`.
+    * `HEAD` se atiende con el manejador del `GET` en las rutas que lo tienen: mismo estado y encabezados,
+      sin cuerpo.
+    * `OPTIONS` sobre una ruta existente responde `200` con el encabezado `Allow` y la misma lista como
+      texto plano, sin ejecutar el manejador: no valida `{id}` ni consulta datos.
+    * Los datos del comprador se guardan, pero ningún endpoint los devuelve.
+
+    Contratos de referencia: `docs/modulo2/api-pedidos.md`, `docs/implementacion-pedidos.md` y
+    `docs/modulo5/api-productos.md`.
+  license:
+    name: Privado
+servers:
+  - url: http://127.0.0.1:3000
+    description: Desarrollo local (puerto predeterminado; se cambia con la variable PORT).
+  - url: http://localhost:3000
+    description: Desarrollo local, por nombre.
+tags:
+  - name: pedidos
+    description: Creación, consulta y cambio de estado de pedidos.
+  - name: productos
+    description: Consulta del catálogo.
+paths:
+  /api/productos:
+    get:
+      tags: [productos]
+      operationId: listarProductos
+      summary: Lista el catálogo de productos que se pueden pedir.
+      description: |
+        Lista los productos activos de cooperativas activas, ordenados por `nombre` y, a igual nombre,
+        por `id`. Los productos agotados aparecen con `disponible: false`; la cantidad de stock nunca se
+        devuelve. Una cooperativa inexistente, inactiva o sin productos devuelve `200` con `data: []`.
+
+        Se rechazan con `400 VALIDATION_ERROR` los parámetros desconocidos (un único detalle con
+        `field: query`) y los repetidos (`No puede repetirse.`).
+
+        Cada página es una lectura independiente: si el catálogo cambia entre páginas, un producto puede
+        saltearse o repetirse. El orden alfabético depende de la intercalación de la base de datos.
+      parameters:
+        - $ref: '#/components/parameters/CooperativaIdQuery'
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Desplazamiento'
+      responses:
+        '200':
+          description: Una página del catálogo, posiblemente vacía.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaCatalogo'
+              examples:
+                primeraPagina:
+                  summary: Primera página de la Cooperativa Altiplano con limite=2 (datos del seed).
+                  value:
+                    data:
+                      - id: a1b2c3d4-0001-4000-8000-000000000001
+                        cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+                        nombre: Harina de maca 250 g
+                        precioCentavos: 1200
+                        descuentoPb: 0
+                        moneda: ARS
+                        disponible: false
+                      - id: 9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45
+                        cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+                        nombre: Miel de altura 500 g
+                        precioCentavos: 550
+                        descuentoPb: 1000
+                        moneda: ARS
+                        disponible: true
+                    paginacion:
+                      limite: 2
+                      desplazamiento: 0
+                      siguienteDesplazamiento: 2
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    head:
+      tags: [productos]
+      operationId: listarProductosEncabezados
+      summary: Igual que GET /api/productos, sin cuerpo.
+      description: |
+        Express atiende `HEAD` con el manejador del `GET`: valida la query y consulta el catálogo, y
+        responde con el mismo estado y los mismos encabezados (`Content-Type: application/json`), sin
+        cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/CooperativaIdQuery'
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Desplazamiento'
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpo'
+        '400':
+          $ref: '#/components/responses/SinCuerpo'
+        '421':
+          $ref: '#/components/responses/SinCuerpo'
+        '500':
+          $ref: '#/components/responses/SinCuerpo'
+    options:
+      tags: [productos]
+      operationId: opcionesProductos
+      summary: Métodos admitidos por /api/productos.
+      responses:
+        '200':
+          $ref: '#/components/responses/OpcionesGetHead'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/pedidos:
+    post:
+      tags: [pedidos]
+      operationId: crearPedido
+      summary: Crea un pedido pendiente y descuenta el stock.
+      description: |
+        Crea un pedido de una única cooperativa en estado `pendiente`. El servidor copia en cada línea el
+        nombre, el precio y el descuento vigentes del producto, calcula el total y descuenta el stock, todo
+        en una transacción.
+
+        Total: cada línea vale `precioUnitarioCentavos × cantidad × (10000 − descuentoPb)` diezmilésimos de
+        centavo; la suma se divide por 10000 y se redondea una sola vez, con la mitad hacia arriba.
+
+        Orden de las validaciones: `Content-Type` (`415`), tamaño, codificación y sintaxis del cuerpo
+        (`413`, `415`, `400 INVALID_JSON`), estructura (`400 VALIDATION_ERROR`, con todos los problemas
+        juntos) y reglas de negocio, que se detienen en la primera que falla: `DUPLICATE_PRODUCT`,
+        `COOPERATIVE_UNAVAILABLE`, `PRODUCT_UNAVAILABLE`, `PRODUCT_COOPERATIVE_MISMATCH`,
+        `AMOUNT_OUT_OF_RANGE` e `INSUFFICIENT_STOCK`.
+      requestBody:
+        required: true
+        description: |
+          JSON de hasta 102 400 bytes, sin compresión. `Content-Type` debe ser `application/json`,
+          opcionalmente con `charset=utf-8`. Cualquier campo no listado se rechaza, en todos los niveles.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearPedido'
+            examples:
+              dosLineas:
+                summary: Dos productos de la Cooperativa Altiplano (datos del seed).
+                value:
+                  cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+                  comprador:
+                    nombre: Ana Ejemplo
+                    contacto: ana@example.com
+                  lineas:
+                    - productoId: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
+                      cantidad: 3
+                    - productoId: 9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45
+                      cantidad: 1
+      responses:
+        '201':
+          description: Pedido creado.
+          headers:
+            Location:
+              description: Ruta del pedido creado.
+              schema:
+                type: string
+                pattern: '^/api/pedidos/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              example: /api/pedidos/c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaPedido'
+              examples:
+                creado:
+                  $ref: '#/components/examples/PedidoPendiente'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '409':
+          $ref: '#/components/responses/StockInsuficiente'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '422':
+          $ref: '#/components/responses/ReglaDeNegocioIncumplida'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    options:
+      tags: [pedidos]
+      operationId: opcionesPedidos
+      summary: Métodos admitidos por /api/pedidos.
+      responses:
+        '200':
+          description: Lista de métodos admitidos, en `Allow` y como texto plano.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: POST
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/pedidos/{id}:
+    get:
+      tags: [pedidos]
+      operationId: obtenerPedido
+      summary: Consulta un pedido por su identificador.
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      responses:
+        '200':
+          description: El pedido, con sus líneas en el orden en que se pidieron.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaPedido'
+              examples:
+                pendiente:
+                  $ref: '#/components/examples/PedidoPendiente'
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '404':
+          $ref: '#/components/responses/PedidoNoEncontrado'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    head:
+      tags: [pedidos]
+      operationId: obtenerPedidoEncabezados
+      summary: Igual que GET /api/pedidos/{id}, sin cuerpo.
+      description: |
+        Express atiende `HEAD` con el manejador del `GET`: valida `id` y consulta el pedido, y responde con
+        el mismo estado y los mismos encabezados (`Content-Type: application/json`), sin cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpo'
+        '400':
+          $ref: '#/components/responses/SinCuerpo'
+        '404':
+          $ref: '#/components/responses/SinCuerpo'
+        '421':
+          $ref: '#/components/responses/SinCuerpo'
+        '500':
+          $ref: '#/components/responses/SinCuerpo'
+    options:
+      tags: [pedidos]
+      operationId: opcionesPedido
+      summary: Métodos admitidos por /api/pedidos/{id}.
+      description: No valida el formato de `id`; solo una codificación porcentual inválida responde `400`.
+      parameters:
+        - $ref: '#/components/parameters/IdSinValidar'
+      responses:
+        '200':
+          $ref: '#/components/responses/OpcionesGetHead'
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/pedidos/{id}/estado:
+    patch:
+      tags: [pedidos]
+      operationId: cambiarEstadoPedido
+      summary: Cambia el estado de un pedido.
+      description: |
+        Transiciones permitidas: `pendiente → confirmado`, `pendiente → cancelado`,
+        `confirmado → entregado` y `confirmado → cancelado`. `entregado` y `cancelado` son finales; pedir
+        el mismo estado actual tampoco está permitido. Solo cambian `estado` y `actualizadoEn`. Cancelar
+        repone el stock de todas las líneas en la misma transacción.
+
+        Se valida primero `id` y después el cuerpo: si ambos son inválidos, solo se informa `id`.
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      requestBody:
+        required: true
+        description: |
+          JSON de hasta 102 400 bytes, sin compresión. `Content-Type` debe ser `application/json`,
+          opcionalmente con `charset=utf-8`.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioEstado'
+            examples:
+              confirmar:
+                value:
+                  estado: confirmado
+      responses:
+        '200':
+          description: Pedido con el estado nuevo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaPedido'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '404':
+          $ref: '#/components/responses/PedidoNoEncontrado'
+        '409':
+          $ref: '#/components/responses/TransicionNoPermitida'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    options:
+      tags: [pedidos]
+      operationId: opcionesEstadoPedido
+      summary: Métodos admitidos por /api/pedidos/{id}/estado.
+      description: No valida el formato de `id`; solo una codificación porcentual inválida responde `400`.
+      parameters:
+        - $ref: '#/components/parameters/IdSinValidar'
+      responses:
+        '200':
+          description: Lista de métodos admitidos, en `Allow` y como texto plano.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: PATCH
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: PATCH
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+components:
+  parameters:
+    PedidoId:
+      name: id
+      in: path
+      required: true
+      description: |
+        UUID del pedido (formato 8-4-4-4-12 hexadecimal, sin exigir versión ni variante). Se acepta en
+        mayúsculas y se normaliza a minúsculas. Un valor inválido, o una codificación porcentual inválida
+        como `%E0`, responde `400 VALIDATION_ERROR` con `field: id`.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    IdSinValidar:
+      name: id
+      in: path
+      required: true
+      description: Cualquier segmento; `OPTIONS` no valida su formato.
+      schema:
+        type: string
+    CooperativaIdQuery:
+      name: cooperativaId
+      in: query
+      required: false
+      description: Solo productos de esta cooperativa. UUID; se normaliza a minúsculas.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    Limite:
+      name: limite
+      in: query
+      required: false
+      description: |
+        Cantidad máxima de productos. Solo dígitos, sin signo, espacios, decimales, exponentes ni ceros a
+        la izquierda. Mensaje de error: `Debe ser un entero entre 1 y 100.`
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Desplazamiento:
+      name: desplazamiento
+      in: query
+      required: false
+      description: |
+        Cantidad de productos a saltear, con el mismo formato que `limite`. Mensaje de error:
+        `Debe ser un entero entre 0 y 9007199254740991.`
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 9007199254740991
+        default: 0
+  schemas:
+    Uuid:
+      type: string
+      description: UUID en formato 8-4-4-4-12 hexadecimal, sin exigir versión ni variante.
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    UuidRespuesta:
+      type: string
+      description: UUID en minúsculas.
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    EnteroSeguroPositivo:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    EnteroSeguroNoNegativo:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+    DescuentoPb:
+      type: integer
+      description: Descuento en puntos básicos (10000 = 100 %).
+      minimum: 0
+      maximum: 10000
+    Moneda:
+      type: string
+      const: ARS
+    EstadoPedido:
+      type: string
+      enum: [pendiente, confirmado, entregado, cancelado]
+    Texto:
+      type: string
+      description: |
+        De 1 a 100 caracteres (puntos de código Unicode) después de quitar los espacios de los extremos,
+        sin caracteres de control. El servidor guarda el texto sin esos espacios; el esquema describe el
+        valor ya recortado.
+      minLength: 1
+      maxLength: 100
+      pattern: '^[^\u0000-\u001F\u007F-\u009F]*$'
+    CrearPedido:
+      type: object
+      additionalProperties: false
+      required: [cooperativaId, comprador, lineas]
+      properties:
+        cooperativaId:
+          $ref: '#/components/schemas/Uuid'
+        comprador:
+          type: object
+          description: Datos personales del comprador. Se guardan, pero no se devuelven.
+          additionalProperties: false
+          required: [nombre, contacto]
+          properties:
+            nombre:
+              $ref: '#/components/schemas/Texto'
+            contacto:
+              $ref: '#/components/schemas/Texto'
+        lineas:
+          type: array
+          description: Al menos una línea; cada producto puede aparecer una sola vez (`422 DUPLICATE_PRODUCT`).
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/LineaSolicitada'
+    LineaSolicitada:
+      type: object
+      additionalProperties: false
+      required: [productoId, cantidad]
+      properties:
+        productoId:
+          $ref: '#/components/schemas/Uuid'
+        cantidad:
+          allOf:
+            - $ref: '#/components/schemas/EnteroSeguroPositivo'
+          description: Unidades. Debe ser un número JSON; un texto como `"2"` se rechaza.
+    CambioEstado:
+      type: object
+      additionalProperties: false
+      required: [estado]
+      properties:
+        estado:
+          $ref: '#/components/schemas/EstadoPedido'
+    LineaPedido:
+      type: object
+      additionalProperties: false
+      required: [productoId, nombreProducto, precioUnitarioCentavos, descuentoPb, cantidad]
+      properties:
+        productoId:
+          $ref: '#/components/schemas/UuidRespuesta'
+        nombreProducto:
+          type: string
+          description: Nombre del producto al crear el pedido.
+        precioUnitarioCentavos:
+          allOf:
+            - $ref: '#/components/schemas/EnteroSeguroPositivo'
+          description: Precio unitario al crear el pedido.
+        descuentoPb:
+          allOf:
+            - $ref: '#/components/schemas/DescuentoPb'
+          description: Descuento al crear el pedido.
+        cantidad:
+          $ref: '#/components/schemas/EnteroSeguroPositivo'
+    Pedido:
+      type: object
+      additionalProperties: false
+      required: [id, cooperativaId, estado, lineas, totalCentavos, moneda, creadoEn, actualizadoEn]
+      properties:
+        id:
+          $ref: '#/components/schemas/UuidRespuesta'
+        cooperativaId:
+          $ref: '#/components/schemas/UuidRespuesta'
+        estado:
+          $ref: '#/components/schemas/EstadoPedido'
+        lineas:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/LineaPedido'
+        totalCentavos:
+          allOf:
+            - $ref: '#/components/schemas/EnteroSeguroNoNegativo'
+          description: Total oficial calculado por el servidor.
+        moneda:
+          $ref: '#/components/schemas/Moneda'
+        creadoEn:
+          type: string
+          format: date-time
+        actualizadoEn:
+          type: string
+          format: date-time
+    RespuestaPedido:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/Pedido'
+    ProductoCatalogo:
+      type: object
+      additionalProperties: false
+      required: [id, cooperativaId, nombre, precioCentavos, descuentoPb, moneda, disponible]
+      properties:
+        id:
+          $ref: '#/components/schemas/UuidRespuesta'
+        cooperativaId:
+          $ref: '#/components/schemas/UuidRespuesta'
+        nombre:
+          type: string
+        precioCentavos:
+          allOf:
+            - $ref: '#/components/schemas/EnteroSeguroPositivo'
+          description: Precio unitario vigente.
+        descuentoPb:
+          allOf:
+            - $ref: '#/components/schemas/DescuentoPb'
+          description: Descuento vigente.
+        moneda:
+          $ref: '#/components/schemas/Moneda'
+        disponible:
+          type: boolean
+          description: '`true` si el stock es mayor que 0. La cantidad no se expone.'
+    Paginacion:
+      type: object
+      additionalProperties: false
+      required: [limite, desplazamiento, siguienteDesplazamiento]
+      properties:
+        limite:
+          type: integer
+          minimum: 1
+          maximum: 100
+        desplazamiento:
+          $ref: '#/components/schemas/EnteroSeguroNoNegativo'
+        siguienteDesplazamiento:
+          description: |
+            Desplazamiento de la página siguiente, o `null` si no hay más productos o si superaría
+            9007199254740991.
+          oneOf:
+            - $ref: '#/components/schemas/EnteroSeguroNoNegativo'
+            - type: 'null'
+    RespuestaCatalogo:
+      type: object
+      additionalProperties: false
+      required: [data, paginacion]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductoCatalogo'
+        paginacion:
+          $ref: '#/components/schemas/Paginacion'
+    CodigoError:
+      type: string
+      enum:
+        - INVALID_JSON
+        - VALIDATION_ERROR
+        - ORDER_NOT_FOUND
+        - ROUTE_NOT_FOUND
+        - INVALID_STATE_TRANSITION
+        - INSUFFICIENT_STOCK
+        - PAYLOAD_TOO_LARGE
+        - UNSUPPORTED_MEDIA_TYPE
+        - HOST_NOT_ALLOWED
+        - COOPERATIVE_UNAVAILABLE
+        - PRODUCT_UNAVAILABLE
+        - PRODUCT_COOPERATIVE_MISMATCH
+        - DUPLICATE_PRODUCT
+        - AMOUNT_OUT_OF_RANGE
+        - INTERNAL_ERROR
+    DetalleError:
+      type: object
+      additionalProperties: false
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: |
+            Ruta del campo (`lineas[0].cantidad`, `comprador.nombre`, `id`, `limite`), o `body` o `query`
+            si el problema es de la entrada completa.
+        message:
+          type: string
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          $ref: '#/components/schemas/CodigoError'
+        message:
+          type: string
+          description: Texto en español, sin datos internos ni personales.
+        details:
+          type: array
+          description: Solo en `VALIDATION_ERROR`.
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/DetalleError'
+    ErrorSinDetalles:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - not:
+            required: [details]
+  responses:
+    SinCuerpo:
+      description: |
+        Respuesta a `HEAD`: el mismo estado y los mismos encabezados que el `GET` equivalente, incluido
+        `Content-Type: application/json`, sin cuerpo.
+    OpcionesGetHead:
+      description: Lista de métodos admitidos, en `Allow` y como texto plano.
+      headers:
+        Allow:
+          schema:
+            type: string
+            const: GET, HEAD
+      content:
+        text/plain:
+          schema:
+            type: string
+            const: GET, HEAD
+    ErrorDeValidacion:
+      description: 'Parámetros inválidos: `VALIDATION_ERROR`, con `details`.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - required: [details]
+                properties:
+                  code:
+                    const: VALIDATION_ERROR
+          examples:
+            limiteInvalido:
+              value:
+                code: VALIDATION_ERROR
+                message: La petición contiene datos inválidos.
+                details:
+                  - field: limite
+                    message: Debe ser un entero entre 1 y 100.
+            idInvalido:
+              value:
+                code: VALIDATION_ERROR
+                message: La petición contiene datos inválidos.
+                details:
+                  - field: id
+                    message: Debe ser un UUID válido.
+    ErrorDeCuerpo:
+      description: |
+        `INVALID_JSON` si el cuerpo no es JSON válido, o `VALIDATION_ERROR` (con `details`) si la
+        estructura, un tipo, un formato, una longitud o el `id` de la ruta son inválidos, o si hay campos
+        desconocidos.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - allOf:
+                  - $ref: '#/components/schemas/ErrorSinDetalles'
+                  - properties:
+                      code:
+                        const: INVALID_JSON
+              - allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - required: [details]
+                    properties:
+                      code:
+                        const: VALIDATION_ERROR
+          examples:
+            jsonInvalido:
+              value:
+                code: INVALID_JSON
+                message: El cuerpo de la petición no es JSON válido.
+            cantidadInvalida:
+              value:
+                code: VALIDATION_ERROR
+                message: La petición contiene datos inválidos.
+                details:
+                  - field: lineas[0].cantidad
+                    message: Debe ser un entero mayor que 0.
+    PedidoNoEncontrado:
+      description: '`ORDER_NOT_FOUND`: no existe un pedido con ese `id`.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: ORDER_NOT_FOUND
+          example:
+            code: ORDER_NOT_FOUND
+            message: No existe un pedido con ese identificador.
+    TransicionNoPermitida:
+      description: |
+        `INVALID_STATE_TRANSITION`: la transición no está permitida, o el estado cambió de forma
+        concurrente mientras se procesaba la petición.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: INVALID_STATE_TRANSITION
+          examples:
+            transicion:
+              value:
+                code: INVALID_STATE_TRANSITION
+                message: No se puede pasar de entregado a cancelado.
+            concurrencia:
+              value:
+                code: INVALID_STATE_TRANSITION
+                message: El estado del pedido cambió mientras se procesaba la petición.
+    StockInsuficiente:
+      description: '`INSUFFICIENT_STOCK`: algún producto no tiene stock suficiente. No revela el stock disponible.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: INSUFFICIENT_STOCK
+          example:
+            code: INSUFFICIENT_STOCK
+            message: No hay stock suficiente para uno o más productos.
+    CuerpoDemasiadoGrande:
+      description: '`PAYLOAD_TOO_LARGE`: el cuerpo supera 102 400 bytes.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: PAYLOAD_TOO_LARGE
+          example:
+            code: PAYLOAD_TOO_LARGE
+            message: El cuerpo de la petición supera el límite de 100 kB.
+    TipoDeContenidoNoAdmitido:
+      description: |
+        `UNSUPPORTED_MEDIA_TYPE`: falta `Content-Type`, no es `application/json`, tiene otro charset o el
+        cuerpo está comprimido (`Content-Encoding`).
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: UNSUPPORTED_MEDIA_TYPE
+          example:
+            code: UNSUPPORTED_MEDIA_TYPE
+            message: El cuerpo debe enviarse como application/json en UTF-8 y sin compresión.
+    HostNoPermitido:
+      description: |
+        `HOST_NOT_ALLOWED`: el encabezado `Host` falta, está repetido o no es `localhost`, `127.0.0.1` ni
+        `[::1]` con un puerto válido. Node responde por su cuenta `400`, sin este formato, si falta el
+        `Host` en HTTP/1.1 o si tiene caracteres de control.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: HOST_NOT_ALLOWED
+          example:
+            code: HOST_NOT_ALLOWED
+            message: El host de la petición no está permitido.
+    ReglaDeNegocioIncumplida:
+      description: |
+        Regla de negocio incumplida; se informa la primera, en este orden:
+
+        * `DUPLICATE_PRODUCT`: un `productoId` aparece en más de una línea.
+        * `COOPERATIVE_UNAVAILABLE`: la cooperativa no existe o no está activa.
+        * `PRODUCT_UNAVAILABLE`: un producto no existe o no está activo.
+        * `PRODUCT_COOPERATIVE_MISMATCH`: un producto pertenece a otra cooperativa.
+        * `AMOUNT_OUT_OF_RANGE`: el total supera 9007199254740991 centavos.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    enum:
+                      - DUPLICATE_PRODUCT
+                      - COOPERATIVE_UNAVAILABLE
+                      - PRODUCT_UNAVAILABLE
+                      - PRODUCT_COOPERATIVE_MISMATCH
+                      - AMOUNT_OUT_OF_RANGE
+          examples:
+            productoNoDisponible:
+              value:
+                code: PRODUCT_UNAVAILABLE
+                message: Uno o más productos no existen o no están activos.
+    ErrorInterno:
+      description: '`INTERNAL_ERROR`: error inesperado. Se registra solo el código, el método y el patrón de la ruta.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: INTERNAL_ERROR
+          example:
+            code: INTERNAL_ERROR
+            message: Ocurrió un error inesperado.
+  examples:
+    PedidoPendiente:
+      summary: Pedido recién creado con los datos del seed (total 5592 centavos).
+      value:
+        data:
+          id: c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
+          cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+          estado: pendiente
+          lineas:
+            - productoId: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
+              nombreProducto: Quinua real 1 kg
+              precioUnitarioCentavos: 1999
+              descuentoPb: 1500
+              cantidad: 3
+            - productoId: 9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45
+              nombreProducto: Miel de altura 500 g
+              precioUnitarioCentavos: 550
+              descuentoPb: 1000
+              cantidad: 1
+          totalCentavos: 5592
+          moneda: ARS
+          creadoEn: '2026-12-09T19:30:00.000Z'
+          actualizadoEn: '2026-12-09T19:30:00.000Z'

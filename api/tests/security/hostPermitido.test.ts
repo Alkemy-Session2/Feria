@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import net, { type AddressInfo } from 'node:net';
 import { describe, mock, test, type TestContext } from 'node:test';
 import request from 'supertest';
-import { createApp } from '../../app.js';
-import type { Pedido } from '../../modules/pedidos/pedido.model.js';
-import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../modules/pedidos/pedidos.repository.js';
+import { createApp } from '../../src/app.js';
+import type { Pedido } from '../../src/modules/pedidos/pedido.model.js';
+import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../src/modules/pedidos/pedidos.repository.js';
+import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 
 /*
  * Regresión de V2 (A02:2025 Security Misconfiguration): la API solo debe atender peticiones cuyo
@@ -57,7 +58,11 @@ function crearEscenario() {
       async (): Promise<ResultadoCambioEstado> => ({ tipo: 'actualizado', pedido: { ...pedido, estado: 'cancelado' } }),
     ),
   };
-  const app = createApp({ pedidosRepository: repositorio, now: () => AHORA, generateId: () => PEDIDO_ID });
+  // Estas pruebas no usan el catálogo: cualquier uso del repositorio de productos falla.
+  const productosRepository: ProductosRepository = {
+    listarCatalogo: () => Promise.reject(new Error('La prueba no usa el catálogo.')),
+  };
+  const app = createApp({ pedidosRepository: repositorio, productosRepository, now: () => AHORA, generateId: () => PEDIDO_ID });
   const llamadasAlRepositorio = (): number => repositorio.crear.mock.callCount()
     + repositorio.buscarPorId.mock.callCount()
     + repositorio.actualizarEstado.mock.callCount()

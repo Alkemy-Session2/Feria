@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { createApp } from './app.js';
-import type { PedidosRepository } from './modules/pedidos/pedidos.repository.js';
+import { createApp } from '../../src/app.js';
+import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
+import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 
 /** Esta prueba no llega a la persistencia: cualquier uso del repositorio falla. */
 const sinPersistencia = (): never => {
@@ -16,9 +17,14 @@ const pedidosRepository: PedidosRepository = {
   cancelar: sinPersistencia,
 };
 
+const productosRepository: ProductosRepository = {
+  listarCatalogo: sinPersistencia,
+};
+
 test('responde 404 para una ruta no configurada', async (context) => {
   const server = createApp({
     pedidosRepository,
+    productosRepository,
     now: () => new Date(0),
     generateId: sinPersistencia,
   }).listen(0, '127.0.0.1');

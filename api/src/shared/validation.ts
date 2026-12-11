@@ -13,14 +13,20 @@ const MENSAJES_CONTROLADOS: ReadonlySet<string> = new Set([
   'Debe ser una lista con al menos un elemento.',
   'Debe ser un entero mayor que 0.',
   'Debe ser uno de: pendiente, confirmado, entregado, cancelado.',
+  'No puede repetirse.',
+  'Debe ser un entero entre 1 y 100.',
+  'Debe ser un entero entre 0 y 9007199254740991.',
 ]);
+
+/** Formato canónico 8-4-4-4-12 hexadecimal, sin exigir versión ni variante. */
+export const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Ruta = readonly PropertyKey[];
 
-/** Convierte `['lineas', 0, 'cantidad']` en `lineas[0].cantidad`; la raíz es `body`. */
-function formatearRuta(ruta: Ruta): string {
+/** Convierte `['lineas', 0, 'cantidad']` en `lineas[0].cantidad`; la ruta vacía es `raiz` (`body` o `query`). */
+function formatearRuta(ruta: Ruta, raiz: string): string {
   if (ruta.length === 0) {
-    return 'body';
+    return raiz;
   }
 
   return ruta.reduce<string>((texto, segmento) => {
@@ -71,12 +77,13 @@ function aDetalles(
   issues: readonly z.core.$ZodIssue[],
   entrada: unknown,
   nombresConocidos: ReadonlySet<string>,
+  raiz: string,
 ): ErrorDetail[] {
   const detalles: ErrorDetail[] = [];
 
   for (const issue of issues) {
     if (issue.code !== 'unrecognized_keys') {
-      detalles.push({ field: formatearRuta(issue.path), message: mensajeDe(issue, entrada) });
+      detalles.push({ field: formatearRuta(issue.path, raiz), message: mensajeDe(issue, entrada) });
       continue;
     }
 
@@ -84,14 +91,14 @@ function aDetalles(
 
     for (const clave of issue.keys) {
       if (nombresConocidos.has(clave)) {
-        detalles.push({ field: formatearRuta([...issue.path, clave]), message: 'Campo no permitido.' });
+        detalles.push({ field: formatearRuta([...issue.path, clave], raiz), message: 'Campo no permitido.' });
       } else {
         hayClavesArbitrarias = true;
       }
     }
 
     if (hayClavesArbitrarias) {
-      detalles.push({ field: formatearRuta(issue.path), message: 'Contiene campos no permitidos.' });
+      detalles.push({ field: formatearRuta(issue.path, raiz), message: 'Contiene campos no permitidos.' });
     }
   }
 
@@ -101,17 +108,19 @@ function aDetalles(
 /**
  * Valida `entrada` con `schema` y devuelve la salida tipada, construida por Zod.
  * Si es inválida, lanza `AppError('VALIDATION_ERROR')` sin mensajes de Zod ni valores recibidos.
+ * `raiz` nombra la entrada completa en `details`: `body` para el cuerpo, `query` para la query string.
  */
 export function validar<Schema extends z.ZodType>(
   schema: Schema,
   entrada: unknown,
   nombresConocidos: ReadonlySet<string>,
+  raiz = 'body',
 ): z.output<Schema> {
   const resultado = schema.safeParse(entrada);
 
   if (!resultado.success) {
     throw new AppError('VALIDATION_ERROR', {
-      details: aDetalles(resultado.error.issues, entrada, nombresConocidos),
+      details: aDetalles(resultado.error.issues, entrada, nombresConocidos, raiz),
     });
   }
 
