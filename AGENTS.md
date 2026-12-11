@@ -2,7 +2,7 @@
 
 ## Stack y estructura
 
-- Node.js `^22.12.0 || ^24.0.0 || >=26.0.0` y npm >=10; monorepo con npm workspaces y un único `package-lock.json` raíz.
+- Node.js `^22.13.0 || ^24.0.0 || >=26.0.0` y npm >=10; monorepo con npm workspaces y un único `package-lock.json` raíz.
 - `web/`: React, TypeScript estricto, Vite y Vitest; entrada `index.html`, código y pruebas en `src/`, configuración en `tsconfig.json` y `vite.config.ts`.
 - `api/`: Node.js, Express 5, TypeScript estricto y ESM, Zod 4 y PostgreSQL con `pg` (SQL parametrizado, sin ORM). `tsx` para desarrollo y pruebas; `node:test` y `node:assert/strict` para probar.
 - Estructura de `api/src/` (monolito modular por funcionalidades y capas):
@@ -19,7 +19,10 @@
 
 - `npm ci`: instalar las dependencias fijadas en el lockfile; `npm install` al actualizar dependencias autorizadas.
 - `npm run dev:web` / `npm run dev:api`: desarrollo local en terminales separadas.
-- `npm run typecheck`, `npm test`, `npm run build`: verificar ambas aplicaciones; `npm run check`: ejecutar los tres pasos y `openapi:validate`.
+- `npm run lint`: ESLint 10 sobre todo el monorepo (`eslint.config.js` en la raíz, reglas recomendadas de JavaScript, typescript-eslint sin análisis de tipos, React Hooks y React Refresh en la web). Los hallazgos se corrigen en el código; no desactivar reglas para que pase.
+- `npm run typecheck`, `npm test`, `npm run build`: verificar ambas aplicaciones; `npm run check`: ejecutar `lint`, los tres pasos y `openapi:validate`.
+- TypeScript: web y API usan TypeScript 7. La raíz tiene TypeScript 6.0.3 solo para el parser de typescript-eslint, que todavía no admite TypeScript 7; no usarlo para compilar ni quitarlo hasta que typescript-eslint admita una versión estable de TypeScript 7.
+- CI: `.github/workflows/ci.yml` ejecuta en cada Pull Request a `main` `npm ci`, `lint`, `typecheck`, `npm test`, `test:integration` (servicio PostgreSQL `feria_andina_test` con credenciales ficticias), `build` y `openapi:validate`. Acciones fijadas por SHA con la versión en un comentario, `permissions: contents: read` y sin secretos.
 - `npm run openapi:validate`: validar `docs/openapi.yaml` con `@seriousme/openapi-schema-validator` (esquema de OpenAPI 3.1 y referencias internas).
 - `npm run <script> --workspace web|api`: ejecutar un script de una aplicación (elegir `web` o `api`). Ambas ofrecen `dev`, `build`, `typecheck`, `test` y `test:watch`; web agrega `preview`, API agrega `start` después de compilar.
 - `npm run db:migrate|db:migrate:down|db:seed --workspace api`: aplicar las migraciones, revertir la última o cargar datos ficticios de desarrollo (sin sobrescribir los existentes).

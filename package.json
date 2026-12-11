@@ -3,9 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": ["web", "api"],
+  "workspaces": [
+    "web",
+    "api"
+  ],
   "engines": {
-    "node": "^22.12.0 || ^24.0.0 || >=26.0.0",
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0",
     "npm": ">=10"
   },
   "scripts": {
@@ -14,10 +17,18 @@
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces",
-    "check": "npm run typecheck && npm test && npm run build && npm run openapi:validate",
+    "lint": "eslint .",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run openapi:validate",
     "openapi:validate": "validate-api docs/openapi.yaml"
   },
   "devDependencies": {
-    "@seriousme/openapi-schema-validator": "^2.12.0"
+    "@eslint/js": "^10.0.1",
+    "@seriousme/openapi-schema-validator": "^2.12.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.75.0"
   }
 }

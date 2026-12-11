@@ -27,6 +27,10 @@ Primera versión de desarrollo, prevista como `0.1.0`. Resume todo el historial 
   - Diseño de la API de pedidos, decisiones de implementación y contrato del catálogo.
   - Bitácoras de los módulos y guías para asistentes de IA (`AGENTS.md`, skills).
 
+- Análisis estático con ESLint 10 (`npm run lint`), incluido en `npm run check`: reglas recomendadas de JavaScript y de typescript-eslint, React Hooks y React Refresh en la web.
+- Integración continua con GitHub Actions (`.github/workflows/ci.yml`) en cada Pull Request dirigido a `main`: lint, typecheck, pruebas unitarias, HTTP y de seguridad, pruebas de integración y de contrato con PostgreSQL como servicio, build y validación de OpenAPI.
+- Requisito de Node.js: `^22.13.0 || ^24.0.0 || >=26.0.0`, porque ESLint 10 no admite versiones anteriores a 22.13.0 en la rama 22.
+
 ### Security
 
 - La API solo atiende peticiones con el encabezado `Host` igual a `localhost`, `127.0.0.1` o `[::1]`; las demás reciben `421 HOST_NOT_ALLOWED`. Mitiga el DNS rebinding, pero no reemplaza la autenticación.

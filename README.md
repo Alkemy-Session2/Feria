@@ -14,7 +14,7 @@ Versión: `0.1.0`, todavía sin publicar. Es la misma para la raíz, `web/` y `a
 
 | Herramienta | Versión |
 | --- | --- |
-| Node.js | `^22.12.0 \|\| ^24.0.0 \|\| >=26.0.0` (campo `engines` de `package.json`) |
+| Node.js | `^22.13.0 \|\| ^24.0.0 \|\| >=26.0.0` (campo `engines` de `package.json`; ESLint 10 exige 22.13.0 como mínimo en la rama 22) |
 | npm | 10 o superior |
 | PostgreSQL | Instalado y administrado por separado. No hay una versión mínima comprobada (ver [Entornos verificados](#entornos-verificados)). Las migraciones no requieren extensiones. |
 | `psql` | Para crear el rol y las bases; puede ser otro cliente de PostgreSQL. |
@@ -272,14 +272,26 @@ Los resultados y la cobertura de cada módulo están en `docs/modulo4/` y `docs/
 
 | Comando, desde la raíz | Resultado |
 | --- | --- |
+| `npm run lint` | Analiza con ESLint la web, la API, las pruebas y los archivos de configuración (`eslint.config.js`) |
 | `npm run typecheck` | Verifica los tipos de la web y de la API, incluidas las pruebas |
 | `npm run build` | Compila la web en `web/dist/` y la API en `api/dist/`, sin pruebas |
-| `npm run check` | Tipos, pruebas sin PostgreSQL, compilación y validación de `docs/openapi.yaml`, deteniéndose si falla un paso |
+| `npm run check` | Lint, tipos, pruebas sin PostgreSQL, compilación y validación de `docs/openapi.yaml`, deteniéndose si falla un paso |
 | `npm run openapi:validate` | Valida `docs/openapi.yaml` contra el esquema de OpenAPI 3.1 |
 | `npm run preview --workspace web` | Sirve la web compilada |
 | `npm start --workspace api` | Inicia la API compilada (requiere `npm run build` antes) |
 
 `npm run check` no ejecuta las pruebas de integración. Para correr un script de una sola aplicación: `npm run <script> --workspace web` o `--workspace api`.
+
+La web y la API compilan con TypeScript 7. La raíz instala además TypeScript 6.0.3, que usa solo ESLint: typescript-eslint 8 todavía no admite TypeScript 7. `npm run typecheck` y `npm run build` siguen usando TypeScript 7.
+
+### Integración continua
+
+`.github/workflows/ci.yml` (GitHub Actions) se ejecuta en cada Pull Request dirigido a `main`:
+
+* Un job `Verificar` en `ubuntu-24.04` con Node.js 22.x, con permisos de solo lectura del repositorio (`contents: read`).
+* Pasos, en orden: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:integration --workspace api`, `npm run build` y `npm run openapi:validate`.
+* Las pruebas de integración usan un servicio `postgres:18-alpine` con la base `feria_andina_test`. Sus credenciales son valores ficticios del propio workflow, no secretos, y `DATABASE_URL` no se define.
+* No mide cobertura.
 
 ## Estructura
 
@@ -307,8 +319,10 @@ Los resultados y la cobertura de cada módulo están en `docs/modulo4/` y `docs/
 │   ├── modulo4/               Bitácora y evidencias de calidad y seguridad
 │   └── modulo5/               Contrato del catálogo y bitácora
 ├── .agents/skills/            nuevo-endpoint, debug-error y refactor-seguro
+├── .github/workflows/ci.yml   Integración continua (GitHub Actions)
 ├── AGENTS.md                  Convenciones, seguridad y alcance (también para CLAUDE.md)
 ├── CHANGELOG.md               Cambios notables por versión (Keep a Changelog)
+├── eslint.config.js           Configuración de ESLint para todo el monorepo
 └── package.json               Workspaces y scripts de la raíz
 ```
 

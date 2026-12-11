@@ -543,6 +543,135 @@ Primera parte del paso «Pull Request, changelog y Semantic Versioning». El Pul
 | Comportamiento de producción | Sin cambios en `api/src`, `web/src`, migraciones ni configuración. Ningún código lee la versión, y los `dist/` no la contienen. |
 | Tags y releases | No se crearon |
 
+## Paso 9: ESLint e integración continua con GitHub Actions
+
+### Corrección al diagnóstico del Paso 8
+
+El Paso 8 informó que `main` estaba 6 commits adelante de `origin/main`. Esa comparación usó la referencia local `origin/main`, que no estaba actualizada. El equipo verificó que ambas están sincronizadas. Después de `git fetch origin main`, `git rev-list --left-right --count main...origin/main` devolvió `0 0`, y la rama solo contiene los commits de M5.
+
+### Decisiones humanas
+
+* ESLint 10 con flat config y reglas `recommended` sin análisis de tipos.
+* Opción A: TypeScript 6.0.3 en la raíz, exclusivamente para typescript-eslint; web y API siguen con TypeScript 7.0.2.
+* Requisito de Node: `^22.13.0 || ^24.0.0 || >=26.0.0`.
+* Se mantiene `build` de la web como `tsc --noEmit && vite build`. Se acepta que el chequeo de tipos de la web se repita en el CI, a cambio de que `build` siga funcionando solo.
+* Pipeline:
+    * un solo job en `ubuntu-24.04` con Node 22.x, sin matriz, y servicio `postgres:18-alpine`;
+    * acciones fijadas por SHA con la versión en un comentario;
+    * `contents: read` y `persist-credentials: false`;
+    * sin cobertura y sin credenciales reales.
+* La demostración RED/GREEN se hará después, en el Pull Request de M5, rompiendo a propósito una prueba existente.
+
+### Coexistencia de TypeScript 6 y 7
+
+* Motivo: el paquete `typescript` 7.0.2 solo exporta `version` (`createSourceFile` no existe), pero el parser de typescript-eslint necesita la API de compilación en JavaScript.
+    * typescript-eslint 8.75.0, incluida su canary, admite `typescript >=4.8.4 <6.1.0`.
+    * Su soporte para TypeScript 7 (`@typescript/native`) exige 7.1.0 o superior, que hoy solo existe como beta y rc.
+* Instalación: `typescript` 6.0.3, versión exacta, como dependencia de desarrollo de la raíz. npm deja la 6.0.3 en `node_modules/` y la 7.0.2 en `web/node_modules/` y `api/node_modules/`.
+* Versión efectiva, verificada después de `npm ci`:
+
+| Lugar | `tsc -v` | Quién lo usa |
+|---|---|---|
+| Raíz | 6.0.3 | Solo typescript-eslint (`@typescript-eslint/typescript-estree` 8.75.0, peer `>=4.8.4 <6.1.0`: compatible) |
+| `web` (`npm exec --workspace web -- tsc -v`) | 7.0.2 | `typecheck` y `build` de la web |
+| `api` (`npm exec --workspace api -- tsc -v`) | 7.0.2 | `typecheck` y `build` de la API |
+
+* El lockfile conserva el binario de TypeScript 7 para Linux (`@typescript/typescript-linux-x64`), que necesita el runner del CI.
+* `npm ls` solo informa como faltantes los binarios opcionales de otros sistemas operativos y termina con código 0.
+* Es temporal: cuando typescript-eslint admita una versión estable de TypeScript 7, se quita TypeScript 6 de la raíz.
+
+### ESLint
+
+* Dependencias de desarrollo de la raíz:
+    * `eslint` ^10.16.0 y `@eslint/js` ^10.0.1;
+    * `typescript-eslint` ^8.75.0 y `typescript` 6.0.3;
+    * `globals` ^17.15.0;
+    * `eslint-plugin-react-hooks` ^7.1.1 y `eslint-plugin-react-refresh` ^0.5.8.
+* Se instalaron sin `--force` ni `--legacy-peer-deps`.
+* `eslint.config.js`, en la raíz:
+    * ignora `dist/`, `coverage/` y `node_modules/`;
+    * aplica `@eslint/js` y `typescript-eslint` recomendados a todo `*.{js,ts,tsx}`;
+    * en `web/src`: globales del navegador, `react-hooks` recomendado y `react-refresh` para Vite;
+    * en `api/`, `web/vite.config.ts` y `eslint.config.js`: globales de Node.
+* No se desactivó ninguna regla.
+* `npm run lint` (`eslint .`) analizó 50 archivos sin hallazgos:
+
+| Carpeta | Archivos |
+|---|---|
+| `api/src` | 31 |
+| `api/tests` | 12 |
+| `web/src` | 5 |
+| Configuración (`web/vite.config.ts`, `eslint.config.js`) | 2 |
+
+No hubo que modificar código.
+
+* Para confirmar que las reglas funcionan, se pasó código por `--stdin`, sin crear archivos:
+    * en la API, una variable sin usar y un `any` dieron `no-unused-vars` y `no-explicit-any`;
+    * en la web, un hook condicional, una función impura en el render y una exportación que no es un componente dieron `rules-of-hooks`, `purity` y `only-export-components`.
+* `no-undef` está desactivada en TypeScript por la configuración recomendada de typescript-eslint, porque `tsc` ya detecta los nombres inexistentes.
+* `npm run check` ahora es `lint && typecheck && test && build && openapi:validate`.
+* Todas las dependencias del lockfile admiten Node 22.13.0 y 24.0.0 según su campo `engines`.
+
+### Workflow `.github/workflows/ci.yml`
+
+* Se ejecuta en cada Pull Request a `main`, con `permissions: contents: read` y `concurrency` por Pull Request.
+* Un job `Verificar` en `ubuntu-24.04`, con un límite de 15 minutos.
+* Servicio `postgres:18-alpine`:
+    * usuario `feria_andina_ci`, clave `solo-para-ci` y base `feria_andina_test`;
+    * valores ficticios, no secretos;
+    * health check con `pg_isready`.
+* `TEST_DATABASE_URL` se define solo en el paso de integración. `DATABASE_URL` no se define. Las migraciones las aplica la propia prueba (`testDatabase.ts`).
+* Pasos: checkout, setup-node con `cache: npm`, `npm ci`, `lint`, `typecheck`, `npm test`, `test:integration`, `build` y `openapi:validate`, cada uno una sola vez.
+
+Verificación de las acciones en sus repositorios oficiales:
+
+| Acción | Etiqueta | SHA (`git ls-remote`) | `action.yml` en ese SHA |
+|---|---|---|---|
+| [`actions/checkout`](https://github.com/actions/checkout) | v7.0.1 (también `v7`) | `3d3c42e5aac5ba805825da76410c181273ba90b1` | `runs.using: node24`; `persist-credentials` con valor predeterminado `true`, por eso se fija en `false` |
+| [`actions/setup-node`](https://github.com/actions/setup-node) | v7.2.0 (también `v7`) | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` | `runs.using: node24`; entradas `node-version` y `cache`; la caché automática solo se activa si `package.json` declara `packageManager`, por eso se usa `cache: npm` |
+
+* Runner: el README de `actions/checkout` indica que las acciones con `node24` requieren Actions Runner v2.327.1 o posterior. Los runners alojados por GitHub se actualizan solos; no se verificó la versión del runner porque no se ejecutó el pipeline.
+* Fuentes consultadas:
+    * https://github.com/actions/checkout/releases
+    * https://raw.githubusercontent.com/actions/checkout/3d3c42e5aac5ba805825da76410c181273ba90b1/action.yml
+    * https://github.com/actions/setup-node/releases
+    * https://raw.githubusercontent.com/actions/setup-node/8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce/action.yml
+    * https://hub.docker.com/_/postgres
+    * https://docs.github.com/en/actions/using-containerized-services/creating-postgresql-service-containers
+
+Validación de la sintaxis:
+* El archivo se validó contra el esquema oficial de workflows de SchemaStore (https://json.schemastore.org/github-workflow.json), con el Ajv y el `yaml` ya instalados y un script temporal fuera del repositorio. Resultado: válido.
+* Una copia con dos errores (`contents: lectura` y `timeout-minute`) fue rechazada.
+* No se usó `actionlint`, que habría requerido instalar otra herramienta.
+
+Secretos: el workflow no usa `secrets.`, no define `DATABASE_URL` y no contiene patrones de tokens (`ghp_`, `AKIA`).
+
+El pipeline no se ejecutó todavía en GitHub; su funcionamiento remoto no está verificado.
+
+### Resultados locales
+
+| Verificación | Resultado |
+|---|---|
+| `npm ci` | 323 paquetes, 0 vulnerabilidades, sin advertencias de `engines` ni de peers |
+| `npm ls typescript` | 6.0.3 en la raíz (typescript-eslint), 7.0.2 en `web` y en `api` |
+| `npm run lint` | 50 archivos, 0 problemas |
+| `npm run check` | Correcto: lint, typecheck, web 12/12, API 131/131, build y `{ "valid": true }` |
+| `npm run test:integration --workspace api` | 96/96 |
+| `npm audit` | 0 vulnerabilidades |
+| Versiones propias | `0.1.0` en los tres `package.json` y en `docs/openapi.yaml` |
+| Código de producción y pruebas | Sin cambios |
+
+### Documentación
+
+* README:
+    * requisito de Node;
+    * `npm run lint` y `check` con lint;
+    * TypeScript 6 y 7;
+    * sección «Integración continua»;
+    * `ci.yml` y `eslint.config.js` en el árbol.
+* `CHANGELOG.md`, en `[Unreleased]`, sección `Added`: ESLint, CI y el requisito de Node. Como todavía no hay una versión publicada, no se usó `Changed`.
+* `AGENTS.md` y `.github/copilot-instructions.md`: Node, `lint`, `check`, la coexistencia de TypeScript y el CI.
+
 ## Limitaciones pendientes
 
 * `GET /api/productos` no tiene autenticación ni límite de peticiones, como el resto de la API.
@@ -552,5 +681,8 @@ Primera parte del paso «Pull Request, changelog y Semantic Versioning». El Pul
 * La prueba de contrato no está en `npm run check` porque necesita PostgreSQL; hay que ejecutar `test:integration`.
 * No cubre el `409` por cambio concurrente de estado (D5), que requiere una carrera entre peticiones.
 * El enrutamiento sin distinguir mayúsculas y con barra final se mantiene por decisión; queda documentado, no restringido.
-* Pendientes de M5: ESLint, el pipeline de GitHub Actions, el Pull Request y la publicación de `0.1.0` (fecha en el changelog y tag).
-* `origin/main` no tiene el merge de M4: hay que resolverlo antes de abrir el Pull Request.
+* Pendientes de M5:
+    * ejecutar el pipeline en GitHub y demostrar RED y GREEN en el Pull Request;
+    * proteger `main` exigiendo el estado `Verificar`;
+    * publicar `0.1.0` (fecha en el changelog y tag).
+* TypeScript 6.0.3 convive con TypeScript 7 hasta que typescript-eslint admita una versión estable de TypeScript 7.
