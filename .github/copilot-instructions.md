@@ -9,7 +9,7 @@ Leer y seguir [AGENTS.md](../AGENTS.md), fuente principal de convenciones, segur
 - Conservar `docs/comparativa-m1.md`, README, instrucciones y referencia `@AGENTS.md` en CLAUDE.md.
 - Desde raíz: `npm ci`, `npm run dev:web`, `npm run dev:api`, `npm run typecheck`, `npm test`, `npm run build`, `npm run check`.
 - Por aplicación: `npm run <script> --workspace web` o `--workspace api`. Ambas tienen `dev`, `build`, `typecheck`, `test`, `test:watch`; web tiene `preview`, API `start` después de compilar.
-- Base de datos: `npm run db:migrate`, `db:migrate:down` y `db:seed` con `--workspace api`. `dev`, `start` y `db:*` leen `api/.env` (desde `api/.env.example`) y requieren `DATABASE_URL`; typecheck, pruebas y compilación no requieren PostgreSQL. El script `test` de la API solo encuentra `api/src/*.test.ts`.
+- Base de datos: `npm run db:migrate`, `db:migrate:down` y `db:seed` con `--workspace api`. `dev`, `start` y `db:*` leen `api/.env` (desde `api/.env.example`) y requieren `DATABASE_URL`; typecheck, `npm test` y compilación no requieren PostgreSQL. API: `test` (unitarias recursivas), `test:integration` (Supertest, en serie, sobre `feria_andina_test` vía `TEST_DATABASE_URL`) y `test:coverage`.
 - TypeScript estricto, ESM, dos espacios, comillas simples, punto y coma. PascalCase para componentes y tipos, camelCase para funciones y variables; componentes funcionales e imports relativos de API con `.js`.
 - Evitar `any`, código muerto y abstracciones prematuras; documentar en español y mantener documentación consistente.
 - Pruebas junto al código (`.test.ts`/`.test.tsx`) sobre comportamiento observable, sin servicios externos ni datos reales; cerrar recursos. Verificar tipos, pruebas y compilación e informar resultados o limitaciones.

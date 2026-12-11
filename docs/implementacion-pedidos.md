@@ -17,6 +17,7 @@ Registro de las decisiones de implementación que modifican o amplían el diseñ
 | 9 | Registro de las rutas | `app.use('/api/pedidos', pedidosRouter)`. | El router se registra en la raíz y declara cada ruta con su patrón completo (`/api/pedidos/:id`). El comportamiento HTTP no cambia. | Cuando se ejecuta el `errorHandler`, Express ya restauró `req.baseUrl`. Con el patrón completo, el registro de los `500` incluye `/api/pedidos/:id` sin ids ni URL. |
 | 10 | Adaptadores en memoria y sus pruebas (A1–A6, I19) | Planificados. | No se implementan. Las pruebas de contrato deberán ejecutarse contra PostgreSQL. | Decisión aprobada para esta implementación. |
 | 11 | Validación de `PATCH` | Los schemas reúnen todos los errores de estructura. | Se valida primero `:id` y después el cuerpo. Si ambos son inválidos, solo se informa `id`. | Simplicidad. El estado HTTP (`400`) no cambia. |
+| 12 | Host permitido | No existía. | Middleware global `hostPermitido`, registrado en `createApp` antes del router y de los parsers. Exige exactamente un encabezado `Host` real (contado en `req.rawHeaders`) con la autoridad `localhost` (sin distinguir mayúsculas), `127.0.0.1` o `[::1]`, y un puerto opcional de 1 a 65535 sin ceros a la izquierda. Una URL en forma absoluta debe apuntar a una autoridad permitida. No usa `req.hostname` ni `X-Forwarded-Host`. Si no se cumple, responde el nuevo código `HOST_NOT_ALLOWED`, `421`, sin `details`, con el mensaje «El host de la petición no está permitido.», en todas las rutas, antes de cualquier otra validación. El catálogo pasa de 14 a 15 códigos. | Corrección de V2 (A02:2025 Security Misconfiguration) de la auditoría de M4: sin validar el Host, un sitio que use DNS rebinding hacia `127.0.0.1` puede usar la API, que solo está protegida por escuchar en la máquina local. Mitiga ese riesgo, pero no reemplaza la autenticación ni la autorización. |
 
 ## Contrato de creación
 
@@ -81,13 +82,14 @@ Verificación manual realizada por el equipo contra PostgreSQL 18.4, con los com
 
 Alcance de esta verificación:
 
-* Fue manual y secuencial. No hay pruebas automatizadas del código de esta implementación: la única prueba de la API es la existente de `app.test.ts`.
-* La atomicidad (rollback ante fallos) y el comportamiento ante solicitudes concurrentes, incluidos los bloqueos y la prevención de reposiciones duplicadas, están implementados según la sección «Transacciones y bloqueos», pero no se verificaron con pruebas automatizadas.
+* Fue manual y secuencial.
+* En M4 se agregaron pruebas automatizadas del control de stock (unitarias y de integración con PostgreSQL), registradas en `docs/modulo4/bitacora-m4.md`. Cubren casos seleccionados de rollback (F1) y concurrencia (G1, G4); el resto de los escenarios de atomicidad y concurrencia descritos en «Transacciones y bloqueos» sigue sin pruebas automatizadas.
 * Durante la implementación, sin acceso a la base, solo se comprobaron `npm run check` y los fallos controlados al iniciar sin `DATABASE_URL` o con el servidor inaccesible.
 
 ## Limitaciones
 
-* No hay pruebas automáticas para el código nuevo ni una base de datos exclusiva para pruebas. El script `test` de la API solo encuentra pruebas ubicadas directamente en `api/src/`.
-* Siguen pendientes de M2 la idempotencia de `POST` y el control de acceso: la API debe mantenerse en el entorno local.
+* Las pruebas automatizadas cubren solo los casos aprobados en M4 (ver `docs/modulo4/bitacora-m4.md`).
+* Siguen pendientes de M2 la idempotencia de `POST` y el control de acceso: la API debe mantenerse en el entorno local. La validación de `Host` (cambio 12) solo impide que un sitio externo use la API mediante DNS rebinding; cualquier proceso o usuario de la máquina local sigue pudiendo consultar y modificar pedidos.
+* La lista de hosts permitidos es fija. Publicar la API detrás de un proxy o con otro nombre requiere revisar esa lista junto con la autenticación, la autorización y TLS.
 * Reponer stock puede superar el máximo del `CHECK` solo si el stock creció en el medio, lo que hoy no es posible sin endpoints de catálogo. En ese caso la cancelación se revierte y responde `500`.
 * `db:migrate` ejecuta `node-pg-migrate` desde `../node_modules`, así que depende de que npm workspaces instale las dependencias en la raíz, como ocurre por defecto.

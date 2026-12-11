@@ -1,0 +1,163 @@
+Reporte de cobertura de la API · Feria Andina · M4
+
+Fecha: 2026-12-10
+Comando: npm run test:coverage --workspace api
+Estado: después de los refactors S1 y S3 y de la corrección de V2 (validación de Host)
+Entorno: Node v22.15.0, tsx, cobertura experimental de node:test (--experimental-test-coverage)
+Base de datos: PostgreSQL 18.4, base feria_andina_test (pruebas de integración)
+Excluidos del reporte: src/**/*.test.ts y src/test-support/**
+Generado automáticamente a partir de la salida del comando; se omitieron los mensajes de registro y no contiene credenciales.
+
+Resultados de las pruebas
+
+ok 1 - responde 404 para una ruta no configurada
+ok 2 - C3: rechaza un total que supera Number.MAX_SAFE_INTEGER
+    ok 1 - T1: crea un pedido válido, guarda sus líneas y descuenta el stock
+    ok 2 - T2: rechaza un pedido inválido con 400 sin persistir ni tocar el stock
+    ok 3 - T3: rechaza con 409 un pedido sin stock suficiente y no descuenta ninguna línea
+ok 3 - POST /api/pedidos: pruebas obligatorias
+    ok 1 - B1: acepta una cantidad igual al stock y lo deja en 0
+    ok 2 - B2: rechaza una unidad más que el stock disponible
+    ok 3 - B3: rechaza un producto con stock 0
+    ok 4 - B9: con una cantidad enorme responde AMOUNT_OUT_OF_RANGE (422) antes que el stock
+ok 4 - POST /api/pedidos: disponibilidad y límites
+    ok 1 - D2: confirmar y entregar no modifican el stock
+    ok 2 - E1: cancelar repone el stock de cada producto según su cantidad
+    ok 3 - E3: un pedido entregado no se puede cancelar ni repone stock
+    ok 4 - E4: cancelar dos veces repone el stock una sola vez
+    ok 5 - E6: el stock repuesto al cancelar puede volver a pedirse
+ok 5 - PATCH /api/pedidos/:id/estado: stock
+    ok 1 - F1: si falla un INSERT después de guardar el pedido, se revierte todo
+    ok 2 - R1: si el COMMIT falla después de descontar el stock, se revierten el pedido, las líneas y el stock
+ok 6 - Transacciones
+    ok 1 - G1: dos pedidos simultáneos por la última unidad: uno se crea y el otro recibe 409
+    ok 2 - G4: dos cancelaciones simultáneas reponen el stock una sola vez
+ok 7 - Concurrencia
+    ok 1 - A1: acepta la cantidad mínima, 1
+    ok 2 - A2: rechaza la cantidad 0
+    ok 3 - A3: rechaza una cantidad negativa
+    ok 4 - A4: rechaza una cantidad decimal
+    ok 5 - A5: rechaza la cantidad "2" sin convertir su tipo
+    ok 6 - A5: rechaza la cantidad true sin convertir su tipo
+    ok 7 - A5: rechaza la cantidad null sin convertir su tipo
+    ok 8 - A6: acepta Number.MAX_SAFE_INTEGER
+    ok 9 - A7: rechaza un entero que no es seguro
+    ok 10 - A8: informa la cantidad ausente como campo obligatorio
+    ok 11 - A9: rechaza una lista de líneas vacía
+ok 8 - validarCrearPedido: cantidades
+    ok 1 - B8: rechaza un producto repetido (también en mayúsculas) sin llamar al repositorio
+    ok 2 - B13: convierte stockInsuficiente del repositorio en INSUFFICIENT_STOCK (409)
+ok 9 - crearPedido: control de stock
+    ok 1 - E8: la cancelación usa cancelar y las demás transiciones usan actualizarEstado
+    ok 2 - E9: si el estado cambió durante la cancelación, responde el conflicto concurrente
+ok 10 - cambiarEstado: cancelación y reposición
+    ok 1 - GET con un Host ajeno responde 421 sin consultar el repositorio
+    ok 2 - POST con un Host ajeno responde 421 sin crear el pedido
+    ok 3 - PATCH con un Host ajeno responde 421 sin cambiar el estado
+ok 11 - Host no autorizado: rechazo antes del router (V2)
+    ok 1 - acepta Host: localhost
+    ok 2 - acepta Host: localhost:3000
+    ok 3 - acepta Host: localhost:1
+    ok 4 - acepta Host: localhost:65535
+    ok 5 - acepta Host: 127.0.0.1
+    ok 6 - acepta Host: 127.0.0.1:3000
+    ok 7 - acepta Host: [::1]
+    ok 8 - acepta Host: [::1]:3000
+    ok 9 - acepta Host: LOCALHOST
+    ok 10 - acepta Host: LocalHost:3000
+ok 12 - Hosts locales permitidos
+    ok 1 - rechaza dominio ajeno con puerto: "atacante.example:3000"
+    ok 2 - rechaza prefijo engañoso: "localhost.atacante.example"
+    ok 3 - rechaza subdominio de localhost: "atacante.localhost"
+    ok 4 - rechaza sufijo pegado: "localhostx"
+    ok 5 - rechaza prefijo pegado: "xlocalhost"
+    ok 6 - rechaza guion engañoso: "localhost-atacante.example"
+    ok 7 - rechaza IP local dentro de un dominio: "127.0.0.1.nip.io"
+    ok 8 - rechaza IP parecida: "127.0.0.10"
+    ok 9 - rechaza otra IP de loopback: "127.0.0.2"
+    ok 10 - rechaza IP abreviada: "127.1"
+    ok 11 - rechaza IP decimal: "2130706433"
+    ok 12 - rechaza IP hexadecimal: "0x7f000001"
+    ok 13 - rechaza todas las interfaces: "0.0.0.0"
+    ok 14 - rechaza punto final en localhost: "localhost."
+    ok 15 - rechaza punto final en la IP: "127.0.0.1."
+    ok 16 - rechaza IPv6 sin corchetes: "::1"
+    ok 17 - rechaza corchete sin cerrar: "[::1"
+    ok 18 - rechaza corchete sin abrir: "::1]"
+    ok 19 - rechaza IPv6 expandida: "[0:0:0:0:0:0:0:1]"
+    ok 20 - rechaza IPv4 mapeada en IPv6: "[::ffff:127.0.0.1]"
+    ok 21 - rechaza puerto vacío: "localhost:"
+    ok 22 - rechaza puerto 0: "localhost:0"
+    ok 23 - rechaza puerto mayor que 65535: "localhost:65536"
+    ok 24 - rechaza puerto no numérico: "localhost:abc"
+    ok 25 - rechaza puerto negativo: "localhost:-1"
+    ok 26 - rechaza puerto con ceros a la izquierda: "localhost:03000"
+    ok 27 - rechaza dos puertos: "localhost:3000:3000"
+    ok 28 - rechaza espacio antes del puerto: "localhost: 3000"
+    ok 29 - rechaza credenciales: "usuario@localhost"
+    ok 30 - rechaza arroba hacia otro host: "localhost@atacante.example"
+    ok 31 - rechaza ruta en el Host: "localhost/atacante"
+    ok 32 - rechaza fragmento en el Host: "localhost\#atacante"
+    ok 33 - rechaza consulta en el Host: "localhost?atacante"
+    ok 34 - rechaza lista separada por coma: "localhost,atacante.example"
+    ok 35 - rechaza espacio interno: "localhost atacante.example"
+    ok 36 - rechaza codificación porcentual: "%6cocalhost"
+ok 13 - Hosts malformados, ambiguos o engañosos (rechazo de Express)
+    ok 1 - rechaza un Host ajeno aunque X-Forwarded-Host sea local
+    ok 2 - rechaza un Host ajeno aunque la app confíe en proxies
+    ok 3 - acepta un Host local aunque X-Forwarded-Host sea ajeno
+ok 14 - X-Forwarded-Host no reemplaza al Host real
+        ok 1 - rechaza Host vacío con 421
+        ok 2 - rechaza HTTP/1.0 sin Host con 421
+        ok 3 - rechaza Host duplicado con el local primero con 421
+        ok 4 - rechaza Host duplicado con el ajeno primero con 421
+        ok 5 - rechaza Host duplicado con dos valores locales con 421
+        ok 6 - rechaza forma absoluta hacia otro host con 421
+    ok 1 - rechazos de Express (llegan a la aplicación)
+        ok 1 - Node.js responde 400 ante HTTP/1.1 sin Host
+        ok 2 - Node.js responde 400 ante carácter NUL en el Host
+        ok 3 - Node.js responde 400 ante Host plegado en dos líneas
+    ok 2 - rechazos de Node.js (no llegan a Express)
+ok 15 - Peticiones HTTP crudas
+
+tests 94
+suites 15
+pass 94
+fail 0
+cancelled 0
+skipped 0
+todo 0
+
+Cobertura
+
+-------------------------------------------------------------------------------------------------------------------------
+file                               | line % | branch % | funcs % | uncovered lines
+-------------------------------------------------------------------------------------------------------------------------
+src                                |        |          |         | 
+ app.ts                            | 100.00 |   100.00 |  100.00 | 
+ infrastructure                    |        |          |         | 
+  persistence                      |        |          |         | 
+   postgres                        |        |          |         | 
+    pedidos.postgres.repository.ts |  84.16 |    79.49 |  100.00 | 1-8 10-19 21-31 33-42 44-51 66-67 133-134 232-233 302
+ modules                           |        |          |         | 
+  pedidos                          |        |          |         | 
+   pedido.calculation.ts           |  93.62 |    85.71 |  100.00 | 17-18 30
+   pedido.mapper.ts                |  50.00 |   100.00 |  100.00 | 1 3-10 12-22 24
+   pedido.model.ts                 |  96.15 |   100.00 |  100.00 | 1 50
+   pedidos.controller.ts           |  97.78 |   100.00 |  100.00 | 1
+   pedidos.routes.ts               | 100.00 |   100.00 |  100.00 | 
+   pedidos.schemas.ts              |  98.65 |   100.00 |  100.00 | 72
+   pedidos.service.ts              |  94.33 |    88.24 |  100.00 | 36-37 46-47 50-51 62-63
+ shared                            |        |          |         | 
+  errors                           |        |          |         | 
+   AppError.ts                     |  66.67 |   100.00 |  100.00 | 1-17 19-23 25
+   errorStatus.ts                  |  90.00 |   100.00 |  100.00 | 1 3
+  middlewares                      |        |          |         | 
+   errorHandler.ts                 |  84.27 |    61.90 |  100.00 | 1 29-30 59-61 71-73 76-80
+   hostPermitido.ts                |  98.48 |    94.44 |  100.00 | 1
+   notFound.ts                     |  71.43 |   100.00 |  100.00 | 1 5
+   requireJson.ts                  |  79.17 |    66.67 |  100.00 | 1 15 19-21
+  validation.ts                    |  85.71 |    85.19 |  100.00 | 1 23-24 55-56 84-95
+-------------------------------------------------------------------------------------------------------------------------
+all files                          |  87.03 |    85.16 |  100.00 | 
+-------------------------------------------------------------------------------------------------------------------------

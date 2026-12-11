@@ -139,6 +139,42 @@ async function enTransaccion<T>(pool: pg.Pool, operacion: (cliente: pg.PoolClien
   }
 }
 
+/** Columnas paralelas de las líneas para `unnest`, en el orden del array (que define `posicion`). */
+interface ColumnasDeLineas {
+  ids: string[];
+  productoIds: string[];
+  posiciones: number[];
+  nombresProducto: string[];
+  preciosUnitariosCentavos: number[];
+  descuentosPb: number[];
+  cantidades: number[];
+}
+
+/** Recorre las líneas una sola vez y separa cada atributo en su propia columna. */
+function columnasDeLineas(lineas: readonly LineaPedido[]): ColumnasDeLineas {
+  const columnas: ColumnasDeLineas = {
+    ids: [],
+    productoIds: [],
+    posiciones: [],
+    nombresProducto: [],
+    preciosUnitariosCentavos: [],
+    descuentosPb: [],
+    cantidades: [],
+  };
+
+  lineas.forEach((linea, posicion) => {
+    columnas.ids.push(linea.id);
+    columnas.productoIds.push(linea.productoId);
+    columnas.posiciones.push(posicion);
+    columnas.nombresProducto.push(linea.nombreProducto);
+    columnas.preciosUnitariosCentavos.push(linea.precioUnitarioCentavos);
+    columnas.descuentosPb.push(linea.descuentoPb);
+    columnas.cantidades.push(linea.cantidad);
+  });
+
+  return columnas;
+}
+
 async function leerLineas(ejecutor: pg.Pool | pg.PoolClient, pedidoId: string): Promise<FilaLinea[]> {
   const { rows } = await ejecutor.query<FilaLinea>(
     `SELECT ${COLUMNAS_LINEA} FROM lineas_pedido WHERE pedido_id = $1 ORDER BY posicion`,
@@ -146,6 +182,55 @@ async function leerLineas(ejecutor: pg.Pool | pg.PoolClient, pedidoId: string): 
   );
 
   return rows;
+}
+
+async function insertarPedido(cliente: pg.PoolClient, pedido: Pedido): Promise<void> {
+  await cliente.query(
+    `INSERT INTO pedidos (${COLUMNAS_PEDIDO}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      pedido.id, pedido.cooperativaId, pedido.estado, pedido.compradorNombre,
+      pedido.compradorContacto, pedido.totalCentavos, pedido.creadoEn, pedido.actualizadoEn,
+    ],
+  );
+}
+
+async function insertarLineas(cliente: pg.PoolClient, pedidoId: string, columnas: ColumnasDeLineas): Promise<void> {
+  await cliente.query(
+    `INSERT INTO lineas_pedido (id, pedido_id, producto_id, posicion, nombre_producto,
+             precio_unitario_centavos, descuento_pb, cantidad)
+           SELECT linea.id, $1, linea.producto_id, linea.posicion, linea.nombre_producto,
+             linea.precio_unitario_centavos, linea.descuento_pb, linea.cantidad
+           FROM unnest($2::uuid[], $3::uuid[], $4::integer[], $5::text[], $6::bigint[], $7::integer[], $8::bigint[])
+             AS linea(id, producto_id, posicion, nombre_producto, precio_unitario_centavos, descuento_pb, cantidad)`,
+    [
+      pedidoId,
+      columnas.ids,
+      columnas.productoIds,
+      columnas.posiciones,
+      columnas.nombresProducto,
+      columnas.preciosUnitariosCentavos,
+      columnas.descuentosPb,
+      columnas.cantidades,
+    ],
+  );
+}
+
+/**
+ * Descuenta la cantidad de cada línea. `stock >= cantidad` y el CHECK de la tabla impiden el stock
+ * negativo aunque fallara la comprobación previa; si alguna fila no se actualiza, lanza para revertir todo.
+ */
+async function descontarStock(cliente: pg.PoolClient, columnas: ColumnasDeLineas, actualizadoEn: Date): Promise<void> {
+  const descuento = await cliente.query(
+    `UPDATE productos AS producto
+           SET stock = producto.stock - linea.cantidad, actualizado_en = $3
+           FROM unnest($1::uuid[], $2::bigint[]) AS linea(producto_id, cantidad)
+           WHERE producto.id = linea.producto_id AND producto.stock >= linea.cantidad`,
+    [columnas.productoIds, columnas.cantidades, actualizadoEn],
+  );
+
+  if (descuento.rowCount !== columnas.productoIds.length) {
+    throw new Error('El descuento de stock no se aplicó a todas las líneas.');
+  }
 }
 
 /**
@@ -185,51 +270,12 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
           return { tipo: 'stockInsuficiente' } as const;
         }
 
-        // 4. Pedido, líneas en el orden del array y descuento de stock.
-        await cliente.query(
-          `INSERT INTO pedidos (${COLUMNAS_PEDIDO}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [
-            pedido.id, pedido.cooperativaId, pedido.estado, pedido.compradorNombre,
-            pedido.compradorContacto, pedido.totalCentavos, pedido.creadoEn, pedido.actualizadoEn,
-          ],
-        );
+        // 4. Pedido, líneas en el orden del array y descuento de stock, con las columnas preparadas una vez.
+        const columnas = columnasDeLineas(pedido.lineas);
 
-        await cliente.query(
-          `INSERT INTO lineas_pedido (id, pedido_id, producto_id, posicion, nombre_producto,
-             precio_unitario_centavos, descuento_pb, cantidad)
-           SELECT linea.id, $1, linea.producto_id, linea.posicion, linea.nombre_producto,
-             linea.precio_unitario_centavos, linea.descuento_pb, linea.cantidad
-           FROM unnest($2::uuid[], $3::uuid[], $4::integer[], $5::text[], $6::bigint[], $7::integer[], $8::bigint[])
-             AS linea(id, producto_id, posicion, nombre_producto, precio_unitario_centavos, descuento_pb, cantidad)`,
-          [
-            pedido.id,
-            pedido.lineas.map((linea) => linea.id),
-            pedido.lineas.map((linea) => linea.productoId),
-            pedido.lineas.map((_linea, posicion) => posicion),
-            pedido.lineas.map((linea) => linea.nombreProducto),
-            pedido.lineas.map((linea) => linea.precioUnitarioCentavos),
-            pedido.lineas.map((linea) => linea.descuentoPb),
-            pedido.lineas.map((linea) => linea.cantidad),
-          ],
-        );
-
-        // `stock >= cantidad` y el CHECK de la tabla impiden el stock negativo aunque fallara
-        // la comprobación anterior; si alguna fila no se actualiza, se revierte todo.
-        const descuento = await cliente.query(
-          `UPDATE productos AS producto
-           SET stock = producto.stock - linea.cantidad, actualizado_en = $3
-           FROM unnest($1::uuid[], $2::bigint[]) AS linea(producto_id, cantidad)
-           WHERE producto.id = linea.producto_id AND producto.stock >= linea.cantidad`,
-          [
-            pedido.lineas.map((linea) => linea.productoId),
-            pedido.lineas.map((linea) => linea.cantidad),
-            pedido.creadoEn,
-          ],
-        );
-
-        if (descuento.rowCount !== pedido.lineas.length) {
-          throw new Error('El descuento de stock no se aplicó a todas las líneas.');
-        }
+        await insertarPedido(cliente, pedido);
+        await insertarLineas(cliente, pedido.id, columnas);
+        await descontarStock(cliente, columnas, pedido.creadoEn);
 
         return { tipo: 'creado', pedido } as const;
       });

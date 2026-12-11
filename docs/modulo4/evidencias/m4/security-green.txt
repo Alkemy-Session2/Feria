@@ -1,0 +1,91 @@
+Evidencia GREEN · V2 (A02:2025 Security Misconfiguration) · Feria Andina · M4
+
+Fecha: 2026-12-10
+Rama: feature/m4-calidad, sobre el commit ea1b256 (S3), con el middleware hostPermitido
+Archivos: api/src/shared/middlewares/hostPermitido.ts y api/src/shared/middlewares/hostPermitido.test.ts
+Comando: npx tsx --test src/shared/middlewares/hostPermitido.test.ts (en api/)
+Entorno: Node v22.15.0, node:test, Supertest y sockets TCP para peticiones crudas; repositorio falso, sin PostgreSQL
+Generado a partir de la salida real, con el mismo reporter de node:test usado en la fase RED. No contiene credenciales ni datos reales.
+
+Comparación RED/GREEN
+  RED (docs/modulo4/evidencias/m4/security-red.txt): 59 pruebas, 12 aprobadas, 47 fallidas (46 con 200 y 1 con 201 en lugar de 421)
+  GREEN: 61 pruebas aprobadas, 0 fallidas
+  Las 59 pruebas de RED conservan su nombre y sus expectativas; las 47 regresiones ahora pasan.
+  Pruebas nuevas en GREEN (criterio aprobado: aceptar mayúsculas): «acepta Host: LOCALHOST» «acepta Host: LocalHost:3000» 
+
+Detalle
+[PASA] Host no autorizado: rechazo antes del router (V2)
+  PASA   GET con un Host ajeno responde 421 sin consultar el repositorio
+  PASA   POST con un Host ajeno responde 421 sin crear el pedido
+  PASA   PATCH con un Host ajeno responde 421 sin cambiar el estado
+[PASA] Hosts locales permitidos
+  PASA   acepta Host: localhost
+  PASA   acepta Host: localhost:3000
+  PASA   acepta Host: localhost:1
+  PASA   acepta Host: localhost:65535
+  PASA   acepta Host: 127.0.0.1
+  PASA   acepta Host: 127.0.0.1:3000
+  PASA   acepta Host: [::1]
+  PASA   acepta Host: [::1]:3000
+  PASA   acepta Host: LOCALHOST
+  PASA   acepta Host: LocalHost:3000
+[PASA] Hosts malformados, ambiguos o engañosos (rechazo de Express)
+  PASA   rechaza dominio ajeno con puerto: "atacante.example:3000"
+  PASA   rechaza prefijo engañoso: "localhost.atacante.example"
+  PASA   rechaza subdominio de localhost: "atacante.localhost"
+  PASA   rechaza sufijo pegado: "localhostx"
+  PASA   rechaza prefijo pegado: "xlocalhost"
+  PASA   rechaza guion engañoso: "localhost-atacante.example"
+  PASA   rechaza IP local dentro de un dominio: "127.0.0.1.nip.io"
+  PASA   rechaza IP parecida: "127.0.0.10"
+  PASA   rechaza otra IP de loopback: "127.0.0.2"
+  PASA   rechaza IP abreviada: "127.1"
+  PASA   rechaza IP decimal: "2130706433"
+  PASA   rechaza IP hexadecimal: "0x7f000001"
+  PASA   rechaza todas las interfaces: "0.0.0.0"
+  PASA   rechaza punto final en localhost: "localhost."
+  PASA   rechaza punto final en la IP: "127.0.0.1."
+  PASA   rechaza IPv6 sin corchetes: "::1"
+  PASA   rechaza corchete sin cerrar: "[::1"
+  PASA   rechaza corchete sin abrir: "::1]"
+  PASA   rechaza IPv6 expandida: "[0:0:0:0:0:0:0:1]"
+  PASA   rechaza IPv4 mapeada en IPv6: "[::ffff:127.0.0.1]"
+  PASA   rechaza puerto vacío: "localhost:"
+  PASA   rechaza puerto 0: "localhost:0"
+  PASA   rechaza puerto mayor que 65535: "localhost:65536"
+  PASA   rechaza puerto no numérico: "localhost:abc"
+  PASA   rechaza puerto negativo: "localhost:-1"
+  PASA   rechaza puerto con ceros a la izquierda: "localhost:03000"
+  PASA   rechaza dos puertos: "localhost:3000:3000"
+  PASA   rechaza espacio antes del puerto: "localhost: 3000"
+  PASA   rechaza credenciales: "usuario@localhost"
+  PASA   rechaza arroba hacia otro host: "localhost@atacante.example"
+  PASA   rechaza ruta en el Host: "localhost/atacante"
+  PASA   rechaza fragmento en el Host: "localhost#atacante"
+  PASA   rechaza consulta en el Host: "localhost?atacante"
+  PASA   rechaza lista separada por coma: "localhost,atacante.example"
+  PASA   rechaza espacio interno: "localhost atacante.example"
+  PASA   rechaza codificación porcentual: "%6cocalhost"
+[PASA] X-Forwarded-Host no reemplaza al Host real
+  PASA   rechaza un Host ajeno aunque X-Forwarded-Host sea local
+  PASA   rechaza un Host ajeno aunque la app confíe en proxies
+  PASA   acepta un Host local aunque X-Forwarded-Host sea ajeno
+[PASA] Peticiones HTTP crudas
+  [PASA] rechazos de Express (llegan a la aplicación)
+    PASA   rechaza Host vacío con 421
+    PASA   rechaza HTTP/1.0 sin Host con 421
+    PASA   rechaza Host duplicado con el local primero con 421
+    PASA   rechaza Host duplicado con el ajeno primero con 421
+    PASA   rechaza Host duplicado con dos valores locales con 421
+    PASA   rechaza forma absoluta hacia otro host con 421
+  [PASA] rechazos de Node.js (no llegan a Express)
+    PASA   Node.js responde 400 ante HTTP/1.1 sin Host
+    PASA   Node.js responde 400 ante carácter NUL en el Host
+    PASA   Node.js responde 400 ante Host plegado en dos líneas
+
+Verificaciones completas
+  npm test (raíz): web Tests 12 passed (12); API tests 78 pass 78 fail 0 
+  npm run test:integration --workspace api (base feria_andina_test): tests 16 pass 16 fail 0 
+  npm run test:coverage --workspace api: tests 94 pass 94 fail 0 — reporte en docs/modulo4/evidencias/m4/coverage-api.txt
+  npm run check (raíz): correcto
+  npm audit (raíz): found 0 vulnerabilities
