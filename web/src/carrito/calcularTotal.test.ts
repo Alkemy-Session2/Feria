@@ -19,7 +19,7 @@ test('suma varios productos válidos', () => {
   expect(calcularTotal([
     { precio: 10, cantidad: 2 },
     { precio: 5.5, cantidad: 1, descuento: 0.1 },
-  ])).toBe(24.96);
+  ])).toBe(24.95);
 });
 
 test('redondea hacia arriba cuando el tercer decimal es mayor que 5', () => {
