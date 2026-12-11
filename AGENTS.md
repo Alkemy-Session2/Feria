@@ -13,7 +13,7 @@
 - `api/tests/`: `unit/<módulo>/` (unitarias por módulo), `http/` (HTTP con `createApp` y dobles, sin PostgreSQL), `security/` (regresiones de seguridad), `integration/` (Supertest con PostgreSQL) y `support/` (utilidades, como `testDatabase.ts`). Importan el código desde `../../src/` o `../../../src/`; `tsconfig.json` incluye `src` y `tests`, y `tsconfig.build.json` compila solo `src`.
 - `api/migrations/`: migraciones SQL de `node-pg-migrate`, con secciones `-- Up Migration` y `-- Down Migration`. Columnas en snake_case; dominio en camelCase.
 - `api/tsconfig.build.json` compila solo `src/`, sin pruebas. Cada aplicación genera `dist/`.
-- `docs/modulo2/api-pedidos.md`: diseño aprobado de la API (no modificar sin autorización). `docs/implementacion-pedidos.md`: decisiones que lo amplían o modifican. `docs/modulo5/api-productos.md`: contrato de `GET /api/productos`. `docs/openapi.yaml`: especificación OpenAPI 3.1 de todos los endpoints. `docs/modulo4/` y `docs/modulo5/`: bitácoras y evidencias de cada módulo. `docs/comparativa-m1.md`: comparativa de M1. `README.md`: instalación y comandos. `.github/copilot-instructions.md`: resumen consistente. `CLAUDE.md`: referencia `@AGENTS.md`.
+- `docs/modulo2/api-pedidos.md`: diseño aprobado de la API (no modificar sin autorización). `docs/implementacion-pedidos.md`: decisiones que lo amplían o modifican. `docs/modulo5/api-productos.md`: contrato de `GET /api/productos`. `docs/openapi.yaml`: especificación OpenAPI 3.1 de todos los endpoints. `docs/modulo4/` y `docs/modulo5/`: bitácoras y evidencias de cada módulo. `docs/comparativa-m1.md`: comparativa de M1. `README.md`: instalación y comandos. `.github/copilot-instructions.md`: resumen consistente. `CLAUDE.md`: referencia `@AGENTS.md`. `CHANGELOG.md`: cambios notables por versión.
 
 ## Comandos desde la raíz
 
@@ -35,7 +35,14 @@
 - Usar siempre consultas SQL parametrizadas. Las escrituras que deben ser atómicas van en una transacción; los conflictos de negocio de los repositorios se devuelven como resultados tipados.
 - Pruebas con sufijo `.test.ts` o `.test.tsx`: en web, junto al código con Vitest; en la API, en la carpeta de `api/tests/` que corresponda a su tipo, con `node:test`. Verificar comportamiento observable. Una prueba que use PostgreSQL va solo en `tests/integration/`.
 - No usar servicios externos ni datos reales en pruebas; cerrar recursos abiertos. Verificar tipos, pruebas y compilación; informar resultados y verificaciones no disponibles.
-- Solo con autorización explícita para commits, usar Conventional Commits y cambios pequeños y coherentes.
+- Solo con autorización explícita para commits, usar Conventional Commits y cambios pequeños y coherentes:
+  - formato `tipo(alcance): descripción` en inglés, en imperativo y sin punto final; alcance opcional (`api`, `web`, `security`);
+  - tipos: `feat` (funcionalidad), `fix` (corrección), `docs` (solo documentación), `test` (solo pruebas), `refactor` (sin cambio de comportamiento), `perf`, `build` (dependencias y scripts), `ci` y `chore`;
+  - un cambio lógico por commit, con el tipo que describa todo su contenido; no mezclar, por ejemplo, una funcionalidad con el traslado de pruebas;
+  - un cambio incompatible del contrato HTTP o de los comandos documentados lleva `!` y el pie `BREAKING CHANGE:`;
+  - no reescribir commits ya publicados.
+- Changelog (`CHANGELOG.md`, Keep a Changelog 1.1.0): todo cambio notable para quien usa o despliega el proyecto (endpoints, respuestas, errores, comandos, requisitos, dependencias de ejecución o seguridad) agrega una entrada en `[Unreleased]` en el mismo cambio. Encabezados en inglés (`Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`) y descripciones en español. Los refactors internos y las pruebas sin efecto visible no se registran.
+- Versionado (Semantic Versioning): la raíz, `web/` y `api/` tienen siempre la misma versión, que coincide con `info.version` de `docs/openapi.yaml`. Cambiar la versión, pasar `[Unreleased]` a una versión con fecha, crear tags o publicar releases requiere autorización explícita. Para cambiar la versión: `npm version <versión> --workspaces --include-workspace-root --no-git-tag-version`, y después actualizar `docs/openapi.yaml`.
 
 ## Seguridad y alcance
 

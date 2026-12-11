@@ -484,6 +484,65 @@ El equipo informó el resultado del conjunto, no la salida ni la cantidad de pru
 
 No se modificó código de producción ni pruebas.
 
+## Paso 8: changelog y Semantic Versioning
+
+Primera parte del paso «Pull Request, changelog y Semantic Versioning». El Pull Request todavía no se abrió.
+
+### Diagnóstico
+
+* Versiones: `0.0.0` en los tres `package.json`, en las entradas propias de `package-lock.json` y en `info.version` de `docs/openapi.yaml`.
+* Tags: ninguno, ni local ni remoto (`git tag -l`, `git ls-remote --tags origin`). Releases: no se pudieron listar porque `gh` no está instalado; sin tags remotos no puede haber releases publicadas.
+* Commits de `feature/m5-automatizacion` respecto de `main`: `80126d8`, `68659ce` y `2122d84`. Los tres cumplen el formato de Conventional Commits, pero:
+    * `80126d8` (`feat`) junta el endpoint con el traslado de pruebas;
+    * `68659ce` (`docs`) también agrega una prueba, dependencias de desarrollo y un cambio en `npm run check`.
+* En el resto del historial hay merges con el mensaje por defecto y dos commits `feat` que agregan skills de IA.
+* `main` local (`cb21177`, merge de M4) está 6 commits adelante de `origin/main` (`d4562ab`). Queda pendiente decidir cómo resolverlo antes del Pull Request.
+
+### Decisiones humanas
+
+* Versión inicial `0.1.0`, la misma para la raíz, `web/` y `api/`.
+* `CHANGELOG.md` según Keep a Changelog 1.1.0, con encabezados en inglés y descripciones en español.
+* El changelog inicial resume todo el historial funcional del proyecto, no solo M5.
+* Los cambios quedan en `[Unreleased]` hasta preparar la publicación, que fijará la fecha.
+* No reescribir el historial de commits.
+
+### Justificación
+
+* `0.1.0`:
+    * no hubo versiones publicadas; `0.0.0` era el valor inicial;
+    * hay funcionalidades nuevas (`feat`), que en `0.y.z` suben el componente menor;
+    * no `1.0.0`, porque la API no tiene autenticación, se usa solo en local y su contrato todavía puede cambiar.
+* Versión unificada: la web y la API se desarrollan y verifican juntas, con un único lockfile y un único changelog.
+* Changelog escrito a mano: algunos mensajes del historial no reflejan todo su contenido y no se van a reescribir, así que generarlo desde los commits daría entradas incorrectas.
+* Secciones: solo `Added` y `Security`. Al no haber una versión anterior, no hay nada que listar en `Changed`, `Fixed` ni `Removed`; por eso la corrección de V2 (validación del `Host`) aparece en `Security`.
+
+### Cambios
+
+* Versión:
+    * `npm version 0.1.0 --workspaces --include-workspace-root --no-git-tag-version` actualizó los tres `package.json` y las 4 entradas propias de `package-lock.json`, sin crear commits ni tags;
+    * el comando reescribió `"workspaces"` en varias líneas; se restauró el formato original en una línea;
+    * `info.version: 0.1.0` en `docs/openapi.yaml`.
+* `CHANGELOG.md`, nuevo: `[Unreleased]` con `Added` (API de pedidos, persistencia y stock, catálogo, OpenAPI, pruebas, `calcularTotal`, documentación) y `Security` (validación del `Host`, escucha local sin autenticación, datos del comprador y errores).
+* README: versión, Semantic Versioning y enlace al changelog; `CHANGELOG.md` en el árbol de estructura.
+* `AGENTS.md` y `.github/copilot-instructions.md`:
+    * Conventional Commits con formato, tipos, un cambio lógico por commit, `BREAKING CHANGE:` y sin reescribir commits publicados;
+    * cada cambio notable agrega una entrada en `[Unreleased]`;
+    * versión única igual a `info.version` del OpenAPI;
+    * cambiar la versión, fechar el changelog, crear tags o publicar releases requiere autorización explícita.
+
+### Verificación
+
+| Verificación | Resultado |
+|---|---|
+| Consistencia de versiones | `0.1.0` en los tres `package.json`, en las 4 entradas propias del lockfile y en `docs/openapi.yaml` |
+| Dependencias | El lockfile solo cambió en la versión de la raíz, `web` y `api`. El árbol de `npm ls --all` tiene los mismos 406 nodos y versiones que antes. |
+| `npm ci` | El primer intento falló con `EPERM` al borrar `node_modules/@esbuild/win32-x64/esbuild.exe`, bloqueado en Windows. No quedaba ningún proceso que lo usara; el segundo intento terminó bien: 198 paquetes, 0 vulnerabilidades. |
+| `npm run check` | Correcto: web 12/12, API 131/131, compilación y `{ "valid": true }` |
+| `npm run test:integration --workspace api` | 96/96 |
+| `npm audit` | 0 vulnerabilidades |
+| Comportamiento de producción | Sin cambios en `api/src`, `web/src`, migraciones ni configuración. Ningún código lee la versión, y los `dist/` no la contienen. |
+| Tags y releases | No se crearon |
+
 ## Limitaciones pendientes
 
 * `GET /api/productos` no tiene autenticación ni límite de peticiones, como el resto de la API.
@@ -493,4 +552,5 @@ No se modificó código de producción ni pruebas.
 * La prueba de contrato no está en `npm run check` porque necesita PostgreSQL; hay que ejecutar `test:integration`.
 * No cubre el `409` por cambio concurrente de estado (D5), que requiere una carrera entre peticiones.
 * El enrutamiento sin distinguir mayúsculas y con barra final se mantiene por decisión; queda documentado, no restringido.
-* Pendientes de M5: ESLint, el pipeline de GitHub Actions y el changelog.
+* Pendientes de M5: ESLint, el pipeline de GitHub Actions, el Pull Request y la publicación de `0.1.0` (fecha en el changelog y tag).
+* `origin/main` no tiene el merge de M4: hay que resolverlo antes de abrir el Pull Request.

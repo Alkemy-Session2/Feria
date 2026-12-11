@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Feria Andina API
-  version: 0.0.0
+  version: 0.1.0
   summary: API local de pedidos y catálogo de productos de Feria Andina.
   description: |
     API REST en JSON (UTF-8) para crear y consultar pedidos de una cooperativa y consultar el catálogo.

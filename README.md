@@ -8,6 +8,8 @@ Monorepo con npm workspaces: una web en React (`web/`) y una API REST en Express
 
 Referencia de la API: `docs/openapi.yaml` (OpenAPI 3.1).
 
+Versión: `0.1.0`, todavía sin publicar. Es la misma para la raíz, `web/` y `api/`, sigue [Semantic Versioning](https://semver.org/lang/es/) y sus cambios se registran en [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Requisitos
 
 | Herramienta | Versión |
@@ -306,6 +308,7 @@ Los resultados y la cobertura de cada módulo están en `docs/modulo4/` y `docs/
 │   └── modulo5/               Contrato del catálogo y bitácora
 ├── .agents/skills/            nuevo-endpoint, debug-error y refactor-seguro
 ├── AGENTS.md                  Convenciones, seguridad y alcance (también para CLAUDE.md)
+├── CHANGELOG.md               Cambios notables por versión (Keep a Changelog)
 └── package.json               Workspaces y scripts de la raíz
 ```
 
