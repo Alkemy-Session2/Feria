@@ -848,6 +848,46 @@ Pasar los cambios de `[Unreleased]` a `[0.1.0] - 2026-12-11`. El 11 de diciembre
 | `npm run check` | Correcto: lint, typecheck, web 12/12, API 131/131, build y `"valid": true` |
 | Tags y releases | No se crearon. La versión `0.1.0` no está publicada. |
 
+Esta tabla refleja el estado al preparar la versión. Los cambios de este paso se registraron en el commit `f8a4823 chore(release): finalize changelog for version 0.1.0`, el décimo del Pull Request #1. La publicación posterior se registra en el Paso 15.
+
+## Paso 15: merge, tag y publicación de `v0.1.0`
+
+Actualización documental posterior a la publicación de `v0.1.0`. Las operaciones de Git y de GitHub (merge, tag y release) las hizo el equipo manualmente. Esta sección solo las registra, a partir de los datos que confirmó el equipo, del repositorio local después de `git fetch origin --tags` y de las páginas públicas de GitHub. No se modificó código, dependencias, versiones, changelog ni workflows.
+
+### Pipeline final
+
+| Commit | Resultado | Duración | Enlace |
+|---|---|---|---|
+| `f8a4823` | Éxito; evento `pull_request` | Job «Verificar» 29 s; ejecución completa 31 s | https://github.com/Alkemy-Session2/Feria/actions/runs/48705480811 |
+
+### Merge del Pull Request #1
+
+* Estado: integrado en `main`. Según la página del Pull Request, JoaquinZerpa integró los 10 commits de `feature/m5-automatizacion` el 11 de diciembre de 2026, con «1 check passed».
+* Commit de integración: `b0cd1ff2cefe710ec583043f41232ef8d75890fa`, con el mensaje `feat: complete M5 development automation and CI`.
+    * Es un merge commit con dos padres: `cb21177` (el `main` anterior) y `f8a4823` (el último commit de la rama).
+    * Los commits de la rama, incluidos `cfc200c` y `da440b0` de la demostración RED/GREEN, se conservan en el historial.
+    * Después de `git fetch`, `main` local coincide con `origin/main` (`0 0` en `rev-list`).
+* El título del Pull Request sigue siendo «Feature/m5 automatizacion», pero el mensaje del commit de integración sigue Conventional Commits.
+* Revisiones: la página del Pull Request indica «No reviews». No hay registro de una revisión ni de una aprobación de otra persona.
+
+### Tag y release
+
+* Tag anotado `v0.1.0`, que apunta a `b0cd1ff`. Fecha del tag: 2026-12-11. Mensaje: «Feria Andina v0.1.0». Verificado en local con `git for-each-ref`.
+* Release «Feria Andina v0.1.0», publicada el 2026-12-11 por JoaquinZerpa: https://github.com/Alkemy-Session2/Feria/releases/tag/v0.1.0
+* Tipo: Pre-release, porque el proyecto todavía no está preparado para producción. La API no tiene autenticación y solo debe usarse en local. Las notas de la release lo indican.
+* Coincide con lo ya registrado:
+    * `CHANGELOG.md` tiene `[0.1.0] - 2026-12-11` y los enlaces de comparación con `v0.1.0`, que ahora tienen destino;
+    * la versión es `0.1.0` en los `package.json`, el lockfile y `docs/openapi.yaml`.
+
+### Tareas de M5 completadas
+
+| Tarea | Estado | Evidencia |
+|---|---|---|
+| Ejecutar el pipeline en GitHub | Completada | Ejecuciones de los Pasos 12, 14 y 15 |
+| Demostración RED/GREEN | Completada | Paso 12 |
+| Merge del Pull Request #1 | Completada | Commit `b0cd1ff` |
+| Publicar `0.1.0` (tag `v0.1.0` y release) | Completada, como Pre-release | Tag anotado y release |
+
 ## Limitaciones pendientes
 
 * `GET /api/productos` no tiene autenticación ni límite de peticiones, como el resto de la API.
@@ -857,11 +897,30 @@ Pasar los cambios de `[Unreleased]` a `[0.1.0] - 2026-12-11`. El 11 de diciembre
 * La prueba de contrato no está en `npm run check` porque necesita PostgreSQL; hay que ejecutar `test:integration`.
 * No cubre el `409` por cambio concurrente de estado (D5), que requiere una carrera entre peticiones.
 * El enrutamiento sin distinguir mayúsculas y con barra final se mantiene por decisión; queda documentado, no restringido.
-* Pendientes de M5:
-    * proteger `main` exigiendo el estado `Verificar` y verificarlo; sin esa evidencia no se puede afirmar que un fallo bloquee el merge;
-    * el título del Pull Request #1 («Feature/m5 automatizacion») no sigue Conventional Commits, y su descripción no tiene la sección «Evidencias de verificación» y todavía presenta RED/GREEN como pendiente: actualizarlos es una decisión de la persona autora;
-    * revisión y aprobación humana del Pull Request #1 y su merge;
-    * publicar `0.1.0` (tag `v0.1.0` y release), con autorización; la versión ya tiene fecha prevista en el changelog, pero no está publicada.
+* Pendientes después de M5:
+    * protección de `main`: no hay evidencia de que esté configurada ni de que exija el estado `Verificar`. No se puede afirmar que un fallo del pipeline bloquee el merge;
+    * revisión humana cruzada: el Pull Request #1 se integró sin revisiones registradas («No reviews»). Exigir la aprobación de otra persona antes del merge sigue pendiente;
+    * el título del Pull Request #1 no sigue Conventional Commits. No afecta al historial, porque el commit de integración sí lo sigue. No se volvió a verificar si la descripción se actualizó con las evidencias RED/GREEN.
+* Completados en M5, según el Paso 15: ejecutar el pipeline en GitHub, la demostración RED/GREEN, el merge del Pull Request #1 y la publicación de `v0.1.0` como Pre-release.
 * El CI solo ejecuta Node.js 22.x; las versiones 24 y 26 admitidas por `engines` no se verifican en el pipeline.
 * Solo `describir-pr` se puede invocar con `/` en Claude Code; las otras skills no tienen registro en `.claude/skills/`.
 * TypeScript 6.0.3 convive con TypeScript 7 hasta que typescript-eslint admita una versión estable de TypeScript 7.
+
+## Enlaces de entrega
+
+| Entregable | Enlace o referencia |
+|---|---|
+| Pull Request #1 (integrado) | https://github.com/Alkemy-Session2/Feria/pull/1 |
+| Commit de integración en `main` | `b0cd1ff2cefe710ec583043f41232ef8d75890fa` |
+| Release `v0.1.0` (Pre-release, 2026-12-11) | https://github.com/Alkemy-Session2/Feria/releases/tag/v0.1.0 |
+| Pipeline GREEN inicial (`7f5cb24`) | https://github.com/Alkemy-Session2/Feria/actions/runs/48703421491 |
+| Pipeline RED (`cfc200c`) | https://github.com/Alkemy-Session2/Feria/actions/runs/48704001688 |
+| Pipeline GREEN (`da440b0`) | https://github.com/Alkemy-Session2/Feria/actions/runs/48704286745 |
+| Pipeline final aprobado (`f8a4823`) | https://github.com/Alkemy-Session2/Feria/actions/runs/48705480811 |
+| Workflow de CI | `.github/workflows/ci.yml` |
+| Especificación OpenAPI | `docs/openapi.yaml` |
+| Contrato del catálogo | `docs/modulo5/api-productos.md` |
+| Changelog | `CHANGELOG.md` |
+| Skill de descripción de Pull Requests | `.agents/skills/describir-pr/SKILL.md` |
+
+Esta bitácora se actualizó después de publicar `v0.1.0`. El Paso 15, los cambios en «Limitaciones pendientes» y esta sección no forman parte del contenido de ese tag.
