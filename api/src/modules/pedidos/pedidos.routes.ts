@@ -13,12 +13,13 @@ const jsonParser = express.json({ limit: '100kb', strict: false, inflate: false 
  * `limiteCreacion` (límite por origen de conexión, D-15) se aplica solo a la creación, antes de
  * `requireJson` y del parser.
  */
-export function createPedidosRouter(controller: PedidosController, limiteCreacion: RequestHandler): Router {
+export function createPedidosRouter(controller: PedidosController, limiteCreacion: RequestHandler, privada: RequestHandler[]): Router {
   const router = Router();
 
   router.post(RUTA_PEDIDOS, limiteCreacion, requireJson, jsonParser, controller.crear);
-  router.get(`${RUTA_PEDIDOS}/:id`, controller.obtener);
-  router.patch(`${RUTA_PEDIDOS}/:id/estado`, requireJson, jsonParser, controller.cambiarEstado);
+  router.get(RUTA_PEDIDOS, ...privada, controller.listar);
+  router.get(`${RUTA_PEDIDOS}/:id`, ...privada, controller.obtener);
+  router.patch(`${RUTA_PEDIDOS}/:id/estado`, ...privada, requireJson, jsonParser, controller.cambiarEstado);
 
   return router;
 }

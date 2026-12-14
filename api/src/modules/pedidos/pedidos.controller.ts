@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { pedidoARespuesta } from './pedido.mapper.js';
-import { validarCambioEstado, validarCrearPedido, validarIdPedido } from './pedidos.schemas.js';
+import { obtenerSesion } from '../auth/sesion.middleware.js';
+import { validarFiltroPedidos, validarCambioEstado, validarCrearPedido, validarIdPedido } from './pedidos.schemas.js';
 import type { PedidosService } from './pedidos.service.js';
 
 /** Prefijo del recurso. También forma el encabezado `Location`. */
@@ -8,6 +9,7 @@ export const RUTA_PEDIDOS = '/api/pedidos';
 
 export interface PedidosController {
   crear(req: Request, res: Response): Promise<void>;
+  listar(req: Request, res: Response): Promise<void>;
   obtener(req: Request, res: Response): Promise<void>;
   cambiarEstado(req: Request, res: Response): Promise<void>;
 }
@@ -27,17 +29,32 @@ export function createPedidosController(service: PedidosService): PedidosControl
         .json({ data: pedidoARespuesta(pedido) });
     },
 
+    async listar(req, res) {
+      const { data, paginacion } = await service.listar(obtenerSesion(res).cooperativaId, validarFiltroPedidos(req.query));
+      res.json({
+        data: data.map(({ id, estado, totalCentavos, cantidadLineas, creadoEn, actualizadoEn }) => ({
+          id, estado, totalCentavos, moneda: 'ARS', cantidadLineas, creadoEn, actualizadoEn,
+        })),
+        paginacion,
+      });
+    },
+
     async obtener(req, res) {
       const id = validarIdPedido(req.params);
-      const pedido = await service.obtenerPedido(id);
+      const pedido = await service.obtenerPedido(id, obtenerSesion(res).cooperativaId);
 
-      res.status(200).json({ data: pedidoARespuesta(pedido) });
+      res.json({
+        data: {
+          ...pedidoARespuesta(pedido),
+          comprador: { nombre: pedido.compradorNombre, contacto: pedido.compradorContacto },
+        },
+      });
     },
 
     async cambiarEstado(req, res) {
       const id = validarIdPedido(req.params);
       const { estado } = validarCambioEstado(req.body);
-      const pedido = await service.cambiarEstado(id, estado);
+      const pedido = await service.cambiarEstado(id, estado, obtenerSesion(res).cooperativaId);
 
       res.status(200).json({ data: pedidoARespuesta(pedido) });
     },

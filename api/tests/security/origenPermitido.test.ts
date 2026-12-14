@@ -7,8 +7,9 @@ import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/co
 import type { Pedido } from '../../src/modules/pedidos/pedido.model.js';
 import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
+import { gestionSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
-import { dependenciasAuthSinUso } from '../support/autenticacion.js';
+import { conSesionDePrueba, cookiePrueba } from '../support/autenticacion.js';
 
 /*
  * CSRF (D-11, sección 3 del diseño de autenticación): todo método distinto de GET, HEAD y OPTIONS
@@ -60,6 +61,7 @@ const CUERPO_PEDIDO = JSON.stringify(cuerpoPedido);
 function crearEscenario(origenesPermitidos: readonly string[] = ORIGENES_PERMITIDOS_PREDETERMINADOS) {
   const repositorio = {
     crear: mock.fn<PedidosRepository['crear']>(async (): Promise<ResultadoCrearPedido> => ({ tipo: 'creado', pedido })),
+    listar: async () => [],
     buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(async () => pedido),
     actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(
       async (): Promise<ResultadoCambioEstado> => ({ tipo: 'actualizado', pedido: { ...pedido, estado: 'confirmado' } }),
@@ -68,7 +70,7 @@ function crearEscenario(origenesPermitidos: readonly string[] = ORIGENES_PERMITI
       async (): Promise<ResultadoCambioEstado> => ({ tipo: 'actualizado', pedido: { ...pedido, estado: 'cancelado' } }),
     ),
   };
-  const productos = { listarCatalogo: mock.fn<ProductosRepository['listarCatalogo']>(async () => []) };
+  const productos = { ...gestionSinUso, listarCatalogo: mock.fn<ProductosRepository['listarCatalogo']>(async () => []) };
   // `now` y `generateId` solo se usan dentro del service, después del controlador.
   const now = mock.fn(() => AHORA);
   const generateId = mock.fn(() => PEDIDO_ID);
@@ -79,7 +81,7 @@ function crearEscenario(origenesPermitidos: readonly string[] = ORIGENES_PERMITI
     generateId,
     origenesPermitidos,
     limitadores: crearLimitadoresDePrueba(),
-    ...dependenciasAuthSinUso(),
+    ...conSesionDePrueba(COOPERATIVA_ID),
   });
   const llamadasALaPersistencia = (): number => repositorio.crear.mock.callCount()
     + repositorio.buscarPorId.mock.callCount()
@@ -172,7 +174,7 @@ describe('Métodos exentos: GET, HEAD y OPTIONS no se evalúan', () => {
     test(`${metodo.toUpperCase()} con un Origin ajeno y Sec-Fetch-Site cross-site responde 200`, async () => {
       const { app } = crearEscenario();
 
-      const respuesta = await request(app)[metodo](RUTA_PEDIDO)
+      const respuesta = await request(app)[metodo](RUTA_PEDIDO).set('Cookie', cookiePrueba)
         .set('Origin', ORIGEN_AJENO)
         .set('Sec-Fetch-Site', 'cross-site');
 
@@ -184,7 +186,7 @@ describe('Métodos exentos: GET, HEAD y OPTIONS no se evalúan', () => {
     const { app } = crearEscenario();
     const puerto = await escuchar(context, app);
 
-    const respuesta = await enviarCrudo(puerto, 'GET', RUTA_PEDIDO, [`Origin: ${ORIGEN_AJENO}`, `Origin: ${ORIGEN_WEB}`]);
+    const respuesta = await enviarCrudo(puerto, 'GET', RUTA_PEDIDO, [`Cookie: ${cookiePrueba}`, `Origin: ${ORIGEN_AJENO}`, `Origin: ${ORIGEN_WEB}`]);
 
     assert.equal(respuesta.status, 200);
   });
@@ -205,7 +207,7 @@ describe('Origen permitido: la petición sigue su curso', () => {
   test('PATCH con un origen permitido cambia el estado', async () => {
     const { app, repositorio } = crearEscenario();
 
-    const respuesta = await request(app).patch(RUTA_ESTADO).set('Origin', ORIGEN_WEB)
+    const respuesta = await request(app).patch(RUTA_ESTADO).set('Cookie', cookiePrueba).set('Origin', ORIGEN_WEB)
       .set('Content-Type', 'application/json').send({ estado: 'confirmado' });
 
     assert.equal(respuesta.status, 200);
@@ -268,7 +270,7 @@ describe('Origin no permitido: 403 ORIGIN_NOT_ALLOWED sin normalizar', () => {
   test('PATCH con un origen ajeno no cambia el estado', async () => {
     const escenario = crearEscenario();
 
-    const respuesta = await request(escenario.app).patch(RUTA_ESTADO).set('Origin', ORIGEN_AJENO)
+    const respuesta = await request(escenario.app).patch(RUTA_ESTADO).set('Cookie', cookiePrueba).set('Origin', ORIGEN_AJENO)
       .set('Content-Type', 'application/json').send({ estado: 'cancelado' });
 
     assertRechazoPorOrigen(respuesta.status, respuesta.text, escenario, respuesta.headers);
@@ -470,6 +472,7 @@ describe('Integración con Express: orden de los middlewares', () => {
     const puerto = await escuchar(context, app);
 
     const respuesta = await enviarCrudo(puerto, 'PATCH', RUTA_ESTADO, [
+      `Cookie: ${cookiePrueba}`,
       'User-Agent: PostmanRuntime/7.43.0',
       'Accept: */*',
       'Postman-Token: 00000000-0000-4000-8000-000000000000',

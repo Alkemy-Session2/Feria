@@ -1,0 +1,5 @@
+function sinUso(): never {
+  throw new Error('La prueba no usa esta operación del repositorio.');
+}
+
+export const gestionSinUso = { crear: sinUso, editar: sinUso, listarPropios: sinUso, listarCooperativas: sinUso };

@@ -1,41 +1,16 @@
 import * as z from 'zod';
 import { FORMATO_UUID, validar } from '../../shared/validation.js';
+import { camposPagina, parametro, SIN_NOMBRES_CONOCIDOS } from '../../shared/paginacion.js';
 
-export const LIMITE_PREDETERMINADO = 20;
-export const LIMITE_MAXIMO = 100;
-
+export { LIMITE_PREDETERMINADO, LIMITE_MAXIMO } from '../../shared/paginacion.js';
 const MENSAJE_UUID = 'Debe ser un UUID válido.';
-const MENSAJE_LIMITE = 'Debe ser un entero entre 1 y 100.';
-const MENSAJE_DESPLAZAMIENTO = 'Debe ser un entero entre 0 y 9007199254740991.';
-
-/** Solo dígitos, sin signo, espacios, decimales, exponentes ni ceros a la izquierda. */
-const ENTERO_DECIMAL = /^(?:0|[1-9][0-9]*)$/;
-
-/** Ningún parámetro desconocido se informa por su nombre, que puede ser arbitrario. */
-const SIN_NOMBRES_CONOCIDOS: ReadonlySet<string> = new Set();
-
-/**
- * Parámetro de texto único. Si se repite en la query string, Express lo entrega como lista
- * y se rechaza con un mensaje propio.
- */
-function parametro(mensaje: string) {
-  return z.string({ error: (issue) => (Array.isArray(issue.input) ? 'No puede repetirse.' : mensaje) });
-}
-
-function entero(mensaje: string, minimo: number, maximo: number) {
-  return parametro(mensaje)
-    .regex(ENTERO_DECIMAL, { error: mensaje })
-    .transform(Number)
-    .refine((valor) => Number.isSafeInteger(valor) && valor >= minimo && valor <= maximo, { error: mensaje });
-}
 
 const filtroCatalogoSchema = z.strictObject({
   cooperativaId: parametro(MENSAJE_UUID)
     .regex(FORMATO_UUID, { error: MENSAJE_UUID })
     .toLowerCase()
     .optional(),
-  limite: entero(MENSAJE_LIMITE, 1, LIMITE_MAXIMO).optional(),
-  desplazamiento: entero(MENSAJE_DESPLAZAMIENTO, 0, Number.MAX_SAFE_INTEGER).optional(),
+  ...camposPagina,
 });
 
 /** Query validada de `GET /api/productos`, con los valores predeterminados aplicados. */
@@ -55,7 +30,55 @@ export function validarFiltroCatalogo(query: unknown): FiltroCatalogo {
 
   return {
     cooperativaId: filtro.cooperativaId ?? null,
-    limite: filtro.limite ?? LIMITE_PREDETERMINADO,
-    desplazamiento: filtro.desplazamiento ?? 0,
+    limite: filtro.limite,
+    desplazamiento: filtro.desplazamiento,
   };
+}
+
+const pagina = z.strictObject(camposPagina);
+const identificador = z.strictObject({ id: z.string().regex(FORMATO_UUID, MENSAJE_UUID).toLowerCase() });
+const campos = {
+  nombre: z.string().trim().refine((nombre) => {
+    const longitud = [...nombre].length;
+    return longitud > 0 && longitud <= 100 && !/[\p{Cc}\p{Cs}]/u.test(nombre);
+  }),
+  precioCentavos: z.int().positive(),
+  descuentoPb: z.int().min(0).max(10000),
+  stock: z.int().min(0).max(1_000_000_000),
+  activo: z.boolean(),
+};
+const crear = z.strictObject({
+  ...campos,
+  descuentoPb: campos.descuentoPb.default(0),
+  activo: campos.activo.default(true),
+});
+const editar = z.strictObject(campos).partial().extend({
+  version: z.int().positive().max(2147483647),
+}).refine((datos) => Object.keys(datos).length > 1, {
+  path: ['version'], error: 'Debe incluir al menos un campo para modificar.',
+});
+
+export type AltaProducto = z.output<typeof crear>;
+export type EdicionProducto = z.output<typeof editar>;
+
+export function validarPaginaProductos(query: unknown) {
+  return validar(pagina, query, SIN_NOMBRES_CONOCIDOS, 'query');
+}
+
+export function validarIdProducto(params: unknown) {
+  return validar(identificador, params, SIN_NOMBRES_CONOCIDOS).id;
+}
+
+export function validarAltaProducto(body: unknown) {
+  return validar(crear, body, SIN_NOMBRES_CONOCIDOS);
+}
+
+export function validarEdicionProducto(body: unknown) {
+  return validar(editar, body, SIN_NOMBRES_CONOCIDOS);
+}
+
+const consultaCooperativas = z.strictObject({});
+
+export function validarConsultaCooperativas(query: unknown) {
+  validar(consultaCooperativas, query, SIN_NOMBRES_CONOCIDOS, 'query');
 }

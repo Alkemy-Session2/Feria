@@ -9,7 +9,7 @@ export interface LineaPedidoRespuesta {
   cantidad: number;
 }
 
-/** Representación pública del pedido, igual en POST, GET y PATCH. No incluye datos del comprador. */
+/** Representación pública del pedido, común a POST, GET y PATCH. No incluye datos del comprador. */
 export interface PedidoRespuesta {
   id: string;
   cooperativaId: string;

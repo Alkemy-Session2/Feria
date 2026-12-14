@@ -6,6 +6,7 @@ import type {
   ResultadoCambioEstado,
 } from '../../../modules/pedidos/pedidos.repository.js';
 import type { Producto } from '../../../modules/productos/producto.model.js';
+import { enTransaccion } from './transaccion.js';
 import { aEnteroSeguro } from './enteros.js';
 
 /*
@@ -100,33 +101,6 @@ function aPedido(fila: FilaPedido, lineas: readonly FilaLinea[]): Pedido {
   };
 }
 
-/**
- * Ejecuta `operacion` dentro de una transacción con un único cliente del pool.
- * Ante cualquier error hace ROLLBACK y propaga el error original. Si el ROLLBACK
- * también falla, el cliente se descarta en lugar de volver al pool.
- */
-async function enTransaccion<T>(pool: pg.Pool, operacion: (cliente: pg.PoolClient) => Promise<T>): Promise<T> {
-  const cliente = await pool.connect();
-  let clienteRoto = false;
-
-  try {
-    await cliente.query('BEGIN');
-    const resultado = await operacion(cliente);
-    await cliente.query('COMMIT');
-    return resultado;
-  } catch (error) {
-    try {
-      await cliente.query('ROLLBACK');
-    } catch {
-      clienteRoto = true;
-    }
-
-    throw error;
-  } finally {
-    cliente.release(clienteRoto);
-  }
-}
-
 /** Columnas paralelas de las líneas para `unnest`, en el orden del array (que define `posicion`). */
 interface ColumnasDeLineas {
   ids: string[];
@@ -210,7 +184,7 @@ async function insertarLineas(cliente: pg.PoolClient, pedidoId: string, columnas
 async function descontarStock(cliente: pg.PoolClient, columnas: ColumnasDeLineas, actualizadoEn: Date): Promise<void> {
   const descuento = await cliente.query(
     `UPDATE productos AS producto
-           SET stock = producto.stock - linea.cantidad, actualizado_en = $3
+           SET stock = producto.stock - linea.cantidad, version = producto.version + 1, actualizado_en = $3
            FROM unnest($1::uuid[], $2::bigint[]) AS linea(producto_id, cantidad)
            WHERE producto.id = linea.producto_id AND producto.stock >= linea.cantidad`,
     [columnas.productoIds, columnas.cantidades, actualizadoEn],
@@ -269,20 +243,41 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
       });
     },
 
-    async buscarPorId(id) {
-      const { rows } = await pool.query<FilaPedido>(`SELECT ${COLUMNAS_PEDIDO} FROM pedidos WHERE id = $1`, [id]);
+    async listar(cooperativaId, { limite, desplazamiento, estado }) {
+      const { rows } = await pool.query<Pick<FilaPedido, 'id' | 'estado' | 'total_centavos' | 'creado_en' | 'actualizado_en'> & {
+        cantidad_lineas: number;
+      }>(
+        `SELECT p.id, p.estado, p.total_centavos, p.creado_en, p.actualizado_en,
+                (SELECT count(*)::integer FROM lineas_pedido l WHERE l.pedido_id = p.id) AS cantidad_lineas
+         FROM pedidos p
+         WHERE p.cooperativa_id = $1 AND ($2::text IS NULL OR p.estado = $2)
+         ORDER BY p.creado_en DESC, p.id LIMIT $3 OFFSET $4`,
+        [cooperativaId, estado ?? null, limite, desplazamiento],
+      );
+      return rows.map((fila) => ({
+        id: fila.id,
+        estado: fila.estado,
+        totalCentavos: aEnteroSeguro(fila.total_centavos),
+        cantidadLineas: fila.cantidad_lineas,
+        creadoEn: fila.creado_en,
+        actualizadoEn: fila.actualizado_en,
+      }));
+    },
+
+    async buscarPorId(id, cooperativaId) {
+      const { rows } = await pool.query<FilaPedido>(`SELECT ${COLUMNAS_PEDIDO} FROM pedidos WHERE id = $1 AND cooperativa_id = $2`, [id, cooperativaId]);
       const fila = rows[0];
 
       // Las líneas no cambian después de crear el pedido (R10): no hace falta leerlas en la misma transacción.
       return fila === undefined ? null : aPedido(fila, await leerLineas(pool, id));
     },
 
-    async actualizarEstado(id, estadoEsperado, estadoNuevo, actualizadoEn): Promise<ResultadoCambioEstado> {
+    async actualizarEstado(id, estadoEsperado, estadoNuevo, actualizadoEn, cooperativaId): Promise<ResultadoCambioEstado> {
       const { rows } = await pool.query<FilaPedido>(
         `UPDATE pedidos SET estado = $3, actualizado_en = $4
-         WHERE id = $1 AND estado = $2
+         WHERE id = $1 AND estado = $2 AND cooperativa_id = $5
          RETURNING ${COLUMNAS_PEDIDO}`,
-        [id, estadoEsperado, estadoNuevo, actualizadoEn],
+        [id, estadoEsperado, estadoNuevo, actualizadoEn, cooperativaId],
       );
       const fila = rows[0];
 
@@ -291,15 +286,15 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
         : { tipo: 'actualizado', pedido: aPedido(fila, await leerLineas(pool, id)) };
     },
 
-    cancelar(id, estadoEsperado, actualizadoEn) {
+    cancelar(id, estadoEsperado, actualizadoEn, cooperativaId) {
       return enTransaccion(pool, async (cliente): Promise<ResultadoCambioEstado> => {
         // El UPDATE condicional bloquea el pedido. Solo un pedido no cancelado ni entregado puede
         // pasar a cancelado, así que el stock se repone una única vez aunque haya peticiones simultáneas.
         const { rows } = await cliente.query<FilaPedido>(
           `UPDATE pedidos SET estado = 'cancelado', actualizado_en = $3
-           WHERE id = $1 AND estado = $2 AND estado IN ('pendiente', 'confirmado')
+           WHERE id = $1 AND estado = $2 AND estado IN ('pendiente', 'confirmado') AND cooperativa_id = $4
            RETURNING ${COLUMNAS_PEDIDO}`,
-          [id, estadoEsperado, actualizadoEn],
+          [id, estadoEsperado, actualizadoEn, cooperativaId],
         );
         const fila = rows[0];
 
@@ -311,16 +306,19 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
 
         // Bloquear los productos en el mismo orden que la creación antes de modificarlos.
         await cliente.query(
-          'SELECT id FROM productos WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
-          [lineas.map((linea) => linea.producto_id)],
+          'SELECT id FROM productos WHERE id = ANY($1::uuid[]) AND cooperativa_id = $2 ORDER BY id FOR UPDATE',
+          [lineas.map((linea) => linea.producto_id), cooperativaId],
         );
-        await cliente.query(
+        const reposicion = await cliente.query(
           `UPDATE productos AS producto
-           SET stock = producto.stock + linea.cantidad, actualizado_en = $2
+           SET stock = producto.stock + linea.cantidad, version = producto.version + 1, actualizado_en = $2
            FROM lineas_pedido AS linea
-           WHERE linea.pedido_id = $1 AND producto.id = linea.producto_id`,
-          [id, actualizadoEn],
+           WHERE linea.pedido_id = $1 AND producto.id = linea.producto_id AND producto.cooperativa_id = $3`,
+          [id, actualizadoEn, cooperativaId],
         );
+        if (reposicion.rowCount !== lineas.length) {
+          throw new Error('No se pudo reponer todo el stock del pedido.');
+        }
 
         return { tipo: 'actualizado', pedido: aPedido(fila, lineas) };
       });

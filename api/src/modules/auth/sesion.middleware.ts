@@ -19,12 +19,13 @@ export interface CargarSesionDependencies {
  * Carga la sesión desde la cookie, si hay una vigente: lee solo la cookie configurada (ausente,
  * vacía, inválida o repetida equivale a no tener sesión), busca el SHA-256 del token y comprueba en
  * PostgreSQL el vencimiento y que el usuario siga activo. No responde por sí mismo: sin sesión,
- * sigue sin ella. La identidad sale siempre de la base, nunca de la petición.
+ * sigue sin ella. Las respuestas privadas no se almacenan en caché. La identidad sale siempre de la base, nunca de la petición.
  */
 export function crearCargarSesion(dependencies: CargarSesionDependencies): RequestHandler {
   const nombre = nombreCookieSesion(dependencies.sesionCookieSegura);
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    res.setHeader('Cache-Control', 'no-store');
     const token = leerTokenDeSesion(req.headers.cookie, nombre);
 
     if (token !== undefined) {

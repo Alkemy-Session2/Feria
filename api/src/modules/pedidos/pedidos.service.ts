@@ -2,8 +2,9 @@ import { AppError } from '../../shared/errors/AppError.js';
 import type { Producto } from '../productos/producto.model.js';
 import { calcularTotalCentavos } from './pedido.calculation.js';
 import { puedeTransicionar, type EstadoPedido, type LineaPedido, type Pedido } from './pedido.model.js';
-import type { CatalogoBloqueado, PedidosRepository } from './pedidos.repository.js';
-import type { CrearPedidoDto } from './pedidos.schemas.js';
+import type { CatalogoBloqueado, PedidosRepository, ResumenPedido } from './pedidos.repository.js';
+import { paginar, type Pagina } from '../../shared/paginacion.js';
+import type { CrearPedidoDto, FiltroPedidos } from './pedidos.schemas.js';
 
 export interface PedidosServiceDependencies {
   readonly pedidosRepository: PedidosRepository;
@@ -15,8 +16,9 @@ export interface PedidosServiceDependencies {
 
 export interface PedidosService {
   crearPedido(dto: CrearPedidoDto): Promise<Pedido>;
-  obtenerPedido(id: string): Promise<Pedido>;
-  cambiarEstado(id: string, estadoNuevo: EstadoPedido): Promise<Pedido>;
+  listar(cooperativaId: string, filtro: FiltroPedidos): Promise<Pagina<ResumenPedido>>;
+  obtenerPedido(id: string, cooperativaId: string): Promise<Pedido>;
+  cambiarEstado(id: string, estadoNuevo: EstadoPedido, cooperativaId: string): Promise<Pedido>;
 }
 
 function comprobarSinDuplicados(dto: CrearPedidoDto): void {
@@ -55,10 +57,10 @@ function productosDeLasLineas(dto: CrearPedidoDto, catalogo: CatalogoBloqueado):
 
 /** Crea el service de pedidos con las reglas R1 a R11 y R13. No depende de Express ni de la persistencia. */
 export function createPedidosService({ pedidosRepository, now, generateId }: PedidosServiceDependencies): PedidosService {
-  async function buscarExistente(id: string): Promise<Pedido> {
-    const pedido = await pedidosRepository.buscarPorId(id);
+  async function buscarExistente(id: string, cooperativaId: string): Promise<Pedido> {
+    const pedido = await pedidosRepository.buscarPorId(id, cooperativaId);
 
-    if (pedido === null) {
+    if (pedido === null || pedido.cooperativaId !== cooperativaId) {
       throw new AppError('ORDER_NOT_FOUND');
     }
 
@@ -111,12 +113,17 @@ export function createPedidosService({ pedidosRepository, now, generateId }: Ped
       return resultado.pedido;
     },
 
-    obtenerPedido(id) {
-      return buscarExistente(id);
+    async listar(cooperativaId, filtro) {
+      const filas = await pedidosRepository.listar(cooperativaId, { ...filtro, limite: filtro.limite + 1 });
+      return paginar(filas, filtro);
     },
 
-    async cambiarEstado(id, estadoNuevo) {
-      const pedido = await buscarExistente(id);
+    obtenerPedido(id, cooperativaId) {
+      return buscarExistente(id, cooperativaId);
+    },
+
+    async cambiarEstado(id, estadoNuevo, cooperativaId) {
+      const pedido = await buscarExistente(id, cooperativaId);
 
       if (!puedeTransicionar(pedido.estado, estadoNuevo)) {
         throw new AppError('INVALID_STATE_TRANSITION', {
@@ -126,8 +133,8 @@ export function createPedidosService({ pedidosRepository, now, generateId }: Ped
 
       // R10: solo cambian el estado y `actualizadoEn`; cancelar además repone el stock.
       const resultado = estadoNuevo === 'cancelado'
-        ? await pedidosRepository.cancelar(id, pedido.estado, now())
-        : await pedidosRepository.actualizarEstado(id, pedido.estado, estadoNuevo, now());
+        ? await pedidosRepository.cancelar(id, pedido.estado, now(), cooperativaId)
+        : await pedidosRepository.actualizarEstado(id, pedido.estado, estadoNuevo, now(), cooperativaId);
 
       if (resultado.tipo === 'estadoCambiado') {
         throw new AppError('INVALID_STATE_TRANSITION', {

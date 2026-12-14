@@ -1,11 +1,14 @@
 /**
- * Códigos técnicos de error de la API: catálogo de M2 más `INSUFFICIENT_STOCK`, `HOST_NOT_ALLOWED` y los
+ * Códigos técnicos de error de la API: gestión de productos, catálogo de M2 más `INSUFFICIENT_STOCK`, `HOST_NOT_ALLOWED` y los
  * de autenticación (`AUTHENTICATION_REQUIRED`, `INVALID_CREDENTIALS`, `ORIGIN_NOT_ALLOWED`,
  * `TOO_MANY_REQUESTS` y `SERVICE_BUSY`).
  */
 export type ErrorCode =
   | 'INVALID_JSON'
   | 'VALIDATION_ERROR'
+  | 'PRODUCT_NOT_FOUND'
+  | 'PRODUCT_NAME_CONFLICT'
+  | 'PRODUCT_VERSION_CONFLICT'
   | 'ORDER_NOT_FOUND'
   | 'ROUTE_NOT_FOUND'
   | 'INVALID_STATE_TRANSITION'
@@ -35,6 +38,9 @@ export interface ErrorDetail {
 const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   INVALID_JSON: 'El cuerpo de la petición no es JSON válido.',
   VALIDATION_ERROR: 'La petición contiene datos inválidos.',
+  PRODUCT_NOT_FOUND: 'No existe un producto con ese identificador.',
+  PRODUCT_NAME_CONFLICT: 'La cooperativa ya tiene un producto con ese nombre.',
+  PRODUCT_VERSION_CONFLICT: 'El producto cambió desde la última consulta. Volvé a cargarlo.',
   ORDER_NOT_FOUND: 'No existe un pedido con ese identificador.',
   ROUTE_NOT_FOUND: 'La ruta solicitada no existe.',
   INVALID_STATE_TRANSITION: 'La transición de estado no está permitida.',

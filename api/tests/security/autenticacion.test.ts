@@ -12,6 +12,7 @@ import type { ProductosRepository } from '../../src/modules/productos/productos.
 import { AppError } from '../../src/shared/errors/AppError.js';
 import { crearServicioClaves, type ServicioClaves } from '../../src/shared/security/claves.js';
 import type { OpcionesLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
+import { gestionSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 import { cambiarNodeEnv } from '../support/nodeEnv.js';
 
@@ -108,8 +109,8 @@ function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
 const sinPersistencia = (): never => {
   throw new Error('La prueba no usa pedidos ni productos.');
 };
-const pedidosRepository: PedidosRepository = { crear: sinPersistencia, buscarPorId: sinPersistencia, actualizarEstado: sinPersistencia, cancelar: sinPersistencia };
-const productosRepository: ProductosRepository = { listarCatalogo: sinPersistencia };
+const pedidosRepository: PedidosRepository = { crear: sinPersistencia, listar: sinPersistencia, buscarPorId: sinPersistencia, actualizarEstado: sinPersistencia, cancelar: sinPersistencia };
+const productosRepository: ProductosRepository = { ...gestionSinUso, listarCatalogo: sinPersistencia };
 
 interface OpcionesEscenario {
   readonly sesionCookieSegura?: boolean;

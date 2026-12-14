@@ -283,7 +283,7 @@ describe('reversibilidad de la migración', () => {
     const tablasPublicas = await base.tablasDe('public');
 
     try {
-      await base.migrarEnEsquema(esquema, 'up');
+      await base.migrarEnEsquema(esquema, 'up', 4);
       assert.deepEqual(await base.tablasDe(esquema), [...TABLAS_ANTERIORES, ...TABLAS_NUEVAS, 'pgmigrations'].sort());
 
       // Dos pasos: primero 1796860800003 (columna `ciclo`), después esta migración.
@@ -294,7 +294,7 @@ describe('reversibilidad de la migración', () => {
         0,
       );
 
-      await base.migrarEnEsquema(esquema, 'up');
+      await base.migrarEnEsquema(esquema, 'up', 2);
       assert.deepEqual(await base.tablasDe(esquema), [...TABLAS_ANTERIORES, ...TABLAS_NUEVAS, 'pgmigrations'].sort());
       assert.equal(
         await contar(`SELECT count(*) AS total FROM "${esquema}".pgmigrations WHERE name = $1`, [MIGRACION]),

@@ -10,8 +10,9 @@ import type { ProductosRepository } from '../../src/modules/productos/productos.
 import { AppError } from '../../src/shared/errors/AppError.js';
 import { claveDeConexion, CLAVE_CONEXION_DESCONOCIDA, limitePeticiones } from '../../src/shared/middlewares/limitePeticiones.js';
 import type { LimitadorPeticiones, OpcionesLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
+import { gestionSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
-import { dependenciasAuthSinUso } from '../support/autenticacion.js';
+import { conSesionDePrueba, cookiePrueba } from '../support/autenticacion.js';
 
 /*
  * Límite por origen de conexión en POST /api/pedidos (D-15): 20 peticiones cada 15 minutos por
@@ -63,6 +64,7 @@ function crearEscenario(opciones: Partial<OpcionesLimitadorPeticiones> = {}) {
   };
   const repositorio = {
     crear: mock.fn<PedidosRepository['crear']>(async (): Promise<ResultadoCrearPedido> => ({ tipo: 'creado', pedido })),
+    listar: async () => [],
     buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(async () => pedido),
     actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(
       async (): Promise<ResultadoCambioEstado> => ({ tipo: 'actualizado', pedido: { ...pedido, estado: 'confirmado' } }),
@@ -71,7 +73,7 @@ function crearEscenario(opciones: Partial<OpcionesLimitadorPeticiones> = {}) {
       async (): Promise<ResultadoCambioEstado> => ({ tipo: 'actualizado', pedido: { ...pedido, estado: 'cancelado' } }),
     ),
   };
-  const productos = { listarCatalogo: mock.fn<ProductosRepository['listarCatalogo']>(async () => []) };
+  const productos = { ...gestionSinUso, listarCatalogo: mock.fn<ProductosRepository['listarCatalogo']>(async () => []) };
   // `now` y `generateId` solo se usan dentro del service, después del controlador.
   const now = mock.fn(() => AHORA);
   const generateId = mock.fn(() => PEDIDO_ID);
@@ -83,7 +85,7 @@ function crearEscenario(opciones: Partial<OpcionesLimitadorPeticiones> = {}) {
     generateId,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores,
-    ...dependenciasAuthSinUso(),
+    ...conSesionDePrueba(COOPERATIVA_ID),
   });
   const llamadasALaPersistencia = (): number => repositorio.crear.mock.callCount()
     + repositorio.buscarPorId.mock.callCount()
@@ -219,12 +221,12 @@ describe('Identificación del cliente: solo la dirección de la conexión', () =
     const escenario = crearEscenario();
     const app = createApp({
       pedidosRepository: escenario.repositorio,
-      productosRepository: { listarCatalogo: async () => [] },
+      productosRepository: { ...gestionSinUso, listarCatalogo: async () => [] },
       now: () => AHORA,
       generateId: () => PEDIDO_ID,
       origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
       limitadores: { sesion: escenario.limitadores.sesion, pedidos: espia },
-      ...dependenciasAuthSinUso(),
+      ...conSesionDePrueba(COOPERATIVA_ID),
     });
 
     await crearPedido(app).set('X-Forwarded-For', '203.0.113.7').set('Forwarded', 'for=192.0.2.1').send(cuerpoPedido);
@@ -273,10 +275,10 @@ describe('Integración con las rutas', () => {
     const escenario = crearEscenario({ maximo: 1 });
 
     for (let indice = 0; indice < 5; indice += 1) {
-      assert.equal((await request(escenario.app).get(RUTA_PEDIDO)).status, 200);
-      assert.equal((await request(escenario.app).head(RUTA_PEDIDO)).status, 200);
+      assert.equal((await request(escenario.app).get(RUTA_PEDIDO).set('Cookie', cookiePrueba)).status, 200);
+      assert.equal((await request(escenario.app).head(RUTA_PEDIDO).set('Cookie', cookiePrueba)).status, 200);
       assert.equal((await request(escenario.app).options('/api/pedidos')).status, 200);
-      assert.equal((await request(escenario.app).patch(`${RUTA_PEDIDO}/estado`).set('Content-Type', 'application/json')
+      assert.equal((await request(escenario.app).patch(`${RUTA_PEDIDO}/estado`).set('Cookie', cookiePrueba).set('Content-Type', 'application/json')
         .send({ estado: 'confirmado' })).status, 200);
       assert.equal((await request(escenario.app).get('/api/productos')).status, 200);
     }
@@ -289,8 +291,8 @@ describe('Integración con las rutas', () => {
     const escenario = crearEscenario({ maximo: 1 });
     await agotar(escenario, 1);
 
-    assert.equal((await request(escenario.app).get(RUTA_PEDIDO)).status, 200);
-    assert.equal((await request(escenario.app).patch(`${RUTA_PEDIDO}/estado`).set('Content-Type', 'application/json')
+    assert.equal((await request(escenario.app).get(RUTA_PEDIDO).set('Cookie', cookiePrueba)).status, 200);
+    assert.equal((await request(escenario.app).patch(`${RUTA_PEDIDO}/estado`).set('Cookie', cookiePrueba).set('Content-Type', 'application/json')
       .send({ estado: 'confirmado' })).status, 200);
   });
 
@@ -347,12 +349,12 @@ describe('Integración con las rutas', () => {
 
     assert.throws(() => createApp({
       pedidosRepository: crearEscenario().repositorio,
-      productosRepository: { listarCatalogo: async () => [] },
+      productosRepository: { ...gestionSinUso, listarCatalogo: async () => [] },
       now: () => AHORA,
       generateId: () => PEDIDO_ID,
       origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
       limitadores: { sesion: limitadores.pedidos, pedidos: limitadores.pedidos },
-      ...dependenciasAuthSinUso(),
+      ...conSesionDePrueba(COOPERATIVA_ID),
     }), /instancias distintas/);
   });
 

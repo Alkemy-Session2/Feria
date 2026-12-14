@@ -26,9 +26,9 @@ export interface Pedido {
   readonly id: string;
   readonly cooperativaId: string;
   readonly estado: EstadoPedido;
-  /** Dato personal: no se devuelve ni se registra en logs (R12). */
+  /** Dato personal: solo para el detalle propio, nunca en logs (D-05). */
   readonly compradorNombre: string;
-  /** Dato personal: no se devuelve ni se registra en logs (R12). */
+  /** Dato personal: solo para el detalle propio, nunca en logs (D-05). */
   readonly compradorContacto: string;
   /** Al menos una línea. */
   readonly lineas: readonly LineaPedido[];

@@ -101,11 +101,11 @@ Reutilizable sin cambios importantes: `createApp`, `AppError` y `errorStatus`, `
 
 | RF | Backend | Frontend | Pruebas | Estado |
 |---|---|---|---|---|
-| RF1 | API completa en local (paso 2.5 con ajustes locales, ver «Avance del paso 2.5»): inicio, consulta y cierre de sesión, bloqueo por correo, CSRF y límites | No existe | Unitarias, HTTP, seguridad, integración y contrato | Backend con cambios locales pendientes de revisión y CI; frontend por desarrollar |
-| RF2 | Catálogo público con filtro y paginación implementado; gestión de productos no existe | No existe | Catálogo: unitarias, HTTP, integración y contrato | Parcial |
-| RF3 | Creación de pedidos con reglas, snapshots, total y stock implementada | Solo `calcularTotal`, sin interfaz | Unitarias, integración y concurrencia | Backend completo; frontend por desarrollar |
-| RF4 | Detalle por id implementado pero público; listado no existe | No existe | Detalle: integración y contrato | Parcial; requiere RF1 |
-| RF5 | Transiciones y reposición de stock implementadas pero públicas | No existe | Unitarias e integración (G1, G4) | Parcial; requiere RF1 |
+| RF1 | Autenticación, sesiones, bloqueo por correo, CSRF y límites | No existe | Unitarias, HTTP, seguridad, integración y contrato | Backend en `3707afd`, CI pendiente |
+| RF2 | Catálogo público y gestión privada con versión, stock y baja lógica | No existe | Unitarias, HTTP, integración, concurrencia y contrato | Backend implementado localmente |
+| RF3 | Cooperativas activas, catálogo y creación pública con snapshots, total y stock versionado | Solo `calcularTotal`, sin interfaz | Unitarias, integración y concurrencia | Backend implementado localmente |
+| RF4 | Resúmenes paginados por estado y detalle con comprador solo para la dueña | No existe | Aislamiento, HTTP, integración y contrato | Backend implementado localmente |
+| RF5 | Transiciones privadas y reposición única con incremento de versión | No existe | Unitarias, HTTP, integración y contrato | Backend implementado localmente |
 
 ### 5.3 Análisis por requerimiento
 
@@ -118,7 +118,7 @@ El diseño técnico de autenticación, permisos y contrato está en `docs/mvp/di
 | Implementado | Al relevamiento inicial, nada. Hoy, la API de autenticación de los pasos 2.1 a 2.5 (ver la etapa 2); la tabla conserva el resto del análisis inicial. |
 | Reutilizable | `createApp` con inyección de dependencias, `AppError` y `errorStatus`, `validation.ts`, `requireJson`, el patrón de repositorios de PostgreSQL y `testDatabase.ts`. |
 | Modificaciones | `app.ts` (dependencias y orden de middlewares), `server.ts` (composición), `config.ts` (configuración de la cookie), `AppError.ts` y `errorStatus.ts` (códigos nuevos), seed. |
-| Falta desarrollar | Migración de `usuarios`, `sesiones` e `intentos_login`; módulo `auth`; hash con scrypt (`N = 2^17`) y limitador de concurrencia; tokens; parser de cookies; limitador por origen de conexión; middlewares `origenPermitido`, `cargarSesion` y `requireSesion`; pantalla de inicio de sesión. |
+| Falta desarrollar | Pantalla de inicio de sesión. |
 | Criterios de aceptación | Inicio con credenciales válidas devuelve `201` y una cookie `HttpOnly` y `SameSite=Strict`; credenciales inválidas, `401` idéntico para correo inexistente y contraseña incorrecta; cerrar sesión invalida la cookie en el servidor; toda ruta privada sin sesión responde `401`; la base no guarda contraseñas ni tokens en claro; 5 fallos bloquean el correo 15 minutos y el límite por origen de conexión responde `429` con `Retry-After`; un `Origin` fuera de la lista responde `403`; con la cola de scrypt llena, `503`. |
 | Casos de prueba | Hash y verificación; token y hash del token; parser de cookies; sesión vencida, cerrada o de usuario inactivo; fijación de sesión; bloqueo por intentos; límite por origen de conexión; límite de concurrencia de scrypt; reglas exactas de `Origin`; registros sin secretos. |
 | Dependencias | Ninguna. Es la base de RF2 (gestión), RF4 y RF5. |
@@ -130,7 +130,7 @@ El diseño técnico de autenticación, permisos y contrato está en `docs/mvp/di
 | Implementado | `GET /api/productos`: productos activos de cooperativas activas, filtro `cooperativaId`, paginación y `disponible` sin revelar el stock. |
 | Reutilizable | Todo el módulo `productos` de lectura, sus schemas de query y sus pruebas. |
 | Modificaciones | `ProductosRepository` suma operaciones de escritura y de listado propio; nuevas rutas privadas; columna `productos.version`, que también incrementan los `UPDATE` de stock de pedidos. El catálogo público no cambia. |
-| Falta desarrollar | `GET /api/cooperativas` (público); `GET`, `POST` y `PATCH /api/cooperativa/productos` (privados); pantallas de catálogo con filtro y de gestión de productos. |
+| Falta desarrollar | Pantallas de catálogo con filtro y gestión privada de productos. |
 | Criterios de aceptación | El catálogo público sigue igual; la cooperativa crea y edita solo sus productos; desactivar un producto lo quita del catálogo sin alterar los pedidos que lo contienen (R3, R11); un producto ajeno responde `404`; nombres repetidos en la misma cooperativa, `409`; precios, descuentos y stock fuera de rango, `400`; una edición con una versión desactualizada, `409 PRODUCT_VERSION_CONFLICT` sin cambios (D-13); con la cooperativa inactiva, crear o editar productos responde `422 COOPERATIVE_UNAVAILABLE` y listarlos sigue permitido (D-02). |
 | Casos de prueba | Límites de precio, descuento y stock; nombre repetido; edición de un producto ajeno; `cooperativaId` en el cuerpo rechazado; desactivar y reactivar; cambio de precio sin efecto en pedidos existentes; edición de stock concurrente con la creación de un pedido; pedido creado entre la lectura y la edición; dos ediciones con la misma versión. |
 | Dependencias | RF1 para la gestión. El catálogo público no depende de nada. |
@@ -151,10 +151,10 @@ El diseño técnico de autenticación, permisos y contrato está en `docs/mvp/di
 
 | Aspecto | Detalle |
 |---|---|
-| Implementado | `GET /api/pedidos/:id`, hoy público y sin filtro por cooperativa. |
+| Implementado | Listado privado con estado y paginación, índice y detalle propio con comprador. |
 | Reutilizable | Service, mapper, schemas de id y repositorio (`buscarPorId`, lectura de líneas); paginación del catálogo como modelo. |
 | Modificaciones | Ruta privada; `buscarPorId` recibe la cooperativa y filtra en SQL; datos del comprador solo en el detalle para la dueña (D-05, aprobada). Cambio incompatible del contrato. |
-| Falta desarrollar | `GET /api/pedidos` con filtro por estado y paginación; índice del listado; pantallas de listado y detalle. |
+| Falta desarrollar | Pantallas de listado y detalle. |
 | Criterios de aceptación | La cooperativa ve solo sus pedidos, filtra por estado y pagina; un pedido ajeno responde `404`; el listado no incluye datos del comprador; sin sesión, `401`. |
 | Casos de prueba | Matriz de acceso cruzado con dos cooperativas; filtros y límites de paginación; estado inválido en la query; orden estable. |
 | Dependencias | RF1; RF3 para tener pedidos que listar. |
@@ -168,7 +168,7 @@ El diseño técnico de autenticación, permisos y contrato está en `docs/mvp/di
 | Modificaciones | Ruta privada; `actualizarEstado` y `cancelar` filtran por cooperativa en el `UPDATE`. |
 | Falta desarrollar | Acciones de confirmar, entregar y cancelar en el detalle del pedido en la web, solo las permitidas por el estado actual. |
 | Criterios de aceptación | Solo la cooperativa dueña cambia el estado; un pedido ajeno responde `404` y no cambia ni su estado ni el stock; cancelar repone el stock una sola vez; transiciones inválidas, `409`. |
-| Casos de prueba | Acceso cruzado sobre `PATCH`; reposición de stock solo en la cooperativa dueña; el `409` por cambio concurrente (D5, pendiente desde M5). |
+| Casos de prueba | Acceso cruzado sobre `PATCH`; reposición de stock solo en la cooperativa dueña; el `409` por cambio concurrente (D5, cubierto en RF5). |
 | Dependencias | RF1 y RF4 (la web llega al detalle desde el listado). |
 
 ### 5.4 Actores y permisos
@@ -181,9 +181,9 @@ Comprador anónimo (catálogo y creación de pedidos, sin seguimiento posterior:
 |---|---|---|---|
 | 0 | Alcance funcional (RF1–RF5) y diseño de autenticación | — | Completada: RF acordados y diseño aprobado el 2026-12-14, con D-01 a D-17 cerradas |
 | 1 | Entorno local, CI en `main`, plan y medición de impacto | — | Completada en local (`379d86e`, `8c40289`, `e1fd3ce`); verificación remota pendiente |
-| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 a 2.4 versionados (`4501ca7`, `ee803ae`, `58b3fae`, `6ed0368`); 2.5 en `0e378c8` y `40c0695`, con correcciones locales pendientes de versionar |
-| 3 | RF4 y RF5: aislamiento y listado de pedidos (backend) | 2 | Pendiente |
-| 4 | RF2: gestión de productos y cooperativas públicas (backend) | 2 | Pendiente |
+| 2 | RF1: autenticación de cooperativas (backend) | 0 | Implementada hasta `3707afd`. CI pendiente |
+| 3 | RF4 y RF5: aislamiento y listado de pedidos (backend) | 2 | Implementada localmente. Revisión y CI pendientes |
+| 4 | RF2: gestión de productos y cooperativas públicas (backend) | 2 | Implementada localmente. Revisión y CI pendientes |
 | 5 | Web: base, catálogo, carrito y creación de pedidos (RF2 público y RF3) | 4 (solo `GET /api/cooperativas`) | Pendiente |
 | 6 | Web: sesión, pedidos y productos de la cooperativa (RF1, RF2, RF4 y RF5) | 2, 3, 4, 5 | Pendiente |
 | 7 | Recorridos funcionales, documentación técnica y de IA | Continuo | Continuo |
@@ -295,6 +295,9 @@ Implementado el 2026-12-14. El commit `0e378c8` incluye solo los archivos de RF1
 
 ### Etapa 3: pedidos de la cooperativa (RF4 y RF5)
 
+**Avance de las etapas 3 y 4.** El backend se implementó en el orden RF2, RF3, RF4 y RF5. La numeración de migraciones conserva el diseño aprobado. El índice 0004 se suma al índice anterior y 0005 inicializa la versión en 1. Las pruebas verifican aislamiento entre dos cooperativas, D-02, edición concurrente con pedidos, snapshots, reposición única y reversibilidad en un esquema de pruebas. El contrato de integración para la web está en [OpenAPI](openapi.yaml). Ver [bitácora](bitacora.md) y [mediciones](impacto.md). Las tablas de commits son propuestas históricas.
+
+
 | # | Commit propuesto | Contenido | Criterio de aceptación |
 |---|---|---|---|
 | 3.1 | `feat(api)!: scope order detail and status changes to the owner cooperative` | Rutas privadas, filtro por cooperativa en el repositorio, pruebas existentes autenticadas, pie `BREAKING CHANGE:` | Matriz de acceso cruzado de detalle y estado |
@@ -360,7 +363,7 @@ Reglas:
 * Cada endpoint nuevo o modificado: actualizar `docs/openapi.yaml` y agregar sus casos de contrato.
 * Cada ruta privada: casos sin sesión y con la sesión de otra cooperativa.
 * Detalle de los casos por RF en la sección 5.3 y en `docs/mvp/diseno-autenticacion.md`, sección 7.
-* Pendientes conocidos: el `409` por cambio concurrente de estado (D5). Las pruebas de componentes y en el navegador dependen de la revisión previa de D-16.
+* D5 se verifica con cambios de estado incompatibles en PostgreSQL y traducción del conflicto en el servicio. Las pruebas de componentes y navegador dependen de la revisión previa de D-16.
 
 ## 8. Criterios de aceptación generales
 
@@ -404,16 +407,16 @@ Reglas:
 - [x] RF1–RF5 definidos en este plan, como alcance acordado por el usuario (sección 5).
 - [x] Diseño de autenticación aprobado (`docs/mvp/diseno-autenticacion.md`): D-01 a D-17 cerradas el 2026-12-14.
 - [ ] RF1–RF5 funcionando de punta a punta.
-- [ ] Aislamiento entre cooperativas probado en integración.
+- [x] Aislamiento entre cooperativas probado en integración.
 - [ ] Interfaz adaptable verificada en móvil y escritorio.
 - [ ] Pruebas de reglas de negocio con casos borde.
-- [ ] Pruebas de integración de los endpoints principales.
+- [x] Pruebas de integración de los endpoints principales.
 - [ ] Job `Verificar` en verde en `main`, con enlace a la última ejecución.
 - [ ] Protección de `main` con `Verificar` obligatorio, con evidencia.
 - [ ] README verificado desde un clon limpio.
-- [ ] `docs/openapi.yaml` consistente con la implementación.
-- [ ] `docs/plan.md` actualizado.
-- [ ] `docs/bitacora.md` con decisiones, propuestas aceptadas y descartadas, justificación y verificación.
+- [x] `docs/openapi.yaml` consistente con la implementación.
+- [x] `docs/plan.md` actualizado.
+- [x] `docs/bitacora.md` con decisiones, propuestas aceptadas y descartadas, justificación y verificación.
 - [ ] `docs/impacto.md` con al menos cinco tareas medidas y la conclusión.
 - [ ] Skills con nombre, descripción y evidencia de uso real.
 - [ ] `docs/cheatsheet.md` de una página.

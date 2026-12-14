@@ -42,7 +42,7 @@ test('UP asigna un ciclo propio a las filas existentes, DOWN lo quita conserván
        ('ana@example.test', 2, NULL, now()), ('beto@example.test', 5, now() + interval '15 minutes', now())`,
     );
 
-    await base.migrarEnEsquema(esquema, 'up');
+    await base.migrarEnEsquema(esquema, 'up', 1);
     assert.deepEqual(
       (await columnasDe(esquema)).find((columna) => columna.column_name === 'ciclo'),
       { column_name: 'ciclo', is_nullable: 'NO', data_type: 'uuid' },
@@ -70,7 +70,7 @@ test('UP asigna un ciclo propio a las filas existentes, DOWN lo quita conserván
     );
     assert.equal(Number(registro[0]?.total), 0);
 
-    await base.migrarEnEsquema(esquema, 'up');
+    await base.migrarEnEsquema(esquema, 'up', 1);
     assert.ok((await columnasDe(esquema)).some((columna) => columna.column_name === 'ciclo'));
   } finally {
     await base.ejecutarEnBaseDePruebas(`DROP SCHEMA IF EXISTS "${esquema}" CASCADE`);

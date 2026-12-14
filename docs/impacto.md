@@ -50,6 +50,10 @@ Copiar esta tabla para cada tarea nueva.
 | T-07 | RF1.5: autenticación de cooperativas (login, sesión, logout, bloqueo por correo y seed de usuarios) | Claude Code (Claude Opus 5.5) | 18 min 6 s de implementación desde la reanudación (27 min 25 s de reloj con las consultas) | Pendiente | Pendiente | No registrada | Código de producción sin cambios por fallos de pruebas; 6 expectativas o datos de prueba corregidos; las 436 pruebas anteriores en verde (3 ajustadas al nuevo comportamiento) | 1 ronda de revisión humana; 2 consultas previas | 6 correcciones en pruebas y 1 en la documentación; 3 correcciones de producción tras la revisión final (9 min 24 s de retrabajo) | Pendiente de revisión humana |
 | RI-01 | Revisión independiente de RF1.1–RF1.4 y diseño de RF1.5 | Codex | Parcial, 40 s de inspección | No registrado | No medido | No registrada | 4 hallazgos y 10 riesgos o mejoras | No registradas | Sin cambios durante la revisión original | Decisiones y contraste en el informe |
 | T-08 | Cierre de observaciones RF1.5 | Codex | 9 min 7 s hasta la verificación | No registrado | No medido | No registrada | RED 77/83, GREEN 83/83 | Sin rondas posteriores registradas | Dos correcciones funcionales | 582 pruebas locales aprobadas, CI pendiente |
+| T-09 | RF2 — Gestión privada de productos | Codex | Parcial, 2 min 43 s | No registrado | No medido | No registrada | Ver tramo común | Sin revisión humana registrada | Ver bitácora | Verificación local aprobada |
+| T-10 | RF3 — Compra pública | Codex | Parcial, 24 s | No registrado | No medido | No registrada | Ver tramo común | Sin revisión humana registrada | Ver bitácora | Verificación local aprobada |
+| T-11 | RF4 — Consultas privadas | Codex | Parcial, 1 min 13 s | No registrado | No medido | No registrada | Ver tramo común | Sin revisión humana registrada | Ver bitácora | Verificación local aprobada |
+| T-12 | RF5 — Cambios de estado | Codex | Parcial, 37 s | No registrado | No medido | No registrada | Ver tramo común | Sin revisión humana registrada | Ver bitácora | Verificación local aprobada |
 
 ## Tareas
 
@@ -247,6 +251,21 @@ El [informe de revisión independiente](mvp/revision-independiente-rf1.md) regis
 | Incidencias | El sandbox bloqueó sockets de tsx y la resolución DNS del registro npm. Se repitieron los comandos con permisos autorizados, sin instalar dependencias. |
 | Verificación | `npm run check` correcto, web 12/12, API sin PostgreSQL 372/372. `npm run test:integration --workspace api` 198/198 sin omisiones. Total 582 pruebas distintas. `npm audit` informó cero vulnerabilidades. `git diff --check` sin hallazgos. |
 | Evidencias y límites | [Plan, paso 2.5](plan.md) e [informe original](mvp/revision-independiente-rf1.md). Durante el trabajo apareció el commit externo `40c0695` con las pruebas y el repositorio. Los resultados incluyen los cambios locales del parser y OpenAPI. No se verificó el CI. FA-02, FA-03 y RF15-07 siguen pospuestos. |
+
+### T-09 a T-12 — Implementación del backend MVP
+
+Trabajo continuo de Codex el 2026-12-14 sobre el árbol local de `3707afd`. Los intervalos UTC corresponden a consultas del reloj durante la sesión. Cada tramo agrupa el trabajo principal de un RF y puede incluir preparación del siguiente. Las tareas no se cronometraron de forma aislada.
+
+| ID | Actividad | Inicio UTC | Fin UTC | Duración parcial | Decisiones y alcance |
+|---|---|---|---|---|---|
+| T-09 | RF2 — Gestión privada de productos | 23:13:31 | 23:16:14 | 2 min 43 s | Inspección inicial, paginación compartida, validación, versión y pruebas de inventario. Se preparó también el índice de RF4 para respetar el orden de migraciones. |
+| T-10 | RF3 — Compra pública | 23:16:14 | 23:16:38 | 24 s | Listado de cooperativas y versión al reservar y reponer. Se conservaron cálculo, datos históricos y catálogo. |
+| T-11 | RF4 — Consultas privadas | 23:16:38 | 23:17:51 | 1 min 13 s | Filtro SQL por sesión, listado paginado y comprador solo en el detalle. Adaptación de pruebas con sesiones. |
+| T-12 | RF5 — Cambios de estado | 23:17:51 | 23:18:28 | 37 s | Actualizaciones por dueño y estado, control de reposición y pruebas de acceso directo. Los nueve fallos posteriores del contrato se corrigieron en el tramo común. |
+
+**Tramo común de 23:18:28 a 23:30:41 UTC (12 min 13 s).** Contrato, documentación, pruebas adicionales, esperas de autorización y verificaciones de los cuatro RF. Desde la primera consulta hasta la última integración se midieron **17 min 10 s** en total, sin duplicar el tramo común. No incluye el cierre de la bitácora, este registro ni el informe final. Tiempo humano, duración total con revisión y estimación sin IA sin registrar.
+
+Se aplicó `nuevo-endpoint` al contrato y `debug-error` al diagnóstico. La primera integración pasó 258/267. Los nueve fallos se debían al helper de PATCH sin sesión. Se agregó la cookie al helper y se mantuvo el caso sin sesión. Tras ampliar la cobertura de concurrencia y migraciones, la integración pasó 270/270 dos veces. En la verificación final, `npm run check` pasó con 12 pruebas web y 377 de API. Total local de 659 pruebas distintas, 77 más que la línea base informada. `npm audit` sin vulnerabilidades y `git diff --check` correcto. CI y valoración humana pendientes. Ver [decisiones, pruebas y límites](bitacora.md).
 
 ## Antecedentes históricos
 

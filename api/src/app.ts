@@ -3,7 +3,7 @@ import { createAuthController } from './modules/auth/auth.controller.js';
 import type { AuthRepository } from './modules/auth/auth.repository.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
-import { crearCargarSesion } from './modules/auth/sesion.middleware.js';
+import { crearCargarSesion, requireSesion } from './modules/auth/sesion.middleware.js';
 import { createPedidosController } from './modules/pedidos/pedidos.controller.js';
 import type { PedidosRepository } from './modules/pedidos/pedidos.repository.js';
 import { createPedidosRouter } from './modules/pedidos/pedidos.routes.js';
@@ -60,13 +60,14 @@ export function createApp(dependencies: AppDependencies): Express {
   app.use(hostPermitido);
   // Inmediatamente después: un `Origin` no permitido no llega a los parsers ni a las rutas (D-11, CSRF).
   app.use(origenPermitido(dependencies.origenesPermitidos));
-  // `cargarSesion` solo en las rutas de autenticación que la necesitan (GET y DELETE de la sesión).
+  const cargarSesion = crearCargarSesion(dependencies);
+  const privada = [cargarSesion, requireSesion];
   app.use(createAuthRouter(createAuthController(authService, dependencies.sesionCookieSegura), {
     limiteInicioSesion: limitePeticiones(limitadores.sesion),
-    cargarSesion: crearCargarSesion(dependencies),
+    cargarSesion,
   }));
-  app.use(createPedidosRouter(createPedidosController(pedidosService), limitePeticiones(limitadores.pedidos)));
-  app.use(createProductosRouter(createProductosController(productosService)));
+  app.use(createPedidosRouter(createPedidosController(pedidosService), limitePeticiones(limitadores.pedidos), privada));
+  app.use(createProductosRouter(createProductosController(productosService), privada));
   app.use(notFound);
   app.use(errorHandler);
 

@@ -4,7 +4,7 @@ Monorepo con npm workspaces: una web en React (`web/`) y una API REST en Express
 
 * La API implementa el catálogo de productos y la creación, consulta y cambio de estado de pedidos, con control de stock.
 * La web solo muestra el nombre del proyecto y todavía no consume la API.
-* La API no tiene autenticación: está pensada para el entorno local y escucha solo en `127.0.0.1`.
+* La gestión de productos y pedidos usa sesiones de cooperativa. El catálogo y la creación de pedidos son públicos. El servidor escucha solo en `127.0.0.1`.
 
 Referencia de la API: `docs/openapi.yaml` (OpenAPI 3.1).
 
@@ -121,6 +121,8 @@ Si hay varias versiones de PostgreSQL instaladas, cada una escucha en su propio 
 | `npm run db:migrate:down --workspace api` | Revierte la última migración aplicada. |
 | `npm run db:seed --workspace api` | Carga datos ficticios de desarrollo. Si ya existen, no los modifica, tampoco su stock ni la contraseña de los usuarios. |
 
+Para actualizar una instalación local desde RF1, con `DATABASE_URL` apuntando a la base de desarrollo, ejecutar `npm run db:migrate --workspace api` desde la raíz antes de iniciar la API. Se aplican en orden el índice de pedidos (`1796860800004`) y la versión de productos (`1796860800005`). Los productos existentes quedan en versión 1. No hace falta repetir el seed.
+
 La base de pruebas no se migra a mano: las pruebas de integración aplican las migraciones pendientes antes de empezar.
 
 Datos del seed (`api/src/infrastructure/seeds/dev.seed.ts`):
@@ -148,27 +150,38 @@ Usuarios de desarrollo, solo si `SEED_USUARIOS_CLAVE` está definida (en `api/.e
 
 ## API
 
+Los ejemplos de cuerpos, parámetros, errores y respuestas para integrar la web están en [OpenAPI](docs/openapi.yaml). Para las operaciones privadas conservar la cookie HttpOnly de la sesión. La web no necesita recibir el token en JSON.
+
+- Los listados paginados aceptan `limite` (1–100, predeterminado 20) y `desplazamiento` (desde 0). Usar `paginacion.siguienteDesplazamiento` hasta que sea `null`. Los pedidos se ordenan por fecha de creación descendente e ID ascendente. El filtro `estado` admite pendiente, confirmado, entregado o cancelado.
+- Alta de ejemplo: `{"nombre":"Maíz","precioCentavos":1200,"stock":10}`. Descuento predeterminado de 0 puntos básicos y producto activo. El stock de entrada es absoluto, entre 0 y 1 000 000 000.
+- Para desactivar, enviar por PATCH `{"version":1,"activo":false}` con la versión leída. Toda edición, venta o reposición incrementa la versión. Ante `409 PRODUCT_VERSION_CONFLICT`, volver a leer y confirmar los cambios antes de guardar. Un nombre repetido dentro de la cooperativa devuelve `409 PRODUCT_NAME_CONFLICT`.
+
 | Método y ruta | Uso | Éxito |
 | --- | --- | --- |
-| `GET /api/productos` | Catálogo de productos que se pueden pedir, con filtro por cooperativa y paginación | `200` |
+| `GET /api/cooperativas` | Cooperativas activas, por nombre e ID | `200` |
+| `GET /api/productos` | Catálogo público por cooperativa, con paginación y disponibilidad | `200` |
+| `GET /api/cooperativa/productos` | Inventario privado, incluidos productos inactivos y agotados | `200` |
+| `POST /api/cooperativa/productos` | Alta en la cooperativa de la sesión | `201` |
+| `PATCH /api/cooperativa/productos/{id}` | Edición con versión, incluida la baja lógica | `200` |
 | `POST /api/pedidos` | Crea un pedido pendiente y descuenta el stock | `201`, con `Location` |
-| `GET /api/pedidos/{id}` | Consulta un pedido | `200` |
+| `GET /api/pedidos` | Resúmenes privados por estado, sin líneas ni comprador | `200` |
+| `GET /api/pedidos/{id}` | Detalle propio con líneas históricas y comprador | `200` |
 | `PATCH /api/pedidos/{id}/estado` | Confirma, entrega o cancela un pedido; cancelar repone el stock | `200` |
 | `POST /api/auth/sesion` | Inicia la sesión de un usuario de cooperativa; el token viaja solo en la cookie | `201`, con `Set-Cookie` |
 | `GET /api/auth/sesion` | Usuario y cooperativa de la sesión actual | `200` |
 | `DELETE /api/auth/sesion` | Cierra la sesión actual | `204`, con la cookie vencida |
 
-* Las respuestas exitosas tienen la forma `{ "data": ... }`; el catálogo agrega `paginacion`.
+* Las respuestas exitosas tienen la forma `{ "data": ... }`; los listados de productos y pedidos agregan `paginacion`.
 * Los errores tienen la forma `{ "code", "message", "details"? }`, donde `details` solo aparece en `VALIDATION_ERROR`.
 * Los importes son enteros en centavos de ARS y los descuentos, enteros en puntos básicos.
-* Los datos del comprador se guardan, pero no se devuelven.
+* Solo el detalle de un pedido propio incluye `comprador`. La URL de `Location` requiere sesión de la cooperativa propietaria.
 * Una ruta o un método que no existe responde `404 ROUTE_NOT_FOUND`.
 * Enrutamiento de Express, documentado en el OpenAPI:
     * las rutas no distinguen mayúsculas y admiten una barra final;
     * `HEAD` responde como el `GET` equivalente, sin cuerpo;
     * `OPTIONS` responde `200` con el encabezado `Allow`.
 
-La especificación completa, con parámetros, validaciones, respuestas y los 20 códigos de error, está en `docs/openapi.yaml`. La prueba de contrato `api/tests/integration/openapi.integration.test.ts` comprueba que la API real la cumpla. Para validar solo el documento:
+La especificación completa, con parámetros, validaciones, respuestas y los 23 códigos de error, está en `docs/openapi.yaml`. La prueba de contrato `api/tests/integration/openapi.integration.test.ts` comprueba que la API real la cumpla. Para validar solo el documento:
 
 ```sh
 npm run openapi:validate
@@ -186,7 +199,7 @@ Usuarios de cooperativas con sesión en una cookie. No hay registro público, re
 * **Bloqueo por correo:** 5 intentos fallidos bloquean el correo 15 minutos, aunque la contraseña luego sea correcta: `429 TOO_MANY_REQUESTS` con `Retry-After`. Es persistente (PostgreSQL), compartido entre procesos e independiente del límite por conexión. Un inicio de sesión correcto reinicia el contador.
 * **Capacidad:** si la verificación de contraseñas está saturada (2 en curso y 8 en espera), responde `503 SERVICE_BUSY` con `Retry-After: 1`, y ese intento no cuenta.
 * Todas las respuestas de `/api/auth/sesion` llevan `Cache-Control: no-store`. `DELETE` está protegido contra CSRF por `Origin`, como `POST`.
-* **Alcance:** las rutas de pedidos y productos todavía no exigen sesión ni aplican permisos. Que exista el middleware de sesión no significa que estén protegidas; eso llega con RF2, RF4 y RF5.
+* **Alcance.** Toda gestión bajo `/api/cooperativa/productos` y las consultas y cambios de pedidos requieren sesión. La API obtiene la cooperativa de la sesión. Sin sesión responde `401`. Un ID de otra cooperativa responde el mismo `404` que uno inexistente. Una cooperativa inactiva puede consultar su inventario y gestionar pedidos existentes, pero no editar productos ni recibir pedidos nuevos (`422`).
 
 Probar con curl, con la API en marcha y los usuarios del seed creados. `-c` guarda la cookie en un archivo y `-b` la envía; borrar el archivo al terminar, porque contiene el token:
 
@@ -198,6 +211,10 @@ curl -s -i -c /tmp/feria-cookies.txt -X POST http://127.0.0.1:3000/api/auth/sesi
 
 # Consultar la sesión
 curl -s -b /tmp/feria-cookies.txt http://127.0.0.1:3000/api/auth/sesion
+
+# Consultar el inventario y los pedidos propios
+curl -s -b /tmp/feria-cookies.txt 'http://127.0.0.1:3000/api/cooperativa/productos?limite=20'
+curl -s -b /tmp/feria-cookies.txt 'http://127.0.0.1:3000/api/pedidos?estado=pendiente&desplazamiento=0'
 
 # Cerrar la sesión y borrar el archivo
 curl -s -i -b /tmp/feria-cookies.txt -X DELETE http://127.0.0.1:3000/api/auth/sesion
@@ -276,11 +293,11 @@ Responde `201 Created` con el encabezado `Location: /api/pedidos/{id}` y el pedi
 
 El total lo calcula el servidor: 1999 × 3 × 0,85 + 550 × 1 × 0,90 = 5592,45, que se redondea a 5592 centavos ($ 55,92).
 
-Consultar y confirmar el pedido, reemplazando `{id}` por el de la respuesta anterior:
+Consultar y confirmar el pedido con la sesión de la cooperativa propietaria (antes del cierre de sesión del ejemplo anterior). Reemplazar `{id}` por el de la respuesta anterior.
 
 ```sh
-curl -s http://127.0.0.1:3000/api/pedidos/{id}
-curl -s -X PATCH http://127.0.0.1:3000/api/pedidos/{id}/estado \
+curl -s -b /tmp/feria-cookies.txt http://127.0.0.1:3000/api/pedidos/{id}
+curl -s -b /tmp/feria-cookies.txt -X PATCH http://127.0.0.1:3000/api/pedidos/{id}/estado \
   -H "Content-Type: application/json" \
   -d '{"estado":"confirmado"}'
 ```
@@ -374,7 +391,7 @@ La skill lee la rama, los commits y el diff con comandos de Git de solo lectura,
 │   │   │                      interfaz del repositorio; auth/ agrega cookie y middleware de sesión)
 │   │   │                      y el modelo de cooperativas/
 │   │   ├── infrastructure/    config.ts, persistence/postgres/ y seeds/
-│   │   └── shared/            errores, middlewares y validación
+│   │   └── shared/            errores, middlewares, seguridad, paginación y validación
 │   ├── tests/                 unit/, http/, security/, integration/ y support/
 │   ├── tsconfig.json          Tipos de src/ y tests/
 │   └── tsconfig.build.json    Compilación de src/ solamente
@@ -398,7 +415,7 @@ La skill lee la rama, los commits y el diff con comandos de Git de solo lectura,
 
 ## Seguridad y limitaciones
 
-* Hay inicio de sesión de cooperativas, pero las rutas de pedidos y productos todavía no lo exigen ni aplican permisos: cualquier proceso o usuario de la máquina puede consultar y modificar pedidos. No exponer la API fuera del entorno local.
+* Mantener el servidor local. La protección por sesión de las operaciones privadas no reemplaza las validaciones de Host y Origin.
 * La validación del `Host` mitiga el DNS rebinding, pero no reemplaza la autenticación.
 * `POST /api/pedidos` tiene límite de peticiones, pero no idempotencia: un reenvío puede crear pedidos duplicados.
 * No hay mediciones que demuestren que los tiempos de respuesta del inicio de sesión no distinguen un correo existente de uno inexistente.

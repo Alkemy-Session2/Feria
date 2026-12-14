@@ -1,3 +1,4 @@
+import { enTransaccion } from './transaccion.js';
 import type pg from 'pg';
 import { DURACION_BLOQUEO_MS, MAXIMO_INTENTOS, type SesionAutenticada, type UsuarioParaInicioSesion } from '../../../modules/auth/auth.model.js';
 import type {
@@ -64,26 +65,6 @@ interface FilaSesion {
   readonly activo: boolean;
   readonly cooperativa_id: string;
   readonly cooperativa_nombre: string;
-}
-
-/** Ejecuta `trabajo` en una transacción y libera siempre la conexión (descartándola si quedó rota). */
-async function enTransaccion<T>(pool: pg.Pool, trabajo: (cliente: pg.PoolClient) => Promise<T>): Promise<T> {
-  const cliente = await pool.connect();
-  let clienteRoto = false;
-
-  try {
-    await cliente.query('BEGIN');
-    const resultado = await trabajo(cliente);
-    await cliente.query('COMMIT');
-    return resultado;
-  } catch (error) {
-    await cliente.query('ROLLBACK').catch(() => {
-      clienteRoto = true;
-    });
-    throw error;
-  } finally {
-    cliente.release(clienteRoto);
-  }
 }
 
 /** Repositorio de autenticación sobre PostgreSQL, con SQL parametrizado. */

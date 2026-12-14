@@ -7,8 +7,9 @@ import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/co
 import type { Pedido } from '../../src/modules/pedidos/pedido.model.js';
 import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
+import { gestionSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
-import { dependenciasAuthSinUso } from '../support/autenticacion.js';
+import { conSesionDePrueba, cookiePrueba } from '../support/autenticacion.js';
 
 /*
  * Regresión de V2 (A02:2025 Security Misconfiguration): la API solo debe atender peticiones cuyo
@@ -53,6 +54,7 @@ const cuerpoPedido = {
 function crearEscenario() {
   const repositorio = {
     crear: mock.fn<PedidosRepository['crear']>(async (): Promise<ResultadoCrearPedido> => ({ tipo: 'creado', pedido })),
+    listar: async () => [],
     buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(async () => pedido),
     actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(
       async (): Promise<ResultadoCambioEstado> => ({ tipo: 'actualizado', pedido: { ...pedido, estado: 'confirmado' } }),
@@ -63,6 +65,7 @@ function crearEscenario() {
   };
   // Estas pruebas no usan el catálogo: cualquier uso del repositorio de productos falla.
   const productosRepository: ProductosRepository = {
+    ...gestionSinUso,
     listarCatalogo: () => Promise.reject(new Error('La prueba no usa el catálogo.')),
   };
   const app = createApp({
@@ -72,7 +75,7 @@ function crearEscenario() {
     generateId: () => PEDIDO_ID,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba(),
-    ...dependenciasAuthSinUso(),
+    ...conSesionDePrueba(COOPERATIVA_ID),
   });
   const llamadasAlRepositorio = (): number => repositorio.crear.mock.callCount()
     + repositorio.buscarPorId.mock.callCount()
@@ -137,7 +140,7 @@ describe('Host no autorizado: rechazo antes del router (V2)', () => {
   test('GET con un Host ajeno responde 421 sin consultar el repositorio', async () => {
     const { app, llamadasAlRepositorio } = crearEscenario();
 
-    const respuesta = await request(app).get(RUTA_PEDIDO).set('Host', HOST_AJENO);
+    const respuesta = await request(app).get(RUTA_PEDIDO).set('Cookie', cookiePrueba).set('Host', HOST_AJENO);
 
     assertRechazoPorHost(respuesta, llamadasAlRepositorio());
   });
@@ -155,7 +158,7 @@ describe('Host no autorizado: rechazo antes del router (V2)', () => {
     const { app, repositorio, llamadasAlRepositorio } = crearEscenario();
 
     const respuesta = await request(app)
-      .patch(`${RUTA_PEDIDO}/estado`)
+      .patch(`${RUTA_PEDIDO}/estado`).set('Cookie', cookiePrueba)
       .set('Host', `${HOST_AJENO}:3000`)
       .send({ estado: 'cancelado' });
 
@@ -176,7 +179,7 @@ describe('Hosts locales permitidos', () => {
     test(`acepta Host: ${host}`, async () => {
       const { app, repositorio } = crearEscenario();
 
-      const respuesta = await request(app).get(RUTA_PEDIDO).set('Host', host);
+      const respuesta = await request(app).get(RUTA_PEDIDO).set('Cookie', cookiePrueba).set('Host', host);
 
       assert.equal(respuesta.status, 200);
       assert.equal(repositorio.buscarPorId.mock.callCount(), 1);
@@ -228,7 +231,7 @@ describe('Hosts malformados, ambiguos o engañosos (rechazo de Express)', () => 
     test(`rechaza ${descripcion}: ${JSON.stringify(host)}`, async () => {
       const { app, llamadasAlRepositorio } = crearEscenario();
 
-      const respuesta = await request(app).get(RUTA_PEDIDO).set('Host', host);
+      const respuesta = await request(app).get(RUTA_PEDIDO).set('Cookie', cookiePrueba).set('Host', host);
 
       assertRechazoPorHost(respuesta, llamadasAlRepositorio());
     });
@@ -240,7 +243,7 @@ describe('X-Forwarded-Host no reemplaza al Host real', () => {
     const { app, llamadasAlRepositorio } = crearEscenario();
 
     const respuesta = await request(app)
-      .get(RUTA_PEDIDO)
+      .get(RUTA_PEDIDO).set('Cookie', cookiePrueba)
       .set('Host', HOST_AJENO)
       .set('X-Forwarded-Host', 'localhost');
 
@@ -253,7 +256,7 @@ describe('X-Forwarded-Host no reemplaza al Host real', () => {
     app.set('trust proxy', true);
 
     const respuesta = await request(app)
-      .get(RUTA_PEDIDO)
+      .get(RUTA_PEDIDO).set('Cookie', cookiePrueba)
       .set('Host', HOST_AJENO)
       .set('X-Forwarded-Host', '127.0.0.1');
 
@@ -264,7 +267,7 @@ describe('X-Forwarded-Host no reemplaza al Host real', () => {
     const { app, repositorio } = crearEscenario();
 
     const respuesta = await request(app)
-      .get(RUTA_PEDIDO)
+      .get(RUTA_PEDIDO).set('Cookie', cookiePrueba)
       .set('Host', 'localhost:3000')
       .set('X-Forwarded-Host', HOST_AJENO);
 

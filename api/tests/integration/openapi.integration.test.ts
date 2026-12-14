@@ -1,3 +1,4 @@
+import { sesionDe } from '../support/sesionPostgres.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -19,6 +20,7 @@ import { generarTokenSesion } from '../../src/shared/security/tokenSesion.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
+import { gestionSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba, OPCIONES_LIMITE_PREDETERMINADAS } from '../support/limitadores.js';
 import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 import { cambiarNodeEnv } from '../support/nodeEnv.js';
@@ -151,6 +153,7 @@ const HOST_AJENO = 'atacante.example';
 const ORIGEN_AJENO = 'https://atacante.example';
 
 let base: BaseDePruebas;
+let cookiePropia: string;
 
 function crearAplicacion() {
   return createApp({
@@ -161,6 +164,7 @@ function crearAplicacion() {
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba(),
     ...dependenciasAuthSinUso(),
+    authRepository: createAuthPostgresRepository(base.pool),
   });
 }
 
@@ -174,21 +178,25 @@ function crearAplicacionConLimiteDeUno() {
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba({ maximo: 1 }),
     ...dependenciasAuthSinUso(),
+    authRepository: createAuthPostgresRepository(base.pool),
   });
 }
 
 const falla = (): Promise<never> => Promise.reject(new Error('falla simulada'));
-const pedidosQueFallan: PedidosRepository = { crear: falla, buscarPorId: falla, actualizarEstado: falla, cancelar: falla };
-const productosQueFallan: ProductosRepository = { listarCatalogo: falla };
-const aplicacionQueFalla = createApp({
-  pedidosRepository: pedidosQueFallan,
-  productosRepository: productosQueFallan,
-  now: () => new Date(),
-  generateId: randomUUID,
-  origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
-  limitadores: crearLimitadoresDePrueba(),
-  ...dependenciasAuthSinUso(),
-});
+const pedidosQueFallan: PedidosRepository = { crear: falla, listar: falla, buscarPorId: falla, actualizarEstado: falla, cancelar: falla };
+const productosQueFallan: ProductosRepository = { ...gestionSinUso, listarCatalogo: falla };
+function aplicacionConFalla() {
+  return createApp({
+    pedidosRepository: pedidosQueFallan,
+    productosRepository: productosQueFallan,
+    now: () => new Date(),
+    generateId: randomUUID,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    limitadores: crearLimitadoresDePrueba(),
+    ...dependenciasAuthSinUso(),
+    authRepository: createAuthPostgresRepository(base.pool),
+  });
+}
 
 // --- Autenticación: repositorio real, scrypt con parámetros reducidos (NODE_ENV=test en `before`) ---
 const U_ALTIPLANO = 'c0a8e1f2-0001-4000-8000-000000000001';
@@ -280,7 +288,7 @@ async function idDePedidoNuevo(): Promise<string> {
 }
 
 function cambiarEstado(id: string, cuerpo: unknown, app = crearAplicacion()) {
-  return request(app).patch(`/api/pedidos/${id}/estado`).set('Content-Type', 'application/json').send(cuerpo as object);
+  return request(app).patch(`/api/pedidos/${id}/estado`).set('Cookie', cookiePropia).set('Content-Type', 'application/json').send(cuerpo as object);
 }
 
 interface Caso {
@@ -297,7 +305,74 @@ const PI = '/api/pedidos/{id}';
 const PE = '/api/pedidos/{id}/estado';
 const PS = '/api/auth/sesion';
 
+const PC = '/api/cooperativas';
+const PR = '/api/cooperativa/productos';
+const PRI = '/api/cooperativa/productos/{id}';
+const alta = { nombre: 'Nuevo', precioCentavos: 400, stock: 2 };
+
+function casosListado(ruta: string, privado: boolean): Caso[] {
+  const casos: Caso[] = [];
+  for (const metodo of ['get', 'head'] as const) {
+    const listar = (app = crearAplicacion()) => {
+      const peticion = request(app)[metodo](ruta);
+      return privado ? peticion.set('Cookie', cookiePropia) : peticion;
+    };
+    casos.push(
+      { ruta, metodo, estado: 200, descripcion: 'listado', enviar: async () => {
+        if (ruta === PP) await idDePedidoNuevo();
+        return listar();
+      } },
+      { ruta, metodo, estado: 400, descripcion: 'filtro desconocido', enviar: () => listar().query({ otro: 1 }) },
+      { ruta, metodo, estado: 421, descripcion: 'host ajeno', enviar: () => listar().set('Host', HOST_AJENO) },
+      { ruta, metodo, estado: 500, descripcion: 'error de lectura', enviar: () => listar(aplicacionConFalla()) },
+    );
+    if (privado) {
+      casos.push({ ruta, metodo, estado: 401, descripcion: 'sin sesión', enviar: () => request(crearAplicacion())[metodo](ruta) });
+    }
+  }
+  return casos;
+}
+
+function casosProducto(metodo: 'post' | 'patch'): Caso[] {
+  const crear = metodo === 'post';
+  const ruta = crear ? PR : PRI;
+  const url = crear ? PR : `${PR}/${QUINUA}`;
+  const datos = crear ? alta : { version: 1, stock: 0 };
+  const escribir = (cuerpo: object | string = datos, app = crearAplicacion()) =>
+    request(app)[metodo](url).set('Cookie', cookiePropia).type('json').send(cuerpo);
+  return [
+    { ruta, metodo, estado: crear ? 201 : 200, descripcion: 'guardar', enviar: () => escribir() },
+    { ruta, metodo, estado: 400, descripcion: 'campo ajeno', enviar: () => escribir({ ...datos, cooperativaId: VALLE_VERDE }) },
+    { ruta, metodo, estado: 401, descripcion: 'sin sesión', enviar: () => request(crearAplicacion())[metodo](url) },
+    { ruta, metodo, estado: 403, descripcion: 'origen ajeno', enviar: () => escribir().set('Origin', ORIGEN_AJENO) },
+    { ruta, metodo, estado: 409, descripcion: 'nombre repetido', enviar: () => escribir({ ...datos, nombre: 'Harina de maca 250 g' }) },
+    { ruta, metodo, estado: 413, descripcion: 'cuerpo grande', enviar: () => escribir(cuerpoGrande) },
+    { ruta, metodo, estado: 415, descripcion: 'sin JSON', enviar: () => request(crearAplicacion())[metodo](url).set('Cookie', cookiePropia) },
+    { ruta, metodo, estado: 421, descripcion: 'host ajeno', enviar: () => escribir().set('Host', HOST_AJENO) },
+    { ruta, metodo, estado: 422, descripcion: 'cooperativa inactiva', enviar: async () => {
+      await base.pool.query('UPDATE cooperativas SET activa = false WHERE id = $1', [ALTIPLANO]);
+      return escribir();
+    } },
+    { ruta, metodo, estado: 500, descripcion: 'error al guardar', enviar: () => escribir(datos, aplicacionConFalla()) },
+    { ruta, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(url) },
+    { ruta, metodo: 'options', estado: 421, descripcion: 'host ajeno', enviar: () => request(crearAplicacion()).options(url).set('Host', HOST_AJENO) },
+  ];
+}
+
 const casos: readonly Caso[] = [
+  ...casosListado(PC, false),
+  ...casosListado(PR, true),
+  ...casosListado(PP, true),
+  ...casosProducto('post'),
+  ...casosProducto('patch'),
+  { ruta: PC, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(PC) },
+  { ruta: PC, metodo: 'options', estado: 421, descripcion: 'host ajeno', enviar: () => request(crearAplicacion()).options(PC).set('Host', HOST_AJENO) },
+  { ruta: PRI, metodo: 'options', estado: 400, descripcion: 'codificación inválida', enviar: () => request(crearAplicacion()).options(`${PR}/%E0`) },
+  { ruta: PRI, metodo: 'patch', estado: 404, descripcion: 'producto ajeno', enviar: () => request(crearAplicacion()).patch(`${PR}/${CAFE}`).set('Cookie', cookiePropia).send({ version: 1, stock: 0 }) },
+  { ruta: PRI, metodo: 'patch', estado: 409, descripcion: 'versión anterior', enviar: () => request(crearAplicacion()).patch(`${PR}/${QUINUA}`).set('Cookie', cookiePropia).send({ version: 2, stock: 0 }) },
+  { ruta: PI, metodo: 'get', estado: 401, descripcion: 'sin sesión', enviar: () => request(crearAplicacion()).get(`${PP}/${INEXISTENTE}`) },
+  { ruta: PI, metodo: 'head', estado: 401, descripcion: 'sin sesión', enviar: () => request(crearAplicacion()).head(`${PP}/${INEXISTENTE}`) },
+  { ruta: PE, metodo: 'patch', estado: 401, descripcion: 'sin sesión', enviar: () => request(crearAplicacion()).patch(`${PP}/${INEXISTENTE}/estado`) },
   // GET y HEAD /api/productos
   { ruta: P, metodo: 'get', estado: 200, descripcion: 'catálogo completo', enviar: () => request(crearAplicacion()).get(P) },
   { ruta: P, metodo: 'get', estado: 200, descripcion: 'filtro y paginación', enviar: () => request(crearAplicacion()).get(`${P}?cooperativaId=${ALTIPLANO}&limite=2`) },
@@ -305,11 +380,11 @@ const casos: readonly Caso[] = [
   { ruta: P, metodo: 'get', estado: 400, descripcion: 'parámetro desconocido', enviar: () => request(crearAplicacion()).get(`${P}?pagina=1`) },
   { ruta: P, metodo: 'get', estado: 400, descripcion: 'parámetro repetido', enviar: () => request(crearAplicacion()).get(`${P}?limite=1&limite=2`) },
   { ruta: P, metodo: 'get', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).get(P).set('Host', HOST_AJENO) },
-  { ruta: P, metodo: 'get', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionQueFalla).get(P) },
+  { ruta: P, metodo: 'get', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionConFalla()).get(P) },
   { ruta: P, metodo: 'head', estado: 200, descripcion: 'catálogo', enviar: () => request(crearAplicacion()).head(P) },
   { ruta: P, metodo: 'head', estado: 400, descripcion: 'limite=0', enviar: () => request(crearAplicacion()).head(`${P}?limite=0`) },
   { ruta: P, metodo: 'head', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).head(P).set('Host', HOST_AJENO) },
-  { ruta: P, metodo: 'head', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionQueFalla).head(P) },
+  { ruta: P, metodo: 'head', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionConFalla()).head(P) },
   { ruta: P, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(P) },
   { ruta: P, metodo: 'options', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).options(P).set('Host', HOST_AJENO) },
 
@@ -352,23 +427,23 @@ const casos: readonly Caso[] = [
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto inactivo', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: CHUNO, cantidad: 1 }])) },
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto de otra cooperativa', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: CAFE, cantidad: 1 }])) },
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'total fuera de rango', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: CARO, cantidad: 2 }])) },
-  { ruta: PP, metodo: 'post', estado: 500, descripcion: 'el repositorio falla', enviar: () => crearPedido(aplicacionQueFalla) },
+  { ruta: PP, metodo: 'post', estado: 500, descripcion: 'el repositorio falla', enviar: () => crearPedido(aplicacionConFalla()) },
   { ruta: PP, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(PP) },
   { ruta: PP, metodo: 'options', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).options(PP).set('Host', HOST_AJENO) },
 
   // GET, HEAD y OPTIONS /api/pedidos/{id}
-  { ruta: PI, metodo: 'get', estado: 200, descripcion: 'pedido creado', enviar: async () => request(crearAplicacion()).get(`${PP}/${await idDePedidoNuevo()}`) },
-  { ruta: PI, metodo: 'get', estado: 200, descripcion: 'id en mayúsculas', enviar: async () => request(crearAplicacion()).get(`${PP}/${(await idDePedidoNuevo()).toUpperCase()}`) },
-  { ruta: PI, metodo: 'get', estado: 400, descripcion: 'id inválido', enviar: () => request(crearAplicacion()).get(`${PP}/123`) },
-  { ruta: PI, metodo: 'get', estado: 400, descripcion: 'codificación %E0', enviar: () => request(crearAplicacion()).get(`${PP}/%E0`) },
-  { ruta: PI, metodo: 'get', estado: 404, descripcion: 'pedido inexistente', enviar: () => request(crearAplicacion()).get(`${PP}/${INEXISTENTE}`) },
-  { ruta: PI, metodo: 'get', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).get(`${PP}/${INEXISTENTE}`).set('Host', HOST_AJENO) },
-  { ruta: PI, metodo: 'get', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionQueFalla).get(`${PP}/${INEXISTENTE}`) },
-  { ruta: PI, metodo: 'head', estado: 200, descripcion: 'pedido creado', enviar: async () => request(crearAplicacion()).head(`${PP}/${await idDePedidoNuevo()}`) },
-  { ruta: PI, metodo: 'head', estado: 400, descripcion: 'id inválido', enviar: () => request(crearAplicacion()).head(`${PP}/123`) },
-  { ruta: PI, metodo: 'head', estado: 404, descripcion: 'pedido inexistente', enviar: () => request(crearAplicacion()).head(`${PP}/${INEXISTENTE}`) },
-  { ruta: PI, metodo: 'head', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).head(`${PP}/${INEXISTENTE}`).set('Host', HOST_AJENO) },
-  { ruta: PI, metodo: 'head', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionQueFalla).head(`${PP}/${INEXISTENTE}`) },
+  { ruta: PI, metodo: 'get', estado: 200, descripcion: 'pedido creado', enviar: async () => request(crearAplicacion()).get(`${PP}/${await idDePedidoNuevo()}`).set('Cookie', cookiePropia) },
+  { ruta: PI, metodo: 'get', estado: 200, descripcion: 'id en mayúsculas', enviar: async () => request(crearAplicacion()).get(`${PP}/${(await idDePedidoNuevo()).toUpperCase()}`).set('Cookie', cookiePropia) },
+  { ruta: PI, metodo: 'get', estado: 400, descripcion: 'id inválido', enviar: () => request(crearAplicacion()).get(`${PP}/123`).set('Cookie', cookiePropia) },
+  { ruta: PI, metodo: 'get', estado: 400, descripcion: 'codificación %E0', enviar: () => request(crearAplicacion()).get(`${PP}/%E0`).set('Cookie', cookiePropia) },
+  { ruta: PI, metodo: 'get', estado: 404, descripcion: 'pedido inexistente', enviar: () => request(crearAplicacion()).get(`${PP}/${INEXISTENTE}`).set('Cookie', cookiePropia) },
+  { ruta: PI, metodo: 'get', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).get(`${PP}/${INEXISTENTE}`).set('Cookie', cookiePropia).set('Host', HOST_AJENO) },
+  { ruta: PI, metodo: 'get', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionConFalla()).get(`${PP}/${INEXISTENTE}`).set('Cookie', cookiePropia) },
+  { ruta: PI, metodo: 'head', estado: 200, descripcion: 'pedido creado', enviar: async () => request(crearAplicacion()).head(`${PP}/${await idDePedidoNuevo()}`).set('Cookie', cookiePropia) },
+  { ruta: PI, metodo: 'head', estado: 400, descripcion: 'id inválido', enviar: () => request(crearAplicacion()).head(`${PP}/123`).set('Cookie', cookiePropia) },
+  { ruta: PI, metodo: 'head', estado: 404, descripcion: 'pedido inexistente', enviar: () => request(crearAplicacion()).head(`${PP}/${INEXISTENTE}`).set('Cookie', cookiePropia) },
+  { ruta: PI, metodo: 'head', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).head(`${PP}/${INEXISTENTE}`).set('Cookie', cookiePropia).set('Host', HOST_AJENO) },
+  { ruta: PI, metodo: 'head', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(aplicacionConFalla()).head(`${PP}/${INEXISTENTE}`).set('Cookie', cookiePropia) },
   { ruta: PI, metodo: 'options', estado: 200, descripcion: 'id inexistente', enviar: () => request(crearAplicacion()).options(`${PP}/${INEXISTENTE}`) },
   { ruta: PI, metodo: 'options', estado: 200, descripcion: 'id sin formato UUID: no se valida', enviar: () => request(crearAplicacion()).options(`${PP}/123`) },
   { ruta: PI, metodo: 'options', estado: 400, descripcion: 'codificación %E0', enviar: () => request(crearAplicacion()).options(`${PP}/%E0`) },
@@ -393,7 +468,7 @@ const casos: readonly Caso[] = [
       const stockAntes = await base.stockDe(QUINUA);
       const respuesta = await cambiarEstado(id, { estado: 'cancelado' }).set('Origin', ORIGEN_AJENO);
       assert.equal(await base.stockDe(QUINUA), stockAntes);
-      assert.equal((await request(crearAplicacion()).get(`${PP}/${id}`)).body.data.estado, 'pendiente');
+      assert.equal((await request(crearAplicacion()).get(`${PP}/${id}`).set('Cookie', cookiePropia)).body.data.estado, 'pendiente');
       return respuesta;
     },
   },
@@ -409,9 +484,9 @@ const casos: readonly Caso[] = [
     },
   },
   { ruta: PE, metodo: 'patch', estado: 413, descripcion: 'cuerpo mayor que 100 kB', enviar: () => cambiarEstado(INEXISTENTE, cuerpoGrande) },
-  { ruta: PE, metodo: 'patch', estado: 415, descripcion: 'text/plain', enviar: () => request(crearAplicacion()).patch(`${PP}/${INEXISTENTE}/estado`).set('Content-Type', 'text/plain').send('{"estado":"confirmado"}') },
+  { ruta: PE, metodo: 'patch', estado: 415, descripcion: 'text/plain', enviar: () => request(crearAplicacion()).patch(`${PP}/${INEXISTENTE}/estado`).set('Cookie', cookiePropia).set('Content-Type', 'text/plain').send('{"estado":"confirmado"}') },
   { ruta: PE, metodo: 'patch', estado: 421, descripcion: 'Host ajeno', enviar: () => cambiarEstado(INEXISTENTE, { estado: 'confirmado' }).set('Host', HOST_AJENO) },
-  { ruta: PE, metodo: 'patch', estado: 500, descripcion: 'el repositorio falla', enviar: () => cambiarEstado(INEXISTENTE, { estado: 'confirmado' }, aplicacionQueFalla) },
+  { ruta: PE, metodo: 'patch', estado: 500, descripcion: 'el repositorio falla', enviar: () => cambiarEstado(INEXISTENTE, { estado: 'confirmado' }, aplicacionConFalla()) },
   { ruta: PE, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(`${PP}/${INEXISTENTE}/estado`) },
   { ruta: PE, metodo: 'options', estado: 400, descripcion: 'codificación %E0', enviar: () => request(crearAplicacion()).options(`${PP}/%E0/estado`) },
   { ruta: PE, metodo: 'options', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).options(`${PP}/${INEXISTENTE}/estado`).set('Host', HOST_AJENO) },
@@ -485,6 +560,7 @@ beforeEach(async () => {
      VALUES ($1, $2, $3, $4, now(), now())`,
     [U_ALTIPLANO, ALTIPLANO, CORREO_SEED, hashClaveSeed],
   );
+  cookiePropia = await sesionDe(base, ALTIPLANO, new Date());
   await base.crearProducto({ id: CARO, cooperativaId: ALTIPLANO, nombre: 'Producto de precio máximo', precioCentavos: Number.MAX_SAFE_INTEGER, stock: 10 });
 });
 
@@ -609,14 +685,14 @@ describe('OpenAPI: enrutamiento de Express documentado', () => {
     const id = await idDePedidoNuevo();
 
     assert.deepEqual((await request(crearAplicacion()).get('/API/PRODUCTOS')).body, (await request(crearAplicacion()).get(P)).body);
-    assert.equal((await request(crearAplicacion()).get(`/Api/Pedidos/${id.toUpperCase()}`)).body.data.id, id);
+    assert.equal((await request(crearAplicacion()).get(`/Api/Pedidos/${id.toUpperCase()}`).set('Cookie', cookiePropia)).body.data.id, id);
   });
 
   test('se admite una barra final, pero no dos', async () => {
     const id = await idDePedidoNuevo();
 
     assert.deepEqual((await request(crearAplicacion()).get(`${P}/`)).body, (await request(crearAplicacion()).get(P)).body);
-    const confirmado = await request(crearAplicacion()).patch(`${PP}/${id}/estado/`).set('Content-Type', 'application/json').send({ estado: 'confirmado' });
+    const confirmado = await request(crearAplicacion()).patch(`${PP}/${id}/estado/`).set('Cookie', cookiePropia).set('Content-Type', 'application/json').send({ estado: 'confirmado' });
     assert.equal(confirmado.status, 200);
     assert.equal(confirmado.body.data.estado, 'confirmado');
 

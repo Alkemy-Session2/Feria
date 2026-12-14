@@ -5,6 +5,7 @@ import { createApp } from '../../src/app.js';
 import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductoCatalogo, ProductosRepository } from '../../src/modules/productos/productos.repository.js';
+import { gestionSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 
@@ -38,13 +39,14 @@ const sinPersistencia = (): never => {
 
 const pedidosRepository: PedidosRepository = {
   crear: sinPersistencia,
+  listar: sinPersistencia,
   buscarPorId: sinPersistencia,
   actualizarEstado: sinPersistencia,
   cancelar: sinPersistencia,
 };
 
 function crearEscenario(listarCatalogo: ProductosRepository['listarCatalogo'] = async () => [MACA, QUINUA]) {
-  const repositorio = { listarCatalogo: mock.fn<ProductosRepository['listarCatalogo']>(listarCatalogo) };
+  const repositorio = { ...gestionSinUso, listarCatalogo: mock.fn<ProductosRepository['listarCatalogo']>(listarCatalogo) };
   const app = createApp({
     pedidosRepository,
     productosRepository: repositorio,

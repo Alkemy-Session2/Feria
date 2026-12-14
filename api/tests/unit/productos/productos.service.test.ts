@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
 import type { ProductoCatalogo, ProductosRepository } from '../../../src/modules/productos/productos.repository.js';
 import { createProductosService } from '../../../src/modules/productos/productos.service.js';
+import { gestionSinUso } from '../../support/repositorios.js';
 
 const COOPERATIVA_ID = '6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23';
 
@@ -20,10 +21,11 @@ function producto(indice: number): ProductoCatalogo {
 function crearEscenario(cantidad: number) {
   const productos = Array.from({ length: cantidad }, (_, indice) => producto(indice));
   const repositorio = {
+    ...gestionSinUso,
     listarCatalogo: mock.fn<ProductosRepository['listarCatalogo']>(async () => productos),
   };
 
-  return { productos, repositorio, service: createProductosService({ productosRepository: repositorio }) };
+  return { productos, repositorio, service: createProductosService({ now: () => new Date(0), generateId: () => COOPERATIVA_ID, productosRepository: repositorio }) };
 }
 
 describe('ProductosService.listarCatalogo', () => {

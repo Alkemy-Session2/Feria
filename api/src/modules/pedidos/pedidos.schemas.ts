@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { FORMATO_UUID, validar } from '../../shared/validation.js';
+import { camposPagina, SIN_NOMBRES_CONOCIDOS } from '../../shared/paginacion.js';
 import { ESTADOS_PEDIDO } from './pedido.model.js';
 
 /**
@@ -69,4 +70,15 @@ export function validarIdPedido(params: unknown): string {
 /** Valida el cuerpo de `PATCH /api/pedidos/:id/estado`. Lanza `VALIDATION_ERROR` si es inválido. */
 export function validarCambioEstado(cuerpo: unknown): CambioEstadoDto {
   return validar(cambioEstadoSchema, cuerpo, NOMBRES_CONOCIDOS);
+}
+
+const filtroPedidos = z.strictObject({
+  ...camposPagina,
+  estado: z.enum(ESTADOS_PEDIDO, { error: 'Debe ser uno de: pendiente, confirmado, entregado, cancelado.' }).optional(),
+});
+
+export type FiltroPedidos = z.output<typeof filtroPedidos>;
+
+export function validarFiltroPedidos(query: unknown): FiltroPedidos {
+  return validar(filtroPedidos, query, SIN_NOMBRES_CONOCIDOS, 'query');
 }

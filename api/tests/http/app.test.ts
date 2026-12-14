@@ -1,3 +1,4 @@
+import request from 'supertest';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
@@ -5,6 +6,7 @@ import { createApp } from '../../src/app.js';
 import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
+import { gestionSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 
@@ -15,12 +17,14 @@ const sinPersistencia = (): never => {
 
 const pedidosRepository: PedidosRepository = {
   crear: sinPersistencia,
+  listar: sinPersistencia,
   buscarPorId: sinPersistencia,
   actualizarEstado: sinPersistencia,
   cancelar: sinPersistencia,
 };
 
 const productosRepository: ProductosRepository = {
+  ...gestionSinUso,
   listarCatalogo: sinPersistencia,
 };
 
@@ -51,4 +55,23 @@ test('responde 404 para una ruta no configurada', async (context) => {
   assert.equal(response.status, 404);
   assert.equal(response.headers.get('x-powered-by'), null);
   await response.text();
+});
+
+test('las rutas privadas exigen sesión antes de validar entradas o consultar el dominio', async () => {
+  const app = createApp({
+    pedidosRepository, productosRepository, now: () => new Date(0), generateId: sinPersistencia,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    limitadores: crearLimitadoresDePrueba(),
+    ...dependenciasAuthSinUso(),
+  });
+  const cliente = request(app);
+  for (const peticion of [
+    cliente.get('/api/pedidos?estado=otro'), cliente.get('/api/pedidos/invalido'),
+    cliente.patch('/api/pedidos/invalido/estado'), cliente.get('/api/cooperativa/productos'),
+    cliente.post('/api/cooperativa/productos'), cliente.patch('/api/cooperativa/productos/invalido'),
+  ]) {
+    const respuesta = await peticion.expect(401);
+    assert.equal(respuesta.body.code, 'AUTHENTICATION_REQUIRED');
+    assert.equal(respuesta.headers['cache-control'], 'no-store');
+  }
 });

@@ -43,6 +43,7 @@ function crearRepositorio(metodos: Partial<PedidosRepository>) {
 
   return {
     crear: mock.fn<PedidosRepository['crear']>(metodos.crear ?? noUsado),
+    listar: noUsado,
     buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(metodos.buscarPorId ?? noUsado),
     actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(metodos.actualizarEstado ?? noUsado),
     cancelar: mock.fn<PedidosRepository['cancelar']>(metodos.cancelar ?? noUsado),
@@ -113,16 +114,27 @@ describe('cambiarEstado: cancelación y reposición', () => {
     });
     const service = crearService(repositorio);
 
-    await service.cambiarEstado(PEDIDO_ID, 'cancelado');
+    await service.cambiarEstado(PEDIDO_ID, 'cancelado', COOPERATIVA_ID);
 
     assert.equal(repositorio.cancelar.mock.callCount(), 1);
-    assert.deepEqual(repositorio.cancelar.mock.calls[0]?.arguments, [PEDIDO_ID, 'pendiente', AHORA]);
+    assert.deepEqual(repositorio.cancelar.mock.calls[0]?.arguments, [PEDIDO_ID, 'pendiente', AHORA, COOPERATIVA_ID]);
     assert.equal(repositorio.actualizarEstado.mock.callCount(), 0);
 
-    await service.cambiarEstado(PEDIDO_ID, 'confirmado');
+    await service.cambiarEstado(PEDIDO_ID, 'confirmado', COOPERATIVA_ID);
 
     assert.equal(repositorio.cancelar.mock.callCount(), 1);
-    assert.deepEqual(repositorio.actualizarEstado.mock.calls[0]?.arguments, [PEDIDO_ID, 'pendiente', 'confirmado', AHORA]);
+    assert.deepEqual(repositorio.actualizarEstado.mock.calls[0]?.arguments, [PEDIDO_ID, 'pendiente', 'confirmado', AHORA, COOPERATIVA_ID]);
+  });
+
+  test('D5: conflicto al confirmar si cambió el estado después de la lectura', async () => {
+    const repositorio = crearRepositorio({
+      buscarPorId: async () => pedidoPendiente,
+      actualizarEstado: async () => ({ tipo: 'estadoCambiado' }),
+    });
+    await assert.rejects(
+      crearService(repositorio).cambiarEstado(PEDIDO_ID, 'confirmado', COOPERATIVA_ID),
+      esError('INVALID_STATE_TRANSITION', 'El estado del pedido cambió mientras se procesaba la petición.'),
+    );
   });
 
   test('E9: si el estado cambió durante la cancelación, responde el conflicto concurrente', async () => {
@@ -132,9 +144,17 @@ describe('cambiarEstado: cancelación y reposición', () => {
     });
 
     await assert.rejects(
-      crearService(repositorio).cambiarEstado(PEDIDO_ID, 'cancelado'),
+      crearService(repositorio).cambiarEstado(PEDIDO_ID, 'cancelado', COOPERATIVA_ID),
       esError('INVALID_STATE_TRANSITION', 'El estado del pedido cambió mientras se procesaba la petición.'),
     );
     assert.equal(errorStatus.INVALID_STATE_TRANSITION, 409);
   });
+});
+
+test('el servicio rechaza un pedido ajeno incluso si el repositorio lo devuelve', async () => {
+  const repositorio = crearRepositorio({ buscarPorId: async () => pedidoPendiente });
+  const service = crearService(repositorio);
+  await assert.rejects(service.obtenerPedido(PEDIDO_ID, 'otra'), esError('ORDER_NOT_FOUND'));
+  await assert.rejects(service.cambiarEstado(PEDIDO_ID, 'cancelado', 'otra'), esError('ORDER_NOT_FOUND'));
+  assert.equal(repositorio.cancelar.mock.callCount(), 0);
 });

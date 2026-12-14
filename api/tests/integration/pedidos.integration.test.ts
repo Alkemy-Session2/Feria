@@ -1,3 +1,5 @@
+import { sesionDe } from '../support/sesionPostgres.js';
+import { createAuthPostgresRepository } from '../../src/infrastructure/persistence/postgres/auth.postgres.repository.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, mock, test } from 'node:test';
@@ -26,6 +28,7 @@ const COMPRADOR = { nombre: 'Ana Ejemplo', contacto: 'ana@example.com' };
 const MENSAJE_SIN_STOCK = 'No hay stock suficiente para uno o más productos.';
 
 let base: BaseDePruebas;
+let cookie: string;
 
 function crearAplicacion(generateId: () => string = randomUUID) {
   return createApp({
@@ -36,6 +39,7 @@ function crearAplicacion(generateId: () => string = randomUUID) {
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba(),
     ...dependenciasAuthSinUso(),
+    authRepository: createAuthPostgresRepository(base.pool),
   });
 }
 
@@ -49,6 +53,7 @@ function crearPedido(lineas: readonly { productoId: string; cantidad: number }[]
 function cambiarEstado(id: string, estado: string, app = crearAplicacion()) {
   return request(app)
     .patch(`/api/pedidos/${id}/estado`)
+    .set('Cookie', cookie)
     .set('Content-Type', 'application/json')
     .send({ estado });
 }
@@ -70,6 +75,7 @@ after(async () => {
 beforeEach(async () => {
   await base.limpiar();
   await base.crearCooperativa({ id: C1, nombre: 'Cooperativa Altiplano' });
+  cookie = await sesionDe(base, C1, AHORA);
   await base.crearProducto({ id: P1, cooperativaId: C1, nombre: 'Quinua real 1 kg', precioCentavos: 1999, descuentoPb: 1500, stock: 10 });
   await base.crearProducto({ id: P2, cooperativaId: C1, nombre: 'Miel de altura 500 g', precioCentavos: 550, descuentoPb: 1000, stock: 1 });
   await base.crearProducto({ id: P0, cooperativaId: C1, nombre: 'Harina de maca 250 g', precioCentavos: 1200, stock: 0 });
@@ -367,4 +373,86 @@ describe('Concurrencia', () => {
     assert.equal(await base.stockDe(P1), 10);
     assert.equal((await base.pedidos())[0]?.estado, 'cancelado');
   });
+});
+
+describe('Consulta de pedidos de la cooperativa', () => {
+  test('ordena empates, filtra, pagina y reserva el comprador para el detalle propio', async () => {
+    const app = crearAplicacion();
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const creado = await crearPedido([{ productoId: P1, cantidad: 2 }], app).expect(201);
+      ids.push(creado.body.data.id);
+    }
+    ids.sort();
+    await cambiarEstado(ids[2], 'confirmado', app).expect(200);
+    const listar = (query: object) => request(app).get('/api/pedidos').set('Cookie', cookie).query(query);
+    const pagina = await listar({ limite: 1, estado: 'pendiente' }).expect(200);
+    assert.deepEqual(pagina.body, {
+      data: [{
+        id: ids[0], estado: 'pendiente', totalCentavos: 3398, moneda: 'ARS', cantidadLineas: 1,
+        creadoEn: AHORA.toISOString(), actualizadoEn: AHORA.toISOString(),
+      }],
+      paginacion: { limite: 1, desplazamiento: 0, siguienteDesplazamiento: 1 },
+    });
+    const ultima = await listar({ limite: 1, estado: 'pendiente', desplazamiento: 1 }).expect(200);
+    assert.equal(ultima.body.data[0].id, ids[1]);
+    assert.equal(ultima.body.paginacion.siguienteDesplazamiento, null);
+    await listar({ cooperativaId: C1 }).expect(400);
+    await listar({ estado: 'desconocido' }).expect(400);
+    await listar({ estado: ['confirmado', 'pendiente'] }).expect(400);
+    const detalle = await request(app).get(`/api/pedidos/${ids[0]}`).set('Cookie', cookie).expect(200);
+    assert.deepEqual(detalle.body.data.comprador, COMPRADOR);
+    assert.equal(detalle.headers['cache-control'], 'no-store');
+  });
+});
+
+test('otra cooperativa no puede listar, leer, confirmar ni cancelar el pedido, tampoco por repositorio', async () => {
+  const otra = randomUUID();
+  await base.crearCooperativa({ id: otra, nombre: 'Otra' });
+  const ajena = await sesionDe(base, otra, AHORA);
+  const app = crearAplicacion();
+  const { body: { data: { id } } } = await crearPedido([{ productoId: P1, cantidad: 1 }], app).expect(201);
+  const ruta = `/api/pedidos/${id}`;
+  const lista = await request(app).get('/api/pedidos').set('Cookie', ajena).expect(200);
+  assert.deepEqual(lista.body.data, []);
+  const inexistente = await request(app).get(`/api/pedidos/${randomUUID()}`).set('Cookie', ajena).expect(404);
+  const detalle = await request(app).get(ruta).set('Cookie', ajena).expect(404);
+  assert.deepEqual(detalle.body, inexistente.body);
+  for (const estado of ['confirmado', 'cancelado']) {
+    const resultado = await request(app).patch(`${ruta}/estado`).set('Cookie', ajena).send({ estado }).expect(404);
+    assert.deepEqual(resultado.body, inexistente.body);
+  }
+  const repo = createPedidosPostgresRepository(base.pool);
+  assert.equal(await repo.buscarPorId(id, otra), null);
+  assert.equal((await repo.actualizarEstado(id, 'pendiente', 'confirmado', AHORA, otra)).tipo, 'estadoCambiado');
+  assert.equal((await repo.cancelar(id, 'pendiente', AHORA, otra)).tipo, 'estadoCambiado');
+  assert.equal(await base.stockDe(P1), 9);
+  assert.equal((await base.pedidos())[0].estado, 'pendiente');
+});
+
+test('D-02: inactivar la cooperativa permite confirmar y cancelar, con una sola reposición versionada', async () => {
+  const app = crearAplicacion();
+  const { body: { data: { id } } } = await crearPedido([{ productoId: P1, cantidad: 2 }], app).expect(201);
+  await base.pool.query('UPDATE cooperativas SET activa = false WHERE id = $1', [C1]);
+  await request(app).get(`/api/pedidos/${id}`).set('Cookie', cookie).expect(200);
+  await cambiarEstado(id, 'confirmado', app).expect(200);
+  const cancelado = await cambiarEstado(id, 'cancelado', app).expect(200);
+  assert.ok(!('comprador' in cancelado.body.data));
+  await cambiarEstado(id, 'cancelado', app).expect(409);
+  const { rows } = await base.pool.query('SELECT version, stock FROM productos WHERE id = $1', [P1]);
+  assert.deepEqual(rows, [{ version: 3, stock: '10' }]);
+});
+
+test('D5: dos cambios incompatibles con el mismo estado esperado solo se aplican una vez', async () => {
+  const creado = await crearPedido([{ productoId: P1, cantidad: 2 }]).expect(201);
+  const id = creado.body.data.id;
+  const repo = createPedidosPostgresRepository(base.pool);
+  const resultados = await Promise.all([
+    repo.actualizarEstado(id, 'pendiente', 'confirmado', AHORA, C1),
+    repo.cancelar(id, 'pendiente', AHORA, C1),
+  ]);
+  assert.deepEqual(resultados.map((r) => r.tipo).sort(), ['actualizado', 'estadoCambiado']);
+  const pedido = await repo.buscarPorId(id, C1);
+  assert.equal(pedido?.estado, resultados[0].tipo === 'actualizado' ? 'confirmado' : 'cancelado');
+  assert.equal(await base.stockDe(P1), pedido?.estado === 'cancelado' ? 10 : 8);
 });

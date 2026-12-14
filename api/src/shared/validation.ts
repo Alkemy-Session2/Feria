@@ -4,6 +4,7 @@ import { AppError, type ErrorDetail } from './errors/AppError.js';
 /** Mensajes que pueden llegar a `details`. Cualquier otro se reemplaza por «Valor inválido.». */
 const MENSAJES_CONTROLADOS: ReadonlySet<string> = new Set([
   'Campo obligatorio.',
+  'Debe incluir al menos un campo para modificar.',
   'Debe ser un objeto JSON.',
   'Debe ser un objeto.',
   'Debe ser un texto.',

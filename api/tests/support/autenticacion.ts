@@ -1,3 +1,4 @@
+import { generarTokenSesion, hashTokenSesion } from '../../src/shared/security/tokenSesion.js';
 import type { AuthRepository } from '../../src/modules/auth/auth.repository.js';
 import type { ServicioClaves } from '../../src/shared/security/claves.js';
 
@@ -26,4 +27,16 @@ export function dependenciasAuthSinUso(): {
     servicioClaves: { hashear: sinUso, verificar: sinUso, verificarSinUsuario: sinUso },
     sesionCookieSegura: true,
   };
+}
+
+const token = generarTokenSesion();
+export const cookiePrueba = `__Host-feria_sesion=${token}`;
+
+/** Aísla los controles HTTP de Host, Origin y límites sin omitir la autenticación de la ruta. */
+export function conSesionDePrueba(cooperativaId: string) {
+  const dependencias = dependenciasAuthSinUso();
+  dependencias.authRepository.buscarSesion = async (hash) => hash.equals(hashTokenSesion(token))
+    ? { cooperativaId, cooperativaNombre: 'Prueba', sesionId: 'sesion', usuarioId: 'usuario', correo: 'a@example.test' }
+    : undefined;
+  return dependencias;
 }

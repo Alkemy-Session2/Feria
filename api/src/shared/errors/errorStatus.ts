@@ -4,6 +4,9 @@ import type { ErrorCode } from './AppError.js';
 export const errorStatus: Readonly<Record<ErrorCode, number>> = {
   INVALID_JSON: 400,
   VALIDATION_ERROR: 400,
+  PRODUCT_NOT_FOUND: 404,
+  PRODUCT_NAME_CONFLICT: 409,
+  PRODUCT_VERSION_CONFLICT: 409,
   ORDER_NOT_FOUND: 404,
   ROUTE_NOT_FOUND: 404,
   INVALID_STATE_TRANSITION: 409,

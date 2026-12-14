@@ -6,8 +6,16 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ## [Unreleased]
 
+### Changed
+
+- **Cambio incompatible.** `GET /api/pedidos/{id}` y `PATCH /api/pedidos/{id}/estado` requieren sesión de la cooperativa propietaria. Devuelven `401` sin sesión y `404` para pedidos ajenos. Solo el detalle propio incluye `comprador`. El POST continúa público y el PATCH no expone al comprador.
+- El alta de pedidos y la reposición por cancelación incrementan la versión de cada producto afectado. Las ediciones requieren la versión vigente (`409 PRODUCT_VERSION_CONFLICT`).
+
 ### Added
 
+- `GET /api/cooperativas` lista cooperativas activas. `GET /api/pedidos` lista resúmenes propios paginados con filtro por estado.
+- Gestión privada mediante `GET` y `POST /api/cooperativa/productos` y `PATCH /api/cooperativa/productos/{id}`, incluida baja lógica. Las cooperativas inactivas conservan lectura de productos y gestión de pedidos existentes.
+- Aplicar `npm run db:migrate --workspace api` antes de arrancar. Las migraciones 1796860800004 y 1796860800005 agregan el índice de pedidos y la versión de productos, inicialmente 1.
 - Migración `1796860800002_usuarios_sesiones` con las tablas `usuarios`, `sesiones` e `intentos_login`, base de la autenticación de cooperativas. Requiere ejecutar `npm run db:migrate --workspace api` sobre cada base existente; las pruebas de integración la aplican solas a la base de pruebas.
 - Código de error `SERVICE_BUSY` (`503`, con `Retry-After: 1`) para rechazar operaciones cuando el servicio está saturado. Lo devuelve `POST /api/auth/sesion` cuando la verificación de contraseñas alcanza su capacidad.
 - Autenticación de usuarios de cooperativas con sesión en cookie (`/api/auth/sesion`):
@@ -15,7 +23,6 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
   - `GET` (y `HEAD`) devuelve el usuario y la cooperativa de la sesión vigente; `DELETE` la cierra (`204`, con la cookie vencida).
   - Nuevos códigos de error `AUTHENTICATION_REQUIRED` e `INVALID_CREDENTIALS` (`401`). Todas las respuestas del segmento `/api/auth` llevan `Cache-Control: no-store`, también los errores `403` y `421`.
   - Si el usuario se elimina, se desactiva o cambia su correo o contraseña mientras se verifica, el inicio de sesión responde `401 INVALID_CREDENTIALS` sin crear la sesión.
-  - Las rutas de pedidos y productos no cambian: todavía no exigen sesión.
 - Migración `1796860800003_intentos_login_ciclo`: columna `ciclo` en `intentos_login`, con un valor propio para cada fila existente. Usa `gen_random_uuid()`, disponible sin extensiones desde PostgreSQL 13 (probado en local con PostgreSQL 16). Requiere ejecutar `npm run db:migrate --workspace api` sobre cada base existente.
 - Variable `SESION_COOKIE_SEGURA` (predeterminada `true`): solo acepta `true` o `false`, y `false` (cookie `feria_sesion` sin `Secure`, para HTTP local) solo con `NODE_ENV=development`. Cualquier otro valor o combinación impide iniciar la API.
 - `npm run db:seed --workspace api` crea los usuarios de desarrollo `altiplano@example.test` y `valleverde@example.test` con la contraseña de la nueva variable `SEED_USUARIOS_CLAVE` (12 a 128 caracteres). Sin la variable no crea usuarios. Repetir el seed no cambia la contraseña de un usuario existente.
