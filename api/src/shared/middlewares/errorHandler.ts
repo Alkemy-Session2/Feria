@@ -31,7 +31,17 @@ function isParamDecodeError(err: unknown): boolean {
     && err.message.startsWith('Failed to decode param');
 }
 
+/** `SERVICE_BUSY` sin un valor propio indica reintentar en 1 segundo (diseño de autenticación). */
+const RETRY_AFTER_SERVICIO_OCUPADO = 1;
+
 function sendError(res: Response, error: AppError): void {
+  const retryAfter = error.retryAfterSegundos
+    ?? (error.code === 'SERVICE_BUSY' ? RETRY_AFTER_SERVICIO_OCUPADO : undefined);
+
+  if (retryAfter !== undefined) {
+    res.setHeader('Retry-After', String(retryAfter));
+  }
+
   res.status(errorStatus[error.code]).json({
     code: error.code,
     message: error.message,

@@ -10,10 +10,18 @@ import { createApp } from '../../src/app.js';
 import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import { createPedidosPostgresRepository } from '../../src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
+import { createAuthPostgresRepository } from '../../src/infrastructure/persistence/postgres/auth.postgres.repository.js';
+import type { AuthRepository } from '../../src/modules/auth/auth.repository.js';
+import { AppError } from '../../src/shared/errors/AppError.js';
+import { crearServicioClaves, type ServicioClaves } from '../../src/shared/security/claves.js';
+import { crearLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
+import { generarTokenSesion } from '../../src/shared/security/tokenSesion.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
-import { crearLimitadoresDePrueba } from '../support/limitadores.js';
+import { crearLimitadoresDePrueba, OPCIONES_LIMITE_PREDETERMINADAS } from '../support/limitadores.js';
+import { dependenciasAuthSinUso } from '../support/autenticacion.js';
+import { cambiarNodeEnv } from '../support/nodeEnv.js';
 
 /*
  * Prueba de contrato: docs/openapi.yaml frente a la API real. Usa createApp con los repositorios de
@@ -101,24 +109,33 @@ function cumpleLoDocumentado(ruta: string, metodo: string, respuesta: Response):
   const puntero = punteroDeRespuesta(ruta, metodo, estado);
   const tipo = respuesta.headers['content-type'] ?? '';
 
-  if (metodo === 'head') {
+  if (documentada.content === undefined && metodo !== 'head') {
+    // Sin cuerpo documentado (204): la respuesta real tampoco lo tiene.
+    assert.equal(respuesta.text ?? '', '');
+  } else if (metodo === 'head') {
     assert.equal(documentada.content, undefined, 'HEAD no debe documentar cuerpo');
     assert.equal(respuesta.text ?? '', '');
     assert.match(tipo, /^application\/json/);
     return;
+  } else {
+    comprobarCuerpo(puntero, documentada, respuesta, tipo);
   }
 
+  for (const encabezado of Object.keys(documentada.headers ?? {})) {
+    const recibido: unknown = respuesta.headers[encabezado.toLowerCase()];
+    // `Set-Cookie` llega como lista: se documenta una sola cookie por respuesta.
+    const valor = Array.isArray(recibido) && recibido.length === 1 ? recibido[0] : recibido;
+    assert.equal(erroresDe(`${puntero}/headers/${encabezado}/schema`, valor), null, `encabezado ${encabezado}`);
+  }
+}
+
+function comprobarCuerpo(puntero: string, documentada: RespuestaDocumentada, respuesta: Response, tipo: string): void {
   const media = Object.keys(documentada.content ?? {});
   assert.equal(media.length, 1, 'cada respuesta documenta un único tipo de contenido');
   const tipoDocumentado = media[0] ?? '';
   assert.ok(tipo.startsWith(tipoDocumentado), `Content-Type ${tipo}, documentado ${tipoDocumentado}`);
   const cuerpo = tipoDocumentado === 'application/json' ? respuesta.body : respuesta.text;
   assert.equal(erroresDe(`${puntero}/content/${segmento(tipoDocumentado)}/schema`, cuerpo), null);
-
-  for (const encabezado of Object.keys(documentada.headers ?? {})) {
-    const valor = respuesta.headers[encabezado.toLowerCase()];
-    assert.equal(erroresDe(`${puntero}/headers/${encabezado}/schema`, valor), null, `encabezado ${encabezado}`);
-  }
 }
 
 // --- Datos iguales a los del seed de desarrollo (api/src/infrastructure/seeds/dev.seed.ts) ---
@@ -144,6 +161,7 @@ function crearAplicacion() {
     generateId: randomUUID,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba(),
+    ...dependenciasAuthSinUso(),
   });
 }
 
@@ -156,6 +174,7 @@ function crearAplicacionConLimiteDeUno() {
     generateId: randomUUID,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba({ maximo: 1 }),
+    ...dependenciasAuthSinUso(),
   });
 }
 
@@ -169,7 +188,78 @@ const aplicacionQueFalla = createApp({
   generateId: randomUUID,
   origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
   limitadores: crearLimitadoresDePrueba(),
+  ...dependenciasAuthSinUso(),
 });
+
+// --- Autenticación: repositorio real, scrypt con parámetros reducidos (NODE_ENV=test en `before`) ---
+const U_ALTIPLANO = 'c0a8e1f2-0001-4000-8000-000000000001';
+const CORREO_SEED = 'altiplano@example.test';
+const CLAVE_SEED = 'clave-de-ejemplo-ficticia';
+let clavesDePrueba: ServicioClaves;
+
+const ocupado: ServicioClaves = {
+  hashear: () => Promise.reject(new AppError('SERVICE_BUSY')),
+  verificar: () => Promise.reject(new AppError('SERVICE_BUSY')),
+  verificarSinUsuario: () => Promise.reject(new AppError('SERVICE_BUSY')),
+};
+const authQueFalla: AuthRepository = {
+  buscarUsuarioPorCorreo: falla,
+  reservarIntento: falla,
+  devolverIntento: falla,
+  completarInicioSesion: falla,
+  buscarSesion: falla,
+  eliminarSesion: falla,
+};
+
+function crearAplicacionAuth(opciones: { servicioClaves?: ServicioClaves; authRepository?: AuthRepository; maximoSesion?: number } = {}) {
+  const limitadores = crearLimitadoresDePrueba();
+  return createApp({
+    pedidosRepository: createPedidosPostgresRepository(base.pool),
+    productosRepository: createProductosPostgresRepository(base.pool),
+    now: () => new Date(),
+    generateId: randomUUID,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    limitadores: opciones.maximoSesion === undefined
+      ? limitadores
+      : { sesion: crearLimitadorPeticiones({ ...OPCIONES_LIMITE_PREDETERMINADAS, maximo: opciones.maximoSesion }), pedidos: limitadores.pedidos },
+    authRepository: opciones.authRepository ?? createAuthPostgresRepository(base.pool),
+    servicioClaves: opciones.servicioClaves ?? clavesDePrueba,
+    sesionCookieSegura: true,
+  });
+}
+
+const ejemploDeSesion = documento.paths['/api/auth/sesion']?.post?.requestBody?.content['application/json']?.examples?.usuarioDelSeed?.value;
+
+function iniciarSesion(app = crearAplicacionAuth(), cuerpo: unknown = ejemploDeSesion) {
+  return request(app).post('/api/auth/sesion').set('Content-Type', 'application/json').send(cuerpo as object);
+}
+
+/** Inicia sesión con el usuario del seed y devuelve el encabezado `Cookie` para reenviarla. */
+async function cookieDeSesion(): Promise<string> {
+  const respuesta = await iniciarSesion();
+  assert.equal(respuesta.status, 201);
+  const setCookie = respuesta.headers['set-cookie'] as unknown as string[];
+  return (setCookie[0] ?? '').split(';')[0] ?? '';
+}
+
+/** Cookie con un token de formato válido, para llegar al repositorio. */
+const cookieDesconocida = () => `__Host-feria_sesion=${generarTokenSesion()}`;
+
+/** Bloquea el correo del seed hasta dentro de 15 minutos. */
+async function bloquearCorreo(): Promise<void> {
+  await base.pool.query(
+    `INSERT INTO intentos_login (correo, fallidos, bloqueado_hasta, ciclo, actualizado_en)
+     VALUES ($1, 5, now() + interval '15 minutes', gen_random_uuid(), now())`,
+    [CORREO_SEED],
+  );
+}
+
+/** Agota el límite por conexión de inicio de sesión (máximo 1) y devuelve la segunda petición. */
+async function superarLimiteSesion(): Promise<Response> {
+  const app = crearAplicacionAuth({ maximoSesion: 1 });
+  await iniciarSesion(app);
+  return iniciarSesion(app);
+}
 
 const ejemploDeCreacion = documento.paths['/api/pedidos']?.post?.requestBody?.content['application/json']?.examples?.dosLineas?.value;
 const cuerpoDeCreacion = ejemploDeCreacion as Record<string, unknown>;
@@ -196,7 +286,7 @@ function cambiarEstado(id: string, cuerpo: unknown, app = crearAplicacion()) {
 
 interface Caso {
   readonly ruta: string;
-  readonly metodo: 'get' | 'post' | 'patch' | 'head' | 'options';
+  readonly metodo: 'get' | 'post' | 'patch' | 'delete' | 'head' | 'options';
   readonly estado: number;
   readonly descripcion: string;
   readonly enviar: () => Promise<Response>;
@@ -206,6 +296,7 @@ const P = '/api/productos';
 const PP = '/api/pedidos';
 const PI = '/api/pedidos/{id}';
 const PE = '/api/pedidos/{id}/estado';
+const PS = '/api/auth/sesion';
 
 const casos: readonly Caso[] = [
   // GET y HEAD /api/productos
@@ -325,14 +416,59 @@ const casos: readonly Caso[] = [
   { ruta: PE, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(`${PP}/${INEXISTENTE}/estado`) },
   { ruta: PE, metodo: 'options', estado: 400, descripcion: 'codificación %E0', enviar: () => request(crearAplicacion()).options(`${PP}/%E0/estado`) },
   { ruta: PE, metodo: 'options', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacion()).options(`${PP}/${INEXISTENTE}/estado`).set('Host', HOST_AJENO) },
+
+  // POST /api/auth/sesion
+  { ruta: PS, metodo: 'post', estado: 201, descripcion: 'ejemplo del documento', enviar: () => iniciarSesion() },
+  { ruta: PS, metodo: 'post', estado: 201, descripcion: 'origen permitido y correo en mayúsculas', enviar: () => iniciarSesion(crearAplicacionAuth(), { correo: 'Altiplano@Example.TEST', clave: CLAVE_SEED }).set('Origin', 'http://localhost:5173') },
+  { ruta: PS, metodo: 'post', estado: 400, descripcion: 'JSON inválido', enviar: () => iniciarSesion(crearAplicacionAuth(), '{"correo":') },
+  { ruta: PS, metodo: 'post', estado: 400, descripcion: 'correo con espacios', enviar: () => iniciarSesion(crearAplicacionAuth(), { correo: ` ${CORREO_SEED}`, clave: CLAVE_SEED }) },
+  { ruta: PS, metodo: 'post', estado: 400, descripcion: 'campo desconocido', enviar: () => iniciarSesion(crearAplicacionAuth(), { correo: CORREO_SEED, clave: CLAVE_SEED, cooperativaId: ALTIPLANO }) },
+  { ruta: PS, metodo: 'post', estado: 401, descripcion: 'contraseña incorrecta', enviar: () => iniciarSesion(crearAplicacionAuth(), { correo: CORREO_SEED, clave: 'otra-clave-ficticia' }) },
+  { ruta: PS, metodo: 'post', estado: 401, descripcion: 'correo inexistente', enviar: () => iniciarSesion(crearAplicacionAuth(), { correo: 'nadie@example.test', clave: CLAVE_SEED }) },
+  { ruta: PS, metodo: 'post', estado: 403, descripcion: 'Origin ajeno', enviar: () => iniciarSesion().set('Origin', ORIGEN_AJENO) },
+  { ruta: PS, metodo: 'post', estado: 413, descripcion: 'cuerpo mayor que 100 kB', enviar: () => iniciarSesion(crearAplicacionAuth(), cuerpoGrande) },
+  { ruta: PS, metodo: 'post', estado: 415, descripcion: 'text/plain', enviar: () => request(crearAplicacionAuth()).post(PS).set('Content-Type', 'text/plain').send('{}') },
+  { ruta: PS, metodo: 'post', estado: 421, descripcion: 'Host ajeno', enviar: () => iniciarSesion().set('Host', HOST_AJENO) },
+  { ruta: PS, metodo: 'post', estado: 429, descripcion: 'límite por conexión', enviar: () => superarLimiteSesion() },
+  { ruta: PS, metodo: 'post', estado: 429, descripcion: 'correo bloqueado', enviar: async () => {
+    await bloquearCorreo();
+    return iniciarSesion();
+  } },
+  { ruta: PS, metodo: 'post', estado: 500, descripcion: 'el repositorio falla', enviar: () => iniciarSesion(crearAplicacionAuth({ authRepository: authQueFalla })) },
+  { ruta: PS, metodo: 'post', estado: 503, descripcion: 'verificación saturada', enviar: () => iniciarSesion(crearAplicacionAuth({ servicioClaves: ocupado })) },
+  { ruta: PS, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacionAuth()).options(PS) },
+  { ruta: PS, metodo: 'options', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacionAuth()).options(PS).set('Host', HOST_AJENO) },
+
+  // GET, HEAD y DELETE /api/auth/sesion
+  { ruta: PS, metodo: 'get', estado: 200, descripcion: 'sesión vigente', enviar: async () => request(crearAplicacionAuth()).get(PS).set('Cookie', await cookieDeSesion()) },
+  { ruta: PS, metodo: 'get', estado: 401, descripcion: 'sin cookie', enviar: () => request(crearAplicacionAuth()).get(PS) },
+  { ruta: PS, metodo: 'get', estado: 401, descripcion: 'token desconocido', enviar: () => request(crearAplicacionAuth()).get(PS).set('Cookie', cookieDesconocida()) },
+  { ruta: PS, metodo: 'get', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacionAuth()).get(PS).set('Host', HOST_AJENO) },
+  { ruta: PS, metodo: 'get', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(crearAplicacionAuth({ authRepository: authQueFalla })).get(PS).set('Cookie', cookieDesconocida()) },
+  { ruta: PS, metodo: 'head', estado: 200, descripcion: 'sesión vigente', enviar: async () => request(crearAplicacionAuth()).head(PS).set('Cookie', await cookieDeSesion()) },
+  { ruta: PS, metodo: 'head', estado: 401, descripcion: 'sin cookie', enviar: () => request(crearAplicacionAuth()).head(PS) },
+  { ruta: PS, metodo: 'head', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacionAuth()).head(PS).set('Host', HOST_AJENO) },
+  { ruta: PS, metodo: 'head', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(crearAplicacionAuth({ authRepository: authQueFalla })).head(PS).set('Cookie', cookieDesconocida()) },
+  { ruta: PS, metodo: 'delete', estado: 204, descripcion: 'cierra la sesión', enviar: async () => request(crearAplicacionAuth()).delete(PS).set('Cookie', await cookieDeSesion()) },
+  { ruta: PS, metodo: 'delete', estado: 401, descripcion: 'sin sesión válida', enviar: () => request(crearAplicacionAuth()).delete(PS).set('Cookie', cookieDesconocida()) },
+  { ruta: PS, metodo: 'delete', estado: 403, descripcion: 'Origin ajeno', enviar: async () => request(crearAplicacionAuth()).delete(PS).set('Cookie', await cookieDeSesion()).set('Origin', ORIGEN_AJENO) },
+  { ruta: PS, metodo: 'delete', estado: 421, descripcion: 'Host ajeno', enviar: () => request(crearAplicacionAuth()).delete(PS).set('Host', HOST_AJENO) },
+  { ruta: PS, metodo: 'delete', estado: 500, descripcion: 'el repositorio falla', enviar: () => request(crearAplicacionAuth({ authRepository: authQueFalla })).delete(PS).set('Cookie', cookieDesconocida()) },
 ];
 
+let restaurarNodeEnv: () => void;
+let hashClaveSeed: string;
+
 before(async () => {
+  restaurarNodeEnv = cambiarNodeEnv('test');
   base = await BaseDePruebas.abrir();
+  clavesDePrueba = crearServicioClaves({ parametros: 'pruebas' });
+  hashClaveSeed = await clavesDePrueba.hashear(CLAVE_SEED);
 });
 
 after(async () => {
   await base.cerrar();
+  restaurarNodeEnv();
 });
 
 beforeEach(async () => {
@@ -345,11 +481,16 @@ beforeEach(async () => {
   await base.crearProducto({ id: CHUNO, cooperativaId: ALTIPLANO, nombre: 'Chuño 1 kg', precioCentavos: 800, stock: 10, activo: false });
   await base.crearProducto({ id: CAFE, cooperativaId: VALLE_VERDE, nombre: 'Café de altura 500 g', precioCentavos: 2500, stock: 30 });
   await base.crearProducto({ id: 'b2c3d4e5-0002-4000-8000-000000000002', cooperativaId: VALLE_VERDE, nombre: 'Tejido de alpaca', precioCentavos: 15000, descuentoPb: 500, stock: 5 });
+  await base.pool.query(
+    `INSERT INTO usuarios (id, cooperativa_id, correo, clave_hash, creado_en, actualizado_en)
+     VALUES ($1, $2, $3, $4, now(), now())`,
+    [U_ALTIPLANO, ALTIPLANO, CORREO_SEED, hashClaveSeed],
+  );
   await base.crearProducto({ id: CARO, cooperativaId: ALTIPLANO, nombre: 'Producto de precio máximo', precioCentavos: Number.MAX_SAFE_INTEGER, stock: 10 });
 });
 
 describe('OpenAPI: el documento', () => {
-  test('las rutas de Express son exactamente las operaciones GET, POST y PATCH documentadas', () => {
+  test('las rutas de Express son exactamente las operaciones GET, POST, PATCH y DELETE documentadas', () => {
     interface Capa {
       readonly route?: { readonly path: string; readonly methods: Readonly<Record<string, boolean>> };
       readonly handle?: { readonly stack?: readonly Capa[] };
@@ -427,7 +568,7 @@ describe('OpenAPI: la API real cumple lo documentado', () => {
       assert.equal(respuesta.status, caso.estado);
       cumpleLoDocumentado(caso.ruta, caso.metodo, respuesta);
 
-      if (caso.estado === 201) {
+      if (caso.estado === 201 && caso.ruta === PP) {
         assert.equal(respuesta.headers.location, `/api/pedidos/${respuesta.body.data.id}`);
       }
     });
@@ -438,6 +579,15 @@ describe('OpenAPI: la API real cumple lo documentado', () => {
     const ejemplo = documento.paths[P]?.get?.responses['200']?.content?.['application/json']?.examples?.primeraPagina?.value;
 
     assert.deepEqual(respuesta.body, ejemplo);
+  });
+
+  test('el ejemplo de la sesión coincide con la respuesta real de POST y GET /api/auth/sesion', async () => {
+    const ejemplo = documento.components.examples.SesionAltiplano?.value;
+    const inicio = await iniciarSesion();
+    const cookie = ((inicio.headers['set-cookie'] as unknown as string[])[0] ?? '').split(';')[0] ?? '';
+
+    assert.deepEqual(inicio.body, ejemplo);
+    assert.deepEqual((await request(crearAplicacionAuth()).get(PS).set('Cookie', cookie)).body, ejemplo);
   });
 
   test('el ejemplo de POST /api/pedidos coincide con la respuesta real, salvo el id y las fechas', async () => {

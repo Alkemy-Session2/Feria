@@ -1,4 +1,8 @@
-/** Códigos técnicos de error de la API (catálogo de M2 más `INSUFFICIENT_STOCK`, `HOST_NOT_ALLOWED`, `ORIGIN_NOT_ALLOWED`, `TOO_MANY_REQUESTS` y `SERVICE_BUSY`). */
+/**
+ * Códigos técnicos de error de la API: catálogo de M2 más `INSUFFICIENT_STOCK`, `HOST_NOT_ALLOWED` y los
+ * de autenticación (`AUTHENTICATION_REQUIRED`, `INVALID_CREDENTIALS`, `ORIGIN_NOT_ALLOWED`,
+ * `TOO_MANY_REQUESTS` y `SERVICE_BUSY`).
+ */
 export type ErrorCode =
   | 'INVALID_JSON'
   | 'VALIDATION_ERROR'
@@ -8,6 +12,8 @@ export type ErrorCode =
   | 'INSUFFICIENT_STOCK'
   | 'PAYLOAD_TOO_LARGE'
   | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'AUTHENTICATION_REQUIRED'
+  | 'INVALID_CREDENTIALS'
   | 'HOST_NOT_ALLOWED'
   | 'ORIGIN_NOT_ALLOWED'
   | 'COOPERATIVE_UNAVAILABLE'
@@ -35,6 +41,8 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   INSUFFICIENT_STOCK: 'No hay stock suficiente para uno o más productos.',
   PAYLOAD_TOO_LARGE: 'El cuerpo de la petición supera el límite de 100 kB.',
   UNSUPPORTED_MEDIA_TYPE: 'El cuerpo debe enviarse como application/json en UTF-8 y sin compresión.',
+  AUTHENTICATION_REQUIRED: 'Se requiere iniciar sesión.',
+  INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
   HOST_NOT_ALLOWED: 'El host de la petición no está permitido.',
   ORIGIN_NOT_ALLOWED: 'El origen de la petición no está permitido.',
   COOPERATIVE_UNAVAILABLE: 'La cooperativa no existe o no está activa.',
@@ -53,6 +61,8 @@ export interface AppErrorOptions {
   readonly message?: string;
   /** Solo para `VALIDATION_ERROR`. */
   readonly details?: readonly ErrorDetail[];
+  /** Segundos enteros para `Retry-After` (`TOO_MANY_REQUESTS` o `SERVICE_BUSY`). */
+  readonly retryAfterSegundos?: number;
 }
 
 /**
@@ -62,6 +72,7 @@ export interface AppErrorOptions {
 export class AppError extends Error {
   readonly code: ErrorCode;
   readonly details?: readonly ErrorDetail[];
+  readonly retryAfterSegundos?: number;
 
   constructor(code: ErrorCode, options: AppErrorOptions = {}) {
     super(options.message ?? DEFAULT_MESSAGES[code]);
@@ -70,6 +81,10 @@ export class AppError extends Error {
 
     if (options.details !== undefined) {
       this.details = options.details;
+    }
+
+    if (options.retryAfterSegundos !== undefined) {
+      this.retryAfterSegundos = options.retryAfterSegundos;
     }
   }
 }

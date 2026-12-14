@@ -9,6 +9,7 @@ import { createPedidosPostgresRepository } from '../../src/infrastructure/persis
 import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
+import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 
 /*
  * Integración del control de stock: HTTP con Supertest, `createApp` y el repositorio real de
@@ -34,6 +35,7 @@ function crearAplicacion(generateId: () => string = randomUUID) {
     generateId,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba(),
+    ...dependenciasAuthSinUso(),
   });
 }
 

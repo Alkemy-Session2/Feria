@@ -16,6 +16,8 @@ const MENSAJES_CONTROLADOS: ReadonlySet<string> = new Set([
   'No puede repetirse.',
   'Debe ser un entero entre 1 y 100.',
   'Debe ser un entero entre 0 y 9007199254740991.',
+  'Debe ser un correo válido de 3 a 254 caracteres.',
+  'Debe tener entre 12 y 128 caracteres.',
 ]);
 
 /** Formato canónico 8-4-4-4-12 hexadecimal, sin exigir versión ni variante. */

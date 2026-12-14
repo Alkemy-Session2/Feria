@@ -7,6 +7,7 @@ import { createPedidosPostgresRepository } from '../../src/infrastructure/persis
 import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
+import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 
 /*
  * Integración de GET /api/productos: HTTP con Supertest, `createApp` y el repositorio real de
@@ -39,6 +40,7 @@ function crearAplicacion() {
     },
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba(),
+    ...dependenciasAuthSinUso(),
   });
 }
 

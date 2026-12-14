@@ -67,11 +67,15 @@ function crearSesion(id: string, usuarioId: string, tokenHash: Buffer, creadaEn 
   );
 }
 
+/** `ciclo` (NOT NULL) lo agrega la migración 1796860800003; aquí solo hace falta un valor válido. */
 function registrarIntentos(correo: string, fallidos?: number) {
   return fallidos === undefined
-    ? base.pool.query('INSERT INTO intentos_login (correo, actualizado_en) VALUES ($1, $2)', [correo, CREADO])
+    ? base.pool.query(
+      'INSERT INTO intentos_login (correo, ciclo, actualizado_en) VALUES ($1, gen_random_uuid(), $2)',
+      [correo, CREADO],
+    )
     : base.pool.query(
-      'INSERT INTO intentos_login (correo, fallidos, actualizado_en) VALUES ($1, $2, $3)',
+      'INSERT INTO intentos_login (correo, fallidos, ciclo, actualizado_en) VALUES ($1, $2, gen_random_uuid(), $3)',
       [correo, fallidos, CREADO],
     );
 }
@@ -282,7 +286,8 @@ describe('reversibilidad de la migración', () => {
       await base.migrarEnEsquema(esquema, 'up');
       assert.deepEqual(await base.tablasDe(esquema), [...TABLAS_ANTERIORES, ...TABLAS_NUEVAS, 'pgmigrations'].sort());
 
-      await base.migrarEnEsquema(esquema, 'down', 1);
+      // Dos pasos: primero 1796860800003 (columna `ciclo`), después esta migración.
+      await base.migrarEnEsquema(esquema, 'down', 2);
       assert.deepEqual(await base.tablasDe(esquema), [...TABLAS_ANTERIORES, 'pgmigrations'].sort());
       assert.equal(
         await contar(`SELECT count(*) AS total FROM "${esquema}".pgmigrations WHERE name = $1`, [MIGRACION]),

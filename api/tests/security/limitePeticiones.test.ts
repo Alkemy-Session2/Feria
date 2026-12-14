@@ -11,6 +11,7 @@ import { AppError } from '../../src/shared/errors/AppError.js';
 import { claveDeConexion, CLAVE_CONEXION_DESCONOCIDA, limitePeticiones } from '../../src/shared/middlewares/limitePeticiones.js';
 import type { LimitadorPeticiones, OpcionesLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
+import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 
 /*
  * Límite por origen de conexión en POST /api/pedidos (D-15): 20 peticiones cada 15 minutos por
@@ -82,6 +83,7 @@ function crearEscenario(opciones: Partial<OpcionesLimitadorPeticiones> = {}) {
     generateId,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores,
+    ...dependenciasAuthSinUso(),
   });
   const llamadasALaPersistencia = (): number => repositorio.crear.mock.callCount()
     + repositorio.buscarPorId.mock.callCount()
@@ -222,6 +224,7 @@ describe('Identificación del cliente: solo la dirección de la conexión', () =
       generateId: () => PEDIDO_ID,
       origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
       limitadores: { sesion: escenario.limitadores.sesion, pedidos: espia },
+      ...dependenciasAuthSinUso(),
     });
 
     await crearPedido(app).set('X-Forwarded-For', '203.0.113.7').set('Forwarded', 'for=192.0.2.1').send(cuerpoPedido);
@@ -326,7 +329,7 @@ describe('Integración con las rutas', () => {
     assertLimiteSuperado(await crearPedido(escenario.app).set('Origin', 'http://localhost:5173').send(cuerpoPedido), '900');
   });
 
-  test('el limitador de sesión es una instancia independiente y todavía no se aplica a ninguna ruta', async () => {
+  test('el limitador de sesión es una instancia independiente: agotarlo no afecta a POST /api/pedidos', async () => {
     const escenario = crearEscenario({ maximo: 1 });
 
     for (let indice = 0; indice < 25; indice += 1) {
@@ -335,7 +338,8 @@ describe('Integración con las rutas', () => {
 
     assert.notEqual(escenario.limitadores.sesion, escenario.limitadores.pedidos);
     assert.equal((await crearPedido(escenario.app).send(cuerpoPedido)).status, 201);
-    assert.equal((await request(escenario.app).post('/api/auth/sesion').send({})).status, 404);
+    // Desde RF1.5 la instancia de sesión se aplica a POST /api/auth/sesion, antes del cuerpo.
+    assertLimiteSuperado(await request(escenario.app).post('/api/auth/sesion').send({}), '900');
   });
 
   test('createApp rechaza usar la misma instancia para sesión y pedidos', () => {
@@ -348,6 +352,7 @@ describe('Integración con las rutas', () => {
       generateId: () => PEDIDO_ID,
       origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
       limitadores: { sesion: limitadores.pedidos, pedidos: limitadores.pedidos },
+      ...dependenciasAuthSinUso(),
     }), /instancias distintas/);
   });
 

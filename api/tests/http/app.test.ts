@@ -6,6 +6,7 @@ import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/co
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
+import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 
 /** Esta prueba no llega a la persistencia: cualquier uso del repositorio falla. */
 const sinPersistencia = (): never => {
@@ -31,6 +32,7 @@ test('responde 404 para una ruta no configurada', async (context) => {
     generateId: sinPersistencia,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba(),
+    ...dependenciasAuthSinUso(),
   }).listen(0, '127.0.0.1');
 
   context.after(async () => {

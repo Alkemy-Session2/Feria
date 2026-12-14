@@ -8,6 +8,7 @@ import type { Pedido } from '../../src/modules/pedidos/pedido.model.js';
 import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
+import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 
 /*
  * CSRF (D-11, sección 3 del diseño de autenticación): todo método distinto de GET, HEAD y OPTIONS
@@ -78,6 +79,7 @@ function crearEscenario(origenesPermitidos: readonly string[] = ORIGENES_PERMITI
     generateId,
     origenesPermitidos,
     limitadores: crearLimitadoresDePrueba(),
+    ...dependenciasAuthSinUso(),
   });
   const llamadasALaPersistencia = (): number => repositorio.crear.mock.callCount()
     + repositorio.buscarPorId.mock.callCount()

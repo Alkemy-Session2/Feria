@@ -5,6 +5,8 @@ export interface Config {
   readonly databaseUrl: string;
   /** Orígenes que `origenPermitido` acepta en el encabezado `Origin` (D-11). */
   readonly origenesPermitidos: readonly string[];
+  /** `Secure` en la cookie de sesión (D-04). Solo puede ser `false` con `NODE_ENV=development`. */
+  readonly sesionCookieSegura: boolean;
   /** Límites de peticiones por origen de conexión (D-08 y D-15). */
   readonly limitesPeticiones: {
     readonly sesion: LimitePeticiones;
@@ -68,6 +70,28 @@ export function leerLimitePeticiones(env: NodeJS.ProcessEnv, prefijo: 'SESION' |
 }
 
 const ESQUEMA_POSTGRES = /^postgres(?:ql)?:\/\//;
+
+/**
+ * `SESION_COOKIE_SEGURA` (D-04): `true` por defecto; solo admite `true` o `false`, y `false` solo con
+ * `NODE_ENV` exactamente `development`. Cualquier otro caso impide arrancar, sin mostrar valores.
+ */
+export function leerSesionCookieSegura(env: NodeJS.ProcessEnv): boolean {
+  const valor = env.SESION_COOKIE_SEGURA;
+
+  if (valor === undefined || valor === 'true') {
+    return true;
+  }
+
+  if (valor !== 'false') {
+    throw new Error('SESION_COOKIE_SEGURA debe ser true o false.');
+  }
+
+  if (env.NODE_ENV !== 'development') {
+    throw new Error('SESION_COOKIE_SEGURA=false solo se admite con NODE_ENV=development.');
+  }
+
+  return false;
+}
 
 /** Orígenes de la web en desarrollo (Vite). Cambiar esta lista requiere autorización. */
 export const ORIGENES_PERMITIDOS_PREDETERMINADOS: readonly string[] = Object.freeze([
@@ -156,10 +180,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   }
 
   const origenesPermitidos = leerOrigenesPermitidos(env.ORIGENES_PERMITIDOS);
+  const sesionCookieSegura = leerSesionCookieSegura(env);
   const limitesPeticiones = {
     sesion: leerLimitePeticiones(env, 'SESION'),
     pedidos: leerLimitePeticiones(env, 'PEDIDOS'),
   };
 
-  return { port, databaseUrl, origenesPermitidos, limitesPeticiones };
+  return { port, databaseUrl, origenesPermitidos, sesionCookieSegura, limitesPeticiones };
 }
