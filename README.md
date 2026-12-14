@@ -81,18 +81,21 @@ La API lee las variables del entorno o de `api/.env`, si existe. `api/.env` est�
 | `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_SESION_MAXIMO` | No (predeterminado `20`) | Peticiones permitidas por dirección de la conexión en cada ventana, de 1 a 100. |
 | `LIMITE_PEDIDOS_VENTANA_MINUTOS`, `LIMITE_SESION_VENTANA_MINUTOS` | No (predeterminado `15`) | Duración de la ventana en minutos, de 1 a 60. |
 | `LIMITE_PEDIDOS_CAPACIDAD`, `LIMITE_SESION_CAPACIDAD` | No (predeterminado `10000`) | Direcciones que cada limitador guarda como máximo, de 1 a 10 000. |
+| `SESION_COOKIE_SEGURA` | No (predeterminado `true`) | `Secure` en la cookie de sesión (D-04). Solo `true` o `false`; `false` (cookie `feria_sesion` sin `Secure`, para HTTP local) solo con `NODE_ENV=development`. |
+| `NODE_ENV` | No | Solo influye en `SESION_COOKIE_SEGURA=false`, que exige exactamente `development`. |
+| `SEED_USUARIOS_CLAVE` | No | Contraseña de los usuarios de desarrollo que crea `db:seed`, de 12 a 128 caracteres. Sin la variable no se crean usuarios. Definirla solo en `api/.env`. |
 | `TEST_DATABASE_URL` | Para `test:integration` y `test:coverage` | Base de pruebas. Debe llamarse `feria_andina_test`; las pruebas nunca usan `DATABASE_URL`. |
 
-* Al iniciar, la API valida `PORT`, `DATABASE_URL`, `ORIGENES_PERMITIDOS` y los `LIMITE_*` y comprueba la conexión. Si algo falla, termina con un mensaje que no incluye la cadena de conexión.
+* Al iniciar, la API valida `PORT`, `DATABASE_URL`, `ORIGENES_PERMITIDOS`, `SESION_COOKIE_SEGURA` y los `LIMITE_*` y comprueba la conexión. Si algo falla, termina con un mensaje que no incluye la cadena de conexión.
 * Con `Ctrl+C` (`SIGINT`) o `SIGTERM`, deja de aceptar conexiones, espera las peticiones en curso y cierra el pool.
 * Solo atiende peticiones con el encabezado `Host` igual a `localhost`, `127.0.0.1` o `[::1]`, con un puerto opcional. Cualquier otro host, por ejemplo la IP de la máquina o un nombre propio, recibe `421 HOST_NOT_ALLOWED`.
 * Protección contra CSRF: en todo método distinto de `GET`, `HEAD` y `OPTIONS`, si la petición trae `Origin`, debe aparecer una sola vez y ser idéntico, carácter por carácter, a una entrada de `ORIGENES_PERMITIDOS`. Sin `Origin` (curl, Postman, Supertest) se acepta, salvo que `Sec-Fetch-Site` indique un valor distinto de `same-origin` o `none`. Si no, responde `403 ORIGIN_NOT_ALLOWED` antes de leer el cuerpo. Cada entrada de `ORIGENES_PERMITIDOS` debe ser exactamente la forma canónica de un origen (`new URL(entrada).origin === entrada`): no se admiten ruta, barra final, query, fragmento, credenciales, comodines, `null`, entradas vacías ni repetidas, y la API no arranca si alguna no cumple. El mensaje nombra la posición de la entrada, no su valor. Un origen configurado solo sirve si el `Host` también es `localhost`, `127.0.0.1` o `[::1]`. La API no responde CORS.
-* Límite de peticiones en `POST /api/pedidos`: por defecto 20 cada 15 minutos por dirección de la conexión (`req.socket.remoteAddress`). Cuenta toda petición que pasa `Host` y `Origin`, con éxito o con error, antes de leer el cuerpo; al superarlo responde `429 TOO_MANY_REQUESTS` con `Retry-After` en segundos. Las consultas y los cambios de estado no lo consumen. El limitador de inicio de sesión (`LIMITE_SESION_*`) ya se crea, pero todavía no hay ruta que lo use.
+* Límite de peticiones en `POST /api/pedidos`: por defecto 20 cada 15 minutos por dirección de la conexión (`req.socket.remoteAddress`). Cuenta toda petición que pasa `Host` y `Origin`, con éxito o con error, antes de leer el cuerpo; al superarlo responde `429 TOO_MANY_REQUESTS` con `Retry-After` en segundos. Las consultas y los cambios de estado no lo consumen. `POST /api/auth/sesion` tiene su propio limitador (`LIMITE_SESION_*`), con los mismos valores predeterminados y el mismo funcionamiento; `GET` y `DELETE` de la sesión no lo consumen.
   - Cada `LIMITE_*` debe ser un entero decimal dentro de su rango; un valor vacío, decimal, negativo, no numérico o fuera de rango impide arrancar.
   - El estado vive en memoria: se pierde al reiniciar el proceso y no se comparte entre varias instancias, así que con N procesos el límite efectivo se multiplica por N.
   - Nunca usa `X-Forwarded-For`, `X-Real-IP`, `Forwarded` ni `req.ip`. Por eso, detrás de un proxy o NAT todos los clientes comparten el contador; en local, todas las peticiones (también las del proxy de Vite) llegan desde `127.0.0.1` y el límite actúa como uno global.
   - Con la capacidad llena, una dirección nueva expulsa a la más antigua, que vuelve a empezar de cero: una capacidad pequeña reduce la efectividad del límite.
-  - No reemplaza la autenticación ni el bloqueo por correo tras 5 contraseñas incorrectas, que se implementará con el inicio de sesión (RF1.5).
+  - No reemplaza la autenticación ni el bloqueo por correo tras 5 intentos fallidos, que es independiente y persistente (ver «Autenticación»).
 * La web no necesita variables de entorno.
 
 ## Base de datos
@@ -116,7 +119,7 @@ Si hay varias versiones de PostgreSQL instaladas, cada una escucha en su propio 
 | --- | --- |
 | `npm run db:migrate --workspace api` | Aplica a `DATABASE_URL` las migraciones pendientes de `api/migrations/`. |
 | `npm run db:migrate:down --workspace api` | Revierte la última migración aplicada. |
-| `npm run db:seed --workspace api` | Carga datos ficticios de desarrollo. Si ya existen, no los modifica, tampoco su stock. |
+| `npm run db:seed --workspace api` | Carga datos ficticios de desarrollo. Si ya existen, no los modifica, tampoco su stock ni la contraseña de los usuarios. |
 
 La base de pruebas no se migra a mano: las pruebas de integración aplican las migraciones pendientes antes de empezar.
 
@@ -126,6 +129,13 @@ Datos del seed (`api/src/infrastructure/seeds/dev.seed.ts`):
 | --- | --- |
 | Cooperativa Altiplano | `6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23` |
 | Cooperativa Valle Verde | `7a2d3c9f-5b4e-4f8a-8d2b-3e6f9a1b2c34` |
+
+Usuarios de desarrollo, solo si `SEED_USUARIOS_CLAVE` está definida (en `api/.env`, nunca en un archivo versionado). Sin la variable, el seed lo informa y no crea usuarios; con un valor de menos de 12 o más de 128 caracteres, se detiene sin mostrarlo. Los hashes se calculan con los parámetros de producción de scrypt, antes de abrir la transacción. Repetir el seed, aunque la variable cambie, no modifica la contraseña de un usuario existente; para cambiarla, borrar el usuario y volver a ejecutar el seed.
+
+| Usuario | Cooperativa | `id` |
+| --- | --- | --- |
+| `altiplano@example.test` | Cooperativa Altiplano | `c0a8e1f2-0001-4000-8000-000000000001` |
+| `valleverde@example.test` | Cooperativa Valle Verde | `c0a8e1f2-0002-4000-8000-000000000002` |
 
 | Producto | Cooperativa | `id` | Precio (centavos) | Descuento (pb) | Stock | Activo |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -144,6 +154,9 @@ Datos del seed (`api/src/infrastructure/seeds/dev.seed.ts`):
 | `POST /api/pedidos` | Crea un pedido pendiente y descuenta el stock | `201`, con `Location` |
 | `GET /api/pedidos/{id}` | Consulta un pedido | `200` |
 | `PATCH /api/pedidos/{id}/estado` | Confirma, entrega o cancela un pedido; cancelar repone el stock | `200` |
+| `POST /api/auth/sesion` | Inicia la sesión de un usuario de cooperativa; el token viaja solo en la cookie | `201`, con `Set-Cookie` |
+| `GET /api/auth/sesion` | Usuario y cooperativa de la sesión actual | `200` |
+| `DELETE /api/auth/sesion` | Cierra la sesión actual | `204`, con la cookie vencida |
 
 * Las respuestas exitosas tienen la forma `{ "data": ... }`; el catálogo agrega `paginacion`.
 * Los errores tienen la forma `{ "code", "message", "details"? }`, donde `details` solo aparece en `VALIDATION_ERROR`.
@@ -155,13 +168,45 @@ Datos del seed (`api/src/infrastructure/seeds/dev.seed.ts`):
     * `HEAD` responde como el `GET` equivalente, sin cuerpo;
     * `OPTIONS` responde `200` con el encabezado `Allow`.
 
-La especificación completa, con parámetros, validaciones, respuestas y los 15 códigos de error, está en `docs/openapi.yaml`. La prueba de contrato `api/tests/integration/openapi.integration.test.ts` comprueba que la API real la cumpla. Para validar solo el documento:
+La especificación completa, con parámetros, validaciones, respuestas y los 20 códigos de error, está en `docs/openapi.yaml`. La prueba de contrato `api/tests/integration/openapi.integration.test.ts` comprueba que la API real la cumpla. Para validar solo el documento:
 
 ```sh
 npm run openapi:validate
 ```
 
-Contratos y decisiones: `docs/modulo2/api-pedidos.md` (diseño de pedidos), `docs/implementacion-pedidos.md` (cambios posteriores) y `docs/modulo5/api-productos.md` (catálogo).
+Contratos y decisiones: `docs/modulo2/api-pedidos.md` (diseño de pedidos), `docs/implementacion-pedidos.md` (cambios posteriores), `docs/modulo5/api-productos.md` (catálogo) y `docs/mvp/diseno-autenticacion.md` (autenticación).
+
+### Autenticación
+
+Usuarios de cooperativas con sesión en una cookie. No hay registro público, recuperación de contraseña, administración de usuarios, JWT ni tokens de renovación.
+
+* **Cookie:** `__Host-feria_sesion` con `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` y `Max-Age=28800`. El token (32 bytes aleatorios) nunca aparece en el cuerpo; la base guarda solo su SHA-256. La sesión dura 8 horas desde el inicio, sin renovación. Una cookie repetida equivale a no tener sesión.
+* **HTTP local:** con `Secure`, curl y Postman la reciben igual, pero un navegador puede no guardarla en `http://`. Para probar con un navegador por HTTP, definir en `api/.env` `NODE_ENV=development` y `SESION_COOKIE_SEGURA=false`: la cookie pasa a llamarse `feria_sesion` y no lleva `Secure`. Con cualquier otro `NODE_ENV`, `false` impide arrancar.
+* **Credenciales:** el correo solo se pasa a minúsculas (sin recortar espacios). Un correo inexistente, una contraseña incorrecta y un usuario inactivo responden igual, `401 INVALID_CREDENTIALS`. Una cooperativa inactiva no impide iniciar sesión.
+* **Bloqueo por correo:** 5 intentos fallidos bloquean el correo 15 minutos, aunque la contraseña luego sea correcta: `429 TOO_MANY_REQUESTS` con `Retry-After`. Es persistente (PostgreSQL), compartido entre procesos e independiente del límite por conexión. Un inicio de sesión correcto reinicia el contador.
+* **Capacidad:** si la verificación de contraseñas está saturada (2 en curso y 8 en espera), responde `503 SERVICE_BUSY` con `Retry-After: 1`, y ese intento no cuenta.
+* Todas las respuestas de `/api/auth/sesion` llevan `Cache-Control: no-store`. `DELETE` está protegido contra CSRF por `Origin`, como `POST`.
+* **Alcance:** las rutas de pedidos y productos todavía no exigen sesión ni aplican permisos. Que exista el middleware de sesión no significa que estén protegidas; eso llega con RF2, RF4 y RF5.
+
+Probar con curl, con la API en marcha y los usuarios del seed creados. `-c` guarda la cookie en un archivo y `-b` la envía; borrar el archivo al terminar, porque contiene el token:
+
+```sh
+# Iniciar sesión (reemplazar la contraseña por la de SEED_USUARIOS_CLAVE)
+curl -s -i -c /tmp/feria-cookies.txt -X POST http://127.0.0.1:3000/api/auth/sesion \
+  -H "Content-Type: application/json" \
+  -d '{"correo":"altiplano@example.test","clave":"la-contraseña-del-seed"}'
+
+# Consultar la sesión
+curl -s -b /tmp/feria-cookies.txt http://127.0.0.1:3000/api/auth/sesion
+
+# Cerrar la sesión y borrar el archivo
+curl -s -i -b /tmp/feria-cookies.txt -X DELETE http://127.0.0.1:3000/api/auth/sesion
+rm /tmp/feria-cookies.txt
+```
+
+`POST` responde `201` con `{ "data": { "usuario": { "id", "correo" }, "cooperativa": { "id", "nombre" } } }` y el encabezado `Set-Cookie`. Después de `DELETE` (`204`), la misma cookie responde `401 AUTHENTICATION_REQUIRED`.
+
+Con Postman: enviar `POST http://127.0.0.1:3000/api/auth/sesion` con el cuerpo JSON (`raw`, `JSON`); Postman guarda la cookie en su gestor de cookies del dominio `127.0.0.1` y la envía en `GET` y `DELETE` a la misma URL. Postman no envía `Origin` por defecto; si se agrega, tiene que ser un origen de `ORIGENES_PERMITIDOS`. Al terminar, borrar la cookie desde «Cookies» para no conservar el token.
 
 ### Ejemplos
 
@@ -325,8 +370,9 @@ La skill lee la rama, los commits y el diff con comandos de Git de solo lectura,
 │   ├── src/
 │   │   ├── app.ts             createApp(dependencias): middlewares, rutas y manejo de errores
 │   │   ├── server.ts          Composición: configuración, pool, repositorios y servidor
-│   │   ├── modules/           pedidos/ y productos/ (rutas, controller, schemas, service, mapper,
-│   │   │                      interfaz del repositorio) y el modelo de cooperativas/
+│   │   ├── modules/           auth/, pedidos/ y productos/ (rutas, controller, schemas, service,
+│   │   │                      interfaz del repositorio; auth/ agrega cookie y middleware de sesión)
+│   │   │                      y el modelo de cooperativas/
 │   │   ├── infrastructure/    config.ts, persistence/postgres/ y seeds/
 │   │   └── shared/            errores, middlewares y validación
 │   ├── tests/                 unit/, http/, security/, integration/ y support/
@@ -352,9 +398,10 @@ La skill lee la rama, los commits y el diff con comandos de Git de solo lectura,
 
 ## Seguridad y limitaciones
 
-* Sin autenticación ni autorización: cualquier proceso o usuario de la máquina puede consultar y modificar pedidos. No exponer la API fuera del entorno local.
+* Hay inicio de sesión de cooperativas, pero las rutas de pedidos y productos todavía no lo exigen ni aplican permisos: cualquier proceso o usuario de la máquina puede consultar y modificar pedidos. No exponer la API fuera del entorno local.
 * La validación del `Host` mitiga el DNS rebinding, pero no reemplaza la autenticación.
-* Sin límite de peticiones ni idempotencia en `POST /api/pedidos`: un reenvío puede crear pedidos duplicados.
+* `POST /api/pedidos` tiene límite de peticiones, pero no idempotencia: un reenvío puede crear pedidos duplicados.
+* No hay mediciones que demuestren que los tiempos de respuesta del inicio de sesión no distinguen un correo existente de uno inexistente.
 * La web todavía no consume la API.
 
 Consultar `AGENTS.md` para las convenciones, las reglas de seguridad y las autorizaciones necesarias.

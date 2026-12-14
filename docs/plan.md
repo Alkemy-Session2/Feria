@@ -101,7 +101,7 @@ Reutilizable sin cambios importantes: `createApp`, `AppError` y `errorStatus`, `
 
 | RF | Backend | Frontend | Pruebas | Estado |
 |---|---|---|---|---|
-| RF1 | No existe | No existe | No existen | Por desarrollar |
+| RF1 | API completa en local (paso 2.5 con ajustes locales, ver «Avance del paso 2.5»): inicio, consulta y cierre de sesión, bloqueo por correo, CSRF y límites | No existe | Unitarias, HTTP, seguridad, integración y contrato | Backend con cambios locales pendientes de revisión y CI; frontend por desarrollar |
 | RF2 | Catálogo público con filtro y paginación implementado; gestión de productos no existe | No existe | Catálogo: unitarias, HTTP, integración y contrato | Parcial |
 | RF3 | Creación de pedidos con reglas, snapshots, total y stock implementada | Solo `calcularTotal`, sin interfaz | Unitarias, integración y concurrencia | Backend completo; frontend por desarrollar |
 | RF4 | Detalle por id implementado pero público; listado no existe | No existe | Detalle: integración y contrato | Parcial; requiere RF1 |
@@ -115,7 +115,7 @@ El diseño técnico de autenticación, permisos y contrato está en `docs/mvp/di
 
 | Aspecto | Detalle |
 |---|---|
-| Implementado | Nada. `hostPermitido` limita el origen de red, pero no autentica. |
+| Implementado | Al relevamiento inicial, nada. Hoy, la API de autenticación de los pasos 2.1 a 2.5 (ver la etapa 2); la tabla conserva el resto del análisis inicial. |
 | Reutilizable | `createApp` con inyección de dependencias, `AppError` y `errorStatus`, `validation.ts`, `requireJson`, el patrón de repositorios de PostgreSQL y `testDatabase.ts`. |
 | Modificaciones | `app.ts` (dependencias y orden de middlewares), `server.ts` (composición), `config.ts` (configuración de la cookie), `AppError.ts` y `errorStatus.ts` (códigos nuevos), seed. |
 | Falta desarrollar | Migración de `usuarios`, `sesiones` e `intentos_login`; módulo `auth`; hash con scrypt (`N = 2^17`) y limitador de concurrencia; tokens; parser de cookies; limitador por origen de conexión; middlewares `origenPermitido`, `cargarSesion` y `requireSesion`; pantalla de inicio de sesión. |
@@ -181,7 +181,7 @@ Comprador anónimo (catálogo y creación de pedidos, sin seguimiento posterior:
 |---|---|---|---|
 | 0 | Alcance funcional (RF1–RF5) y diseño de autenticación | — | Completada: RF acordados y diseño aprobado el 2026-12-14, con D-01 a D-17 cerradas |
 | 1 | Entorno local, CI en `main`, plan y medición de impacto | — | Completada en local (`379d86e`, `8c40289`, `e1fd3ce`); verificación remota pendiente |
-| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 a 2.3 versionados (`4501ca7`, `ee803ae`, `58b3fae`); 2.4 implementado en local, pendiente de revisión y commit; 2.5 pendiente |
+| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 a 2.4 versionados (`4501ca7`, `ee803ae`, `58b3fae`, `6ed0368`); 2.5 en `0e378c8` y `40c0695`, con correcciones locales pendientes de versionar |
 | 3 | RF4 y RF5: aislamiento y listado de pedidos (backend) | 2 | Pendiente |
 | 4 | RF2: gestión de productos y cooperativas públicas (backend) | 2 | Pendiente |
 | 5 | Web: base, catálogo, carrito y creación de pedidos (RF2 público y RF3) | 4 (solo `GET /api/cooperativas`) | Pendiente |
@@ -199,7 +199,7 @@ Cada etapa actualiza en el mismo cambio `docs/openapi.yaml`, los casos de contra
 | 2.2 | `feat(security): add password hashing and session tokens` | scrypt (`N = 2^17`, `maxmem` de 129 MiB), limitador de concurrencia (2 simultáneas, cola de 8), tokens, hash del token y parser de cookies | Pruebas unitarias en verde, incluida una con los parámetros reales, también en el CI (D-09) |
 | 2.3 | `feat(security): reject requests from unknown origins` | `origenPermitido` con las reglas exactas de D-11 (incluido el rechazo de `Origin` duplicado) y `ORIGENES_PERMITIDOS` validada al arrancar, después de `hostPermitido` | Pruebas de seguridad y HTTP de cada regla y de la precedencia `421` → `403` |
 | 2.4 | `feat(security): add HTTP rate limiting` | Limitador en memoria por `req.socket.remoteAddress`, con tamaño máximo y limpieza de vencidos, `TOO_MANY_REQUESTS` y `Retry-After`; aplicado a `POST /api/pedidos` y con la instancia de sesión creada para 2.5 | Pruebas unitarias y de seguridad (cabeceras de IP ignoradas) |
-| 2.5 | `feat(api): add cooperative login and logout` | Módulo `auth`, repositorio PostgreSQL, `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie con `Secure` según D-04, bloqueo por correo, límite por origen configurable (D-08), `SERVICE_BUSY` con `Retry-After: 1`, usuarios del seed con `SEED_USUARIOS_CLAVE` sin sobrescribir contraseñas existentes, una única instancia del limitador de scrypt, validación Zod de la contraseña con el criterio de `claves.ts`, OpenAPI, `.env.example`, README, `CHANGELOG.md` y reglas nuevas en `AGENTS.md` | Criterios de RF1 sobre la API; seed repetido sin cambios |
+| 2.5 | `feat(auth): implement cooperative user authentication` | Migración `1796860800003` (`intentos_login.ciclo`, autorizada en RF1.5), módulo `auth`, repositorio PostgreSQL, `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie con `Secure` según D-04, bloqueo por correo, límite por origen configurable (D-08), `SERVICE_BUSY` con `Retry-After: 1`, usuarios del seed con `SEED_USUARIOS_CLAVE` sin sobrescribir contraseñas existentes, una única instancia del limitador de scrypt, validación Zod de la contraseña con el criterio de `claves.ts`, OpenAPI, `.env.example`, README, `CHANGELOG.md` y reglas nuevas en `AGENTS.md` | Criterios de RF1 sobre la API; seed repetido sin cambios |
 
 #### Avance del paso 2.1 (RF1.1)
 
@@ -252,7 +252,7 @@ Implementado el 2026-12-14 y versionado en `58b3fae`.
 
 #### Avance del paso 2.4 (RF1.4)
 
-Implementado en local el 2026-12-14; pendiente de revisión humana y commit. Antes de implementar, el usuario definió lo que el diseño no fijaba: topes de 1 a 100 peticiones y de 1 a 60 minutos, las variables `LIMITE_*_CAPACIDAD` (1 a 10 000, predeterminado 10 000) y crear ya la instancia de sesión (ver `docs/mvp/diseno-autenticacion.md`, historial).
+Implementado el 2026-12-14 y versionado en `6ed0368`. Antes de implementar, el usuario definió lo que el diseño no fijaba: topes de 1 a 100 peticiones y de 1 a 60 minutos, las variables `LIMITE_*_CAPACIDAD` (1 a 10 000, predeterminado 10 000) y crear ya la instancia de sesión (ver `docs/mvp/diseno-autenticacion.md`, historial).
 
 * Archivos nuevos: `api/src/shared/security/limitadorPeticiones.ts`, `api/src/shared/middlewares/limitePeticiones.ts`, `api/tests/support/limitadores.ts`, `api/tests/unit/config/limitesPeticiones.test.ts`, `api/tests/unit/security/limitadorPeticiones.test.ts` y `api/tests/security/limitePeticiones.test.ts`.
 * Modificados: `config.ts` (`LIMITE_SESION_*`, `LIMITE_PEDIDOS_*`), `server.ts` (una instancia por ruta), `app.ts` (dependencia `limitadores`), `pedidos.routes.ts` (límite antes de `requireJson` en `POST /api/pedidos`), `AppError.ts` y `errorStatus.ts` (`TOO_MANY_REQUESTS`, `429`), `docs/openapi.yaml`, la prueba de contrato, las pruebas que crean la aplicación (solo para pasar limitadores nuevos con los valores predeterminados), `api/.env.example`, README, `AGENTS.md`, `CHANGELOG.md` y el diseño.
@@ -265,8 +265,33 @@ Implementado en local el 2026-12-14; pendiente de revisión humana y commit. Ant
   - [x] Un `429` no llega al controlador ni crea pedidos ni cambia el stock en PostgreSQL.
   - [x] OpenAPI con `429`, `Retry-After` y casos de contrato.
   - [x] `npm run check`, `npm run test:integration --workspace api`, `npm audit` y `git diff --check` en verde.
-* Pendiente: revisión humana, commit y CI.
-* RF1 no está completo: falta el paso 2.5.
+* El resultado del CI de ese commit no se verificó desde este entorno.
+
+#### Avance del paso 2.5 (RF1.5)
+
+Implementado el 2026-12-14. El commit `0e378c8` incluye solo los archivos de RF1.5 que ya estaban versionados: `api/src/app.ts` importa `./modules/auth/`, pero ese módulo, la migración `1796860800003`, el repositorio, el seed de usuarios, las pruebas nuevas y la documentación quedaron fuera de ese corte, así que ese commit no compila por sí solo. Antes de implementar, el usuario aprobó las reglas de reserva previa, ciclos, devolución y éxito tardío, y autorizó la migración `1796860800003` (ver `docs/mvp/diseno-autenticacion.md`, historial).
+
+* Archivos nuevos: `api/migrations/1796860800003_intentos_login_ciclo.sql`; `api/src/modules/auth/` (`auth.model.ts`, `auth.schemas.ts`, `auth.repository.ts`, `auth.service.ts`, `auth.controller.ts`, `auth.routes.ts`, `auth.cookie.ts` y `sesion.middleware.ts`); `api/src/infrastructure/persistence/postgres/auth.postgres.repository.ts`; `api/src/infrastructure/seeds/usuarios.seed.ts`; `api/tests/support/autenticacion.ts`; pruebas en `tests/unit/auth/`, `tests/unit/config/` (`sesionCookie`, `seedUsuarios`), `tests/security/autenticacion.test.ts` y `tests/integration/` (`autenticacion`, `intentosLoginCiclo.migracion`, `usuariosSeed`).
+* Modificados: `app.ts`, `server.ts`, `config.ts` (`SESION_COOKIE_SEGURA`), `AppError.ts`, `errorStatus.ts` y `errorHandler.ts` (`AUTHENTICATION_REQUIRED`, `INVALID_CREDENTIALS`, `Retry-After`), `validation.ts` (mensajes controlados nuevos), `dev.seed.ts`, las pruebas que crean la aplicación (dependencias de autenticación inertes), la prueba de la migración `1796860800002` (la reversión ahora retrocede dos migraciones), la prueba del limitador de sesión (ahora se aplica a `POST /api/auth/sesion`), `docs/openapi.yaml` y su prueba de contrato, `api/.env.example`, README, `AGENTS.md`, `.github/copilot-instructions.md`, `CHANGELOG.md`, `docs/impacto.md` y el diseño.
+* Criterios verificados en local:
+  - [x] `POST`, `GET`, `HEAD`, `DELETE` y `OPTIONS /api/auth/sesion` con el contrato del diseño, `Cache-Control: no-store` y la cookie de D-04.
+  - [x] Bloqueo por correo con reserva previa: 10 intentos simultáneos producen 5 reservas, 5 rechazos y 5 derivaciones de scrypt; vencimiento exacto, ciclos, devoluciones y éxitos tardíos con intercalados fijados por la prueba sobre PostgreSQL.
+  - [x] Sesiones: solo el SHA-256 en la base, 8 horas absolutas, cierre, reutilización tras el cierre, usuario desactivado, sesiones vencidas e independientes.
+  - [x] Seed de usuarios: creación, repetición sin duplicados ni cambios de contraseña, variable ausente e inválida.
+  - [x] OpenAPI con los tres endpoints y un caso de contrato por estado documentado.
+  - [x] Las 436 pruebas anteriores siguen pasando (tres se ajustaron al nuevo comportamiento).
+  - [x] Tras la revisión final: 573 pruebas (web 12, API 366 e integración 195), 19 más que en la primera entrega de RF1.5.
+  - [x] `npm run check`, `npm run test:integration --workspace api`, `npm audit` y `git diff --check` en verde.
+* Verificación manual (informada por el usuario): migración `1796860800003` y seed aplicados en la base de desarrollo; endpoints de autenticación probados a mano con resultado correcto.
+* Revisión final (2026-12-14): tres problemas encontrados y corregidos con autorización del usuario, con pruebas de regresión escritas antes (RED) y verificadas después (GREEN). Detalle en `docs/mvp/revision-independiente-rf1.md`:
+  1. Usuario desactivado, eliminado o con la contraseña cambiada durante scrypt: ahora `401 INVALID_CREDENTIALS` sin sesión, sin reinicio, sin revocar la sesión previa y sin cookie (antes `201`, o `500` si se eliminaba).
+  2. `Cache-Control: no-store` también en los `403` y `421` del segmento `/api/auth` (antes solo en las respuestas del router).
+  3. Una devolución con el bloqueo ya vencido no toca la fila (antes borraba la marca de vencimiento y el intento siguiente volvía a bloquear).
+  Sin hallazgos: la cookie previa, la atomicidad del reinicio y la sesión, y la devolución única por petición. Además se corrigió una prueba de intercalado que dependía del orden de llegada de las verificaciones.
+* El commit `40c0695` incorporó los archivos nuevos de la API y las pruebas de T-08. La verificación de T-08 incluye además el parser corregido y la documentación del árbol local.
+* Revisión independiente de Codex sobre `6ed0368`: contrastada en `docs/mvp/revision-independiente-rf1.md`; FA-01 se corrigió en T-08. La transacción final del inicio de sesión también revalida el correo. Se añadieron pruebas de dos éxitos concurrentes, renovación entre usuarios y fallo de la transacción sin emisión de cookie.
+* Pendiente: revisión humana, versionar el parser y los demás cambios locales, y verificar el CI. `gen_random_uuid()` sin extensiones requiere PostgreSQL 13 o posterior; se probó solo en local, con PostgreSQL 16.16 (el CI usa la 18).
+* Las rutas de pedidos y productos siguen sin exigir sesión: se protegen en las etapas 3 y 4.
 
 ### Etapa 3: pedidos de la cooperativa (RF4 y RF5)
 
@@ -275,14 +300,14 @@ Implementado en local el 2026-12-14; pendiente de revisión humana y commit. Ant
 | 3.1 | `feat(api)!: scope order detail and status changes to the owner cooperative` | Rutas privadas, filtro por cooperativa en el repositorio, pruebas existentes autenticadas, pie `BREAKING CHANGE:` | Matriz de acceso cruzado de detalle y estado |
 | 3.2 | `feat(api): list orders of the authenticated cooperative` | `GET /api/pedidos`, índice, OpenAPI y contrato | Criterios de RF4 |
 | 3.3 | `feat(api): show buyer details to the owner cooperative` | `comprador` en `GET /api/pedidos/:id` (D-05, aprobada) y registro en `docs/implementacion-pedidos.md` | El comprador aparece solo en el detalle propio |
-| 3.4 | `feat(api): rate limit public order creation` | Límite por origen de conexión en `POST /api/pedidos`, 20 cada 15 minutos, configurable (D-15) | `429` al superarlo, sin crear el pedido ni descontar stock |
+| 3.4 | Cubierto por el paso 2.4 (`6ed0368`) | Límite por origen de conexión en `POST /api/pedidos`, 20 cada 15 minutos, configurable (D-15). Ya implementado: en esta etapa solo se verifica que siga vigente con las rutas privadas | `429` al superarlo, sin crear el pedido ni descontar stock |
 
 ### Etapa 4: productos (RF2)
 
 | # | Commit propuesto | Contenido | Criterio de aceptación |
 |---|---|---|---|
 | 4.1 | `feat(api): list active cooperatives` | `GET /api/cooperativas` | Solo activas, sin datos internos |
-| 4.2 | `feat(api): add product versions for optimistic locking` | Migración `1796860800004` (`productos.version`); los `UPDATE` de stock de pedidos incrementan la versión | Pruebas existentes de pedidos en verde; versión incrementada al crear y cancelar |
+| 4.2 | `feat(api): add product versions for optimistic locking` | Migración `1796860800005` (`productos.version`); los `UPDATE` de stock de pedidos incrementan la versión | Pruebas existentes de pedidos en verde; versión incrementada al crear y cancelar |
 | 4.3 | `feat(api): let cooperatives list and create their products` | `GET` y `POST /api/cooperativa/productos` | Criterios de RF2 sobre creación y listado propio |
 | 4.4 | `feat(api): let cooperatives edit and deactivate their products` | `PATCH /api/cooperativa/productos/:id` con `version` obligatoria y `409 PRODUCT_VERSION_CONFLICT` | Criterios de RF2 sobre edición, desactivación y concurrencia |
 
@@ -356,7 +381,7 @@ Reglas:
 | Tema | Estado |
 |---|---|
 | D-01 a D-17 | Cerradas el 2026-12-14; ver `docs/mvp/diseno-autenticacion.md`, sección 8 |
-| Verificación de los parámetros de scrypt en el CI (D-09) | Pendiente hasta el paso 2.2 |
+| Verificación de los parámetros de scrypt en el CI (D-09) | Prueba local incluida en 2.2. Pendiente de evidencia del CI |
 | Revisión previa de React Router, Testing Library y Playwright (D-16) | Condición vigente: pendiente, antes de instalar cada una en la etapa 5 |
 | Ejecución del cambio a `0.2.0` (D-14) | Aprobada la preparación al finalizar el MVP; el comando, el tag y la publicación requieren autorización |
 | Revisión humana cruzada | Requiere otro integrante con permisos de aprobación |

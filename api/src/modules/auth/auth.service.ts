@@ -49,7 +49,7 @@ function esServicioOcupado(error: unknown): boolean {
  * 4. Un fallo no escribe nada: ya quedó contado al reservar. Inexistente, inactivo, contraseña
  *    incorrecta y hash inválido responden igual: `INVALID_CREDENTIALS`.
  * 5. Un éxito crea la sesión y, si el ciclo sigue siendo el de la reserva, reinicia el contador. Si
- *    el usuario dejó de existir, se desactivó o cambió su contraseña durante scrypt, responde
+ *    el usuario dejó de existir, se desactivó o cambió su correo o contraseña durante scrypt, responde
  *    `INVALID_CREDENTIALS` sin escribir nada (el intento queda contado).
  */
 export function createAuthService(dependencies: AuthServiceDependencies): AuthService {

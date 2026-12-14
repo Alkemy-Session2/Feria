@@ -21,21 +21,23 @@ export function leerTokenDeSesion(encabezado: string | undefined, nombreCookie: 
   }
 
   let valor: string | undefined;
-  let apariciones = 0;
 
   for (const par of encabezado.split(';')) {
-    const separador = par.indexOf('=');
+    const cookie = par.replace(/^[ \t]+/, '');
+    const separador = cookie.indexOf('=');
+    const nombre = separador === -1 ? cookie : cookie.slice(0, separador);
 
-    if (separador === -1) {
+    if (nombre.trim() !== nombreCookie) {
       continue;
     }
 
-    if (par.slice(0, separador).trim() === nombreCookie) {
-      apariciones += 1;
-      valor = par.slice(separador + 1).trim();
+    // Una aparición mal formada o duplicada invalida también cualquier otra del mismo nombre.
+    if (nombre !== nombreCookie || separador === -1 || valor !== undefined) {
+      return undefined;
     }
+
+    valor = cookie.slice(separador + 1);
   }
 
-  // Una cookie de sesión repetida es ambigua (por ejemplo, una inyectada por otro sitio): se ignora.
-  return apariciones === 1 && esTokenSesionValido(valor) ? valor : undefined;
+  return esTokenSesionValido(valor) ? valor : undefined;
 }

@@ -2,14 +2,16 @@ openapi: 3.1.0
 info:
   title: Feria Andina API
   version: 0.1.0
-  summary: API local de pedidos y catálogo de productos de Feria Andina.
+  summary: API local de pedidos, catálogo de productos y sesiones de cooperativas de Feria Andina.
   description: |
     API REST en JSON (UTF-8) para crear y consultar pedidos de una cooperativa y consultar el catálogo.
 
     Seguridad y alcance:
 
-    * Sin autenticación ni autorización: cualquiera que alcance el servidor puede consultar y modificar
-      pedidos. El servidor escucha solo en `127.0.0.1` y debe mantenerse en el entorno local.
+    * Autenticación de usuarios de cooperativas con una cookie de sesión (`/api/auth/sesion`). Las rutas
+      de pedidos y productos todavía no la exigen ni aplican permisos: cualquiera que alcance el servidor
+      puede consultar y modificar pedidos. El servidor escucha solo en `127.0.0.1` y debe mantenerse en
+      el entorno local.
     * Toda petición debe llevar exactamente un encabezado `Host` igual a `localhost` (sin distinguir
       mayúsculas), `127.0.0.1` o `[::1]`, con un puerto opcional de 1 a 65535 sin ceros a la izquierda.
       Si no, responde `421 HOST_NOT_ALLOWED` antes de cualquier otra validación. Mitiga el DNS
@@ -26,6 +28,8 @@ info:
       error, antes de leer el cuerpo. Al superarlo responde `429 TOO_MANY_REQUESTS` con `Retry-After`.
       No usa `X-Forwarded-For` ni otras cabeceras de IP. El estado vive en memoria: se pierde al reiniciar
       y no se comparte entre instancias; en local todas las peticiones llegan desde la misma dirección.
+      `POST /api/auth/sesion` tiene su propio límite, independiente (`LIMITE_SESION_*`, mismos valores
+      predeterminados).
 
     Convenciones:
 
@@ -49,8 +53,8 @@ info:
       texto plano, sin ejecutar el manejador: no valida `{id}` ni consulta datos.
     * Los datos del comprador se guardan, pero ningún endpoint los devuelve.
 
-    Contratos de referencia: `docs/modulo2/api-pedidos.md`, `docs/implementacion-pedidos.md` y
-    `docs/modulo5/api-productos.md`.
+    Contratos de referencia: `docs/modulo2/api-pedidos.md`, `docs/implementacion-pedidos.md`,
+    `docs/modulo5/api-productos.md` y `docs/mvp/diseno-autenticacion.md`.
   license:
     name: Privado
 servers:
@@ -59,6 +63,8 @@ servers:
   - url: http://localhost:3000
     description: Desarrollo local, por nombre.
 tags:
+  - name: autenticacion
+    description: Inicio, consulta y cierre de la sesión de un usuario de cooperativa.
   - name: pedidos
     description: Creación, consulta y cambio de estado de pedidos.
   - name: productos
@@ -376,7 +382,211 @@ paths:
           $ref: '#/components/responses/ErrorDeValidacion'
         '421':
           $ref: '#/components/responses/HostNoPermitido'
+  /api/auth/sesion:
+    post:
+      tags: [autenticacion]
+      operationId: iniciarSesion
+      summary: Inicia la sesión de un usuario de cooperativa.
+      security: []
+      description: |
+        Verifica el correo y la contraseña y, si son correctos, crea una sesión de 8 horas de duración
+        absoluta, sin renovación, y la entrega solo en la cookie `Set-Cookie`. El cuerpo nunca contiene el
+        token. Si la petición traía una cookie de sesión válida, esa sesión se descarta. Las sesiones
+        vencidas del usuario se borran.
+
+        Orden de las validaciones: `Host` (`421`), `Origin` (`403`), límite por origen de conexión
+        (`429`, `LIMITE_SESION_*`), `Content-Type` (`415`), tamaño, codificación y sintaxis del cuerpo
+        (`413`, `415`, `400 INVALID_JSON`), estructura (`400 VALIDATION_ERROR`), bloqueo por correo
+        (`429`), capacidad de verificación (`503`) y credenciales (`401`).
+
+        * El correo solo se pasa a minúsculas; no se recortan espacios (un espacio da `400`).
+        * Correo inexistente, contraseña incorrecta, usuario inactivo o hash almacenado inválido responden
+          igual: `401 INVALID_CREDENTIALS`, y cuentan como un intento fallido del correo. Un correo
+          inexistente pasa por una derivación ficticia de scrypt. No se afirma que los tiempos sean
+          indistinguibles: no hay mediciones que lo respalden.
+        * Una cooperativa inactiva no impide iniciar sesión (D-02).
+        * Después de verificar la contraseña, al crear la sesión se vuelve a comprobar que el usuario
+          exista, siga activo y conserve el correo y el hash verificados. Si algún dato cambió, responde
+          `401 INVALID_CREDENTIALS` sin crear sesión, sin reiniciar el contador, sin descartar la sesión
+          de la cookie previa y sin `Set-Cookie`.
+        * Bloqueo por correo, persistente en PostgreSQL e independiente del límite por conexión: cada
+          intento evaluado reserva un lugar antes de verificar la contraseña. La 5.ª reserva del ciclo
+          bloquea el correo 15 minutos; mientras dura, responde `429` con `Retry-After` hasta el final del
+          bloqueo, sin evaluar la contraseña. Un inicio de sesión correcto reinicia el contador. El `429`
+          tiene el mismo código y mensaje que el límite por conexión.
+        * `503 SERVICE_BUSY` con `Retry-After: 1` si la verificación de contraseñas está saturada; ese
+          intento no cuenta.
+        * Todas las respuestas que genera la API en el segmento `/api/auth`, también los errores
+          (incluidos `421` y `403`), llevan `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        description: |
+          JSON de hasta 102 400 bytes, sin compresión, con `Content-Type: application/json`. Solo admite
+          `correo` y `clave`.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InicioSesion'
+            examples:
+              usuarioDelSeed:
+                summary: Usuario de desarrollo creado por `db:seed` (contraseña ficticia).
+                value:
+                  correo: altiplano@example.test
+                  clave: clave-de-ejemplo-ficticia
+      responses:
+        '201':
+          description: Sesión creada. El token viaja solo en `Set-Cookie`.
+          headers:
+            Set-Cookie:
+              description: |
+                Cookie de sesión. Con `SESION_COOKIE_SEGURA=true` (predeterminado):
+                `__Host-feria_sesion=<token>; Path=/; Max-Age=28800; HttpOnly; SameSite=Strict; Secure`.
+                Solo en desarrollo (`SESION_COOKIE_SEGURA=false` con `NODE_ENV=development`) se llama
+                `feria_sesion` y no lleva `Secure`. El token son 43 caracteres base64url (32 bytes).
+              schema:
+                type: string
+                pattern: '^(__Host-feria_sesion=[A-Za-z0-9_-]{43}; Path=/; Max-Age=28800; HttpOnly; SameSite=Strict; Secure|feria_sesion=[A-Za-z0-9_-]{43}; Path=/; Max-Age=28800; HttpOnly; SameSite=Strict)$'
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaSesion'
+              examples:
+                sesion:
+                  $ref: '#/components/examples/SesionAltiplano'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpoSesion'
+        '401':
+          $ref: '#/components/responses/CredencialesInvalidas'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitidoSesion'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrandeSesion'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitidoSesion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudesSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+        '503':
+          $ref: '#/components/responses/ServicioOcupado'
+    get:
+      tags: [autenticacion]
+      operationId: consultarSesion
+      summary: Devuelve el usuario y la cooperativa de la sesión actual.
+      security:
+        - cookieSesion: []
+      description: |
+        Lee solo la cookie de sesión configurada. Una cookie ausente, vacía, con formato inválido o
+        repetida, un token desconocido, una sesión vencida o un usuario inactivo responden `401`; la
+        sesión vencida o del usuario inactivo se borra. No renueva la sesión ni emite `Set-Cookie`.
+      responses:
+        '200':
+          description: Sesión vigente.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaSesion'
+              examples:
+                sesion:
+                  $ref: '#/components/examples/SesionAltiplano'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+    head:
+      tags: [autenticacion]
+      operationId: consultarSesionSinCuerpo
+      summary: Igual que GET /api/auth/sesion, sin cuerpo.
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpoSesion'
+        '401':
+          $ref: '#/components/responses/SinCuerpoSesion'
+        '421':
+          $ref: '#/components/responses/SinCuerpoSesion'
+        '500':
+          $ref: '#/components/responses/SinCuerpoSesion'
+    delete:
+      tags: [autenticacion]
+      operationId: cerrarSesion
+      summary: Cierra la sesión actual.
+      security:
+        - cookieSesion: []
+      description: |
+        Protegido contra CSRF por `Origin` (`403` antes de consultar la sesión). Borra solo la sesión de la
+        cookie y responde con la cookie vencida. Sin una sesión válida responde `401`, sin `Set-Cookie`.
+        El token cerrado no vuelve a servir.
+      responses:
+        '204':
+          description: Sesión cerrada.
+          headers:
+            Set-Cookie:
+              description: Cookie vencida, con los mismos atributos, valor vacío y `Max-Age=0`.
+              schema:
+                type: string
+                pattern: '^(__Host-feria_sesion=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict; Secure|feria_sesion=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict)$'
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitidoSesion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+    options:
+      tags: [autenticacion]
+      operationId: opcionesSesion
+      summary: Métodos admitidos por /api/auth/sesion.
+      responses:
+        '200':
+          description: Lista de métodos admitidos, en `Allow` y como texto plano.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: DELETE, GET, HEAD, POST
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: DELETE, GET, HEAD, POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
 components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: __Host-feria_sesion
+      description: |
+        Token opaco de sesión (32 bytes en base64url) emitido por `POST /api/auth/sesion`. La base guarda
+        solo su SHA-256. Solo en desarrollo, con `SESION_COOKIE_SEGURA=false` y `NODE_ENV=development`,
+        la cookie se llama `feria_sesion`. Una cookie repetida o ambigua invalida la sesión de la petición.
+        Se admiten espacios y tabulaciones entre cookies, pero se rechazan antes de `=` y en los
+        extremos del valor recibido por la aplicación.
   parameters:
     PedidoId:
       name: id
@@ -623,6 +833,8 @@ components:
         - INSUFFICIENT_STOCK
         - PAYLOAD_TOO_LARGE
         - UNSUPPORTED_MEDIA_TYPE
+        - AUTHENTICATION_REQUIRED
+        - INVALID_CREDENTIALS
         - HOST_NOT_ALLOWED
         - ORIGIN_NOT_ALLOWED
         - COOPERATIVE_UNAVAILABLE
@@ -631,7 +843,53 @@ components:
         - DUPLICATE_PRODUCT
         - AMOUNT_OUT_OF_RANGE
         - TOO_MANY_REQUESTS
+        - SERVICE_BUSY
         - INTERNAL_ERROR
+    InicioSesion:
+      type: object
+      additionalProperties: false
+      required: [correo, clave]
+      properties:
+        correo:
+          type: string
+          description: |
+            Correo del usuario; se pasa a minúsculas antes de buscarlo. Sin recortar espacios.
+          format: email
+          minLength: 3
+          maxLength: 254
+        clave:
+          type: string
+          description: Contraseña, de 12 a 128 puntos de código Unicode. No se recorta ni se repite en los errores.
+          minLength: 12
+          maxLength: 128
+    RespuestaSesion:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [usuario, cooperativa]
+          properties:
+            usuario:
+              type: object
+              additionalProperties: false
+              required: [id, correo]
+              properties:
+                id:
+                  $ref: '#/components/schemas/UuidRespuesta'
+                correo:
+                  type: string
+            cooperativa:
+              type: object
+              additionalProperties: false
+              required: [id, nombre]
+              properties:
+                id:
+                  $ref: '#/components/schemas/UuidRespuesta'
+                nombre:
+                  type: string
     DetalleError:
       type: object
       additionalProperties: false
@@ -871,6 +1129,173 @@ components:
           example:
             code: TOO_MANY_REQUESTS
             message: Demasiadas solicitudes. Probá de nuevo más tarde.
+    DemasiadasSolicitudesSesion:
+      description: |
+        `TOO_MANY_REQUESTS`, por cualquiera de los dos límites, con el mismo código y mensaje: el límite
+        por origen de conexión de la ruta (antes de leer el cuerpo) o el bloqueo del correo tras 5
+        intentos (15 minutos, persistente). No se crea sesión ni se evalúa la contraseña.
+      headers:
+        Retry-After:
+          description: |
+            Segundos enteros, redondeados hacia arriba, hasta el fin de la ventana o del bloqueo del correo.
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+          example: '900'
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: TOO_MANY_REQUESTS
+          example:
+            code: TOO_MANY_REQUESTS
+            message: Demasiadas solicitudes. Probá de nuevo más tarde.
+    ErrorDeCuerpoSesion:
+      description: 'Como `ErrorDeCuerpo` (`INVALID_JSON` o `VALIDATION_ERROR`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/ErrorDeCuerpo/content/application~1json/schema'
+    OrigenNoPermitidoSesion:
+      description: 'Como `OrigenNoPermitido` (`ORIGIN_NOT_ALLOWED`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/OrigenNoPermitido/content/application~1json/schema'
+    CuerpoDemasiadoGrandeSesion:
+      description: 'Como `CuerpoDemasiadoGrande` (`PAYLOAD_TOO_LARGE`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/CuerpoDemasiadoGrande/content/application~1json/schema'
+    TipoDeContenidoNoAdmitidoSesion:
+      description: 'Como `TipoDeContenidoNoAdmitido` (`UNSUPPORTED_MEDIA_TYPE`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/TipoDeContenidoNoAdmitido/content/application~1json/schema'
+    HostNoPermitidoSesion:
+      description: 'Como `HostNoPermitido` (`HOST_NOT_ALLOWED`), con `Cache-Control: no-store`. Los `400` que Node responde por su cuenta no lo llevan.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/HostNoPermitido/content/application~1json/schema'
+    ErrorInternoSesion:
+      description: 'Como `ErrorInterno` (`INTERNAL_ERROR`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/ErrorInterno/content/application~1json/schema'
+    SinCuerpoSesion:
+      description: |
+        Respuesta a `HEAD /api/auth/sesion`: el mismo estado y los mismos encabezados que el `GET`,
+        incluido `Cache-Control: no-store`, sin cuerpo.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+    CredencialesInvalidas:
+      description: |
+        `INVALID_CREDENTIALS`: el correo no existe, la contraseña es incorrecta, el usuario está inactivo o
+        su hash almacenado es inválido; la respuesta no distingue el motivo. Cuenta como intento fallido.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: INVALID_CREDENTIALS
+          example:
+            code: INVALID_CREDENTIALS
+            message: El correo o la contraseña no son correctos.
+    AutenticacionRequerida:
+      description: |
+        `AUTHENTICATION_REQUIRED`: no hay una sesión vigente (cookie ausente, inválida o repetida, token
+        desconocido o cerrado, sesión vencida o usuario inactivo). Sin `Set-Cookie`.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: AUTHENTICATION_REQUIRED
+          example:
+            code: AUTHENTICATION_REQUIRED
+            message: Se requiere iniciar sesión.
+    ServicioOcupado:
+      description: |
+        `SERVICE_BUSY`: la verificación de contraseñas alcanzó su capacidad (2 en curso y 8 en espera por
+        proceso). El intento no cuenta para el bloqueo del correo.
+      headers:
+        Retry-After:
+          schema:
+            type: string
+            const: '1'
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: SERVICE_BUSY
+          example:
+            code: SERVICE_BUSY
+            message: El servicio está ocupado. Probá de nuevo en unos segundos.
     ReglaDeNegocioIncumplida:
       description: |
         Regla de negocio incumplida; se informa la primera, en este orden:
@@ -912,6 +1337,16 @@ components:
             code: INTERNAL_ERROR
             message: Ocurrió un error inesperado.
   examples:
+    SesionAltiplano:
+      summary: Sesión del usuario de desarrollo de la Cooperativa Altiplano (datos del seed).
+      value:
+        data:
+          usuario:
+            id: c0a8e1f2-0001-4000-8000-000000000001
+            correo: altiplano@example.test
+          cooperativa:
+            id: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+            nombre: Cooperativa Altiplano
     PedidoPendiente:
       summary: Pedido recién creado con los datos del seed (total 5592 centavos).
       value:

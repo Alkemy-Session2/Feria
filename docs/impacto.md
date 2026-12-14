@@ -47,7 +47,9 @@ Copiar esta tabla para cada tarea nueva.
 | T-04 | RF1.2: hash de contraseñas, límite de concurrencia, tokens y cookie de sesión | Claude Code (Claude Opus 5.5) | 5 min 25 s (comandos) | Pendiente | Pendiente | No registrada | 39 de 40 pruebas nuevas en verde en la primera ejecución; luego check, 296 pruebas y audit en verde | 1 ronda de revisión | 1 ajuste de seguridad pedido en la revisión | Aprobado con un ajuste; veredicto definitivo pendiente |
 | T-05 | RF1.3: protección contra CSRF por `Origin` y `ORIGENES_PERMITIDOS` | Claude Code (Claude Opus 5.5) | 5 min 55 s (comandos, incluye una pausa del usuario) | Pendiente | Pendiente | No registrada | 69 pruebas nuevas en verde en la primera ejecución; 1 error de tipos en una prueba detectado por `npm run check` | Sin rondas de revisión todavía | 1 prueba corregida | Pendiente de revisión humana |
 | T-06 | RF1.4: límite de peticiones HTTP en memoria | Claude Code (Claude Opus 5.5) | 6 min 30 s de implementación (11 min 15 s con la consulta previa) | Pendiente | Pendiente | No registrada | 58 de 59 pruebas nuevas en verde en la primera ejecución; código de producción sin cambios por fallos | Sin rondas de revisión todavía; 1 consulta previa con 3 decisiones | 1 expectativa de prueba corregida | Pendiente de revisión humana |
-| T-05 | Pendiente | | | | | | | | | |
+| T-07 | RF1.5: autenticación de cooperativas (login, sesión, logout, bloqueo por correo y seed de usuarios) | Claude Code (Claude Opus 5.5) | 18 min 6 s de implementación desde la reanudación (27 min 25 s de reloj con las consultas) | Pendiente | Pendiente | No registrada | Código de producción sin cambios por fallos de pruebas; 6 expectativas o datos de prueba corregidos; las 436 pruebas anteriores en verde (3 ajustadas al nuevo comportamiento) | 1 ronda de revisión humana; 2 consultas previas | 6 correcciones en pruebas y 1 en la documentación; 3 correcciones de producción tras la revisión final (9 min 24 s de retrabajo) | Pendiente de revisión humana |
+| RI-01 | Revisión independiente de RF1.1–RF1.4 y diseño de RF1.5 | Codex | Parcial, 40 s de inspección | No registrado | No medido | No registrada | 4 hallazgos y 10 riesgos o mejoras | No registradas | Sin cambios durante la revisión original | Decisiones y contraste en el informe |
+| T-08 | Cierre de observaciones RF1.5 | Codex | 9 min 7 s hasta la verificación | No registrado | No medido | No registrada | RED 77/83, GREEN 83/83 | Sin rondas posteriores registradas | Dos correcciones funcionales | 582 pruebas locales aprobadas, CI pendiente |
 
 ## Tareas
 
@@ -188,6 +190,63 @@ Verificaciones locales ejecutadas por la IA en esta tarea:
 | Método de verificación | `tsc --noEmit`, ESLint, `tsx --test` sobre los archivos nuevos, dos pruebas de mutación de la ruta (restaurada después), `npm run check`, `npm run test:integration --workspace api`, `npm audit`, `git diff --check` y una consulta de solo lectura a la base de desarrollo, sin mostrar la conexión. |
 | Evidencias | Diff de los archivos listados. Pendientes: commit y ejecución del job `Verificar` en el CI. |
 | Veredicto final | Pendiente de revisión humana. |
+
+### T-07: RF1.5, autenticación de cooperativas
+
+| Campo | Valor |
+|---|---|
+| Identificador | T-07 |
+| Descripción | Implementar el paso RF1.5: módulo `auth` (modelo, schemas, repositorio, service, controller, rutas, cookie y middleware de sesión), repositorio PostgreSQL con reserva atómica de intentos, ciclos y devolución, `POST`, `GET` y `DELETE /api/auth/sesion`, bloqueo persistente por correo, `SESION_COOKIE_SEGURA` (D-04), usuarios del seed con `SEED_USUARIOS_CLAVE`, migración autorizada `1796860800003`, OpenAPI, pruebas y documentación. Sin RF2, frontend, registro, recuperación de contraseñas, administración de usuarios ni JWT. |
+| Herramienta de IA | Claude Code con el modelo Claude Opus 5.5 (`claude-opus-5-5`, según la configuración de la sesión), en la rama `feature/mvp-final` (base `6ed0368`). |
+| Estimación previa sin IA (estimación) | No registrada hasta que el usuario la proporcione. |
+| Tiempo de ejecución de la IA | Según `date`: inicio a las 2026-12-14T18:47:37-03:00 y fin a las 19:15:02-03:00 (después de las verificaciones finales): 27 min 25 s de reloj. Incluye dos esperas de consulta, que se separan: (1) desde la primera consulta, hacia las 18:49 (hora aproximada, no tomada con `date`), hasta las 18:53:22; (2) desde las 18:53:52, después de proponer la migración, hasta la reanudación a las 18:56:56 (3 min 4 s). Implementación desde la reanudación hasta el fin: 18 min 6 s. No incluye esta entrada ni la respuesta final. |
+| Tiempo de espera de consultas | Unos 7 min en total (la primera espera es aproximada). Incluye el pedido del usuario de copiar las preguntas en `md/salida.md` en lugar del diálogo. |
+| Tiempo de revisión humana | Pendiente: no registrado hasta que el usuario lo proporcione. |
+| Tiempo total | Pendiente: requiere el tiempo de revisión humana. |
+| Decisiones consultadas | 1) Reserva previa a scrypt, devolución ante `SERVICE_BUSY` y prioridad del éxito; el usuario aprobó la opción A y corrigió la regla del éxito tardío (otro ciclo sin bloqueo crea la sesión sin tocar el contador). 2) Normalización del correo (solo minúsculas) y `cargarSesion` solo en `GET` y `DELETE`. 3) El esquema no distinguía ciclos: se autorizó la migración `1796860800003` y la renumeración de las migraciones previstas. |
+| Archivos | Ver `docs/plan.md`, «Avance del paso 2.5 (RF1.5)». |
+| Calidad del resultado inicial | Typecheck y lint correctos en la primera ejecución del código de producción; ninguna corrección del código de producción por fallos de pruebas. Fallos en la primera ejecución de las pruebas nuevas, todos de la prueba: el orden del encabezado `Allow` (Express lo ordena alfabéticamente), `.env.example` todavía sin la variable del seed, el mensaje real de `TOO_MANY_REQUESTS`, tokens de prueba con formato inválido, un tipo de TypeScript y la verificación de `Location` aplicada a un `201` sin ese encabezado. Una prueba de intercalado suponía que la llegada de las verificaciones seguía el orden de las llamadas; se corrigió antes de fallar. Pruebas de mutación del repositorio: sin filtrar la devolución por ciclo fallan 7 pruebas; reiniciando el contador con un éxito de otro ciclo fallan 3 (archivo restaurado y comprobado con `cmp`). |
+| Correcciones necesarias | Las seis de pruebas mencionadas y la nota de compatibilidad de PostgreSQL, que se precisó con la versión realmente probada (16.16). |
+| Iteraciones | Dos consultas previas a la implementación. Primera ronda de revisión humana: el usuario aplicó la migración y el seed en su base de desarrollo, probó los endpoints a mano y pidió una revisión final de cookie previa, usuario activo al crear la sesión, atomicidad, concurrencia y `Cache-Control`. Esa revisión encontró 3 problemas en el código de producción, pendientes de autorización para corregirlos (ver `docs/plan.md`, «Avance del paso 2.5»). |
+| Retrabajo | Ejecuciones adicionales de los archivos de prueba afectados tras cada corrección. Retrabajo de la revisión final, autorizado por el usuario: desde las 2026-12-14T19:43:35-03:00 hasta las 19:52:59-03:00 según `date` (9 min 24 s), con las tres correcciones RED/GREEN, la prueba no determinista corregida, OpenAPI, el contraste con Codex y la documentación. No incluye la revisión previa que encontró los problemas (no se midió) ni esta entrada. Incluye unos 2 minutos de diagnóstico y restauración: `docs/mvp/revision-independiente-rf1.md`, creado por Codex durante la sesión, se sobrescribió por error y se restauró desde el registro de la sesión de Codex antes de agregarle el contraste. |
+| Resultados del retrabajo | RED: 3 de 4 pruebas de integración de revalidación (la de D-02 pasó, como correspondía) y 2 unitarias; 3 de 5 de devoluciones; 4 de 5 de seguridad de `Cache-Control` y la unitaria de rutas. GREEN: todas. `npm run check`: web 12/12 y API 366/366 (356 anteriores y 10 nuevas); `npm run test:integration --workspace api`: 195/195 (186 anteriores y 9 nuevas). Total: 573 pruebas (554 anteriores y 19 nuevas). `npm audit` sin vulnerabilidades y `git diff --check` sin errores. CI sin verificar. |
+| Verificación manual | Realizada por el usuario, según su informe: aplicó la migración `1796860800003` y el seed en la base de desarrollo y comprobó a mano que los endpoints de autenticación funcionan. No registró tiempos ni detalle de los casos probados. |
+| Resultados | `npm run check` en verde: web 12/12, API 356/356 (305 anteriores y 51 nuevas: 30 unitarias y 21 de seguridad), build y OpenAPI válido. `npm run test:integration --workspace api`: 186/186 (119 anteriores y 67 nuevas: 31 de autenticación, 1 de la migración, 3 del seed y 32 de contrato), sin omitidas, sobre `feria_andina_test`. En total, 554 pruebas (las 436 anteriores y 118 nuevas). `npm audit` sin vulnerabilidades y `git diff --check` sin errores. Base de desarrollo: 3 migraciones, sin la columna `ciclo` y sin usuarios, igual que antes (consulta de solo lectura). |
+| Método de verificación | `tsc --noEmit`, ESLint, `tsx --test` por archivo, dos pruebas de mutación del repositorio, `npm run check`, `npm run test:integration --workspace api`, `npm audit`, `git diff --check` y una consulta de solo lectura a la base de desarrollo, sin mostrar la conexión. |
+| Evidencias | Diff de los archivos listados. Pendientes: commit y ejecución del job `Verificar` en el CI (PostgreSQL 18). |
+| Veredicto final | Pendiente de revisión humana. |
+
+### RI-01
+
+**Revisión técnica independiente de RF1.** Codex inspeccionó en modo estático y de solo lectura RF1.1–RF1.4 y el diseño de RF1.5 en `6ed0368`. La implementación local de RF1.5 quedó fuera de esa revisión. Esta actividad es independiente de T-07.
+
+| Campo | Registro original |
+|---|---|
+| Inicio | 2026-12-14 22:29:55 UTC |
+| Última consulta | 2026-12-14 22:30:35 UTC |
+| Inspección medida | 40 segundos, solo entre las dos marcas indicadas |
+| Redacción | No medida |
+| Tiempo humano | No registrado |
+| Tiempo total | No medido |
+| Pruebas ejecutadas por Codex | Ninguna |
+| Archivos modificados por Codex | Ninguno |
+| Resultado | Cuatro hallazgos comprobados y diez riesgos de diseño o mejoras. Sin vulnerabilidades críticas ni altas comprobadas en el corte auditado. |
+
+El [informe de revisión independiente](mvp/revision-independiente-rf1.md) registra las decisiones humanas y el contraste posterior con RF1.5 en `0e378c8`. La medición original excluye ese contraste y la escritura de ambos documentos.
+
+### T-08 — Cierre de observaciones de RF1.5
+
+| Campo | Registro |
+|---|---|
+| Herramienta y alcance | Codex sobre el árbol de trabajo. Implementación independiente de T-07 y de la revisión RI-01. |
+| Medición | 2026-12-14, de 22:56:26 a 23:05:33 UTC. 9 min 7 s desde la primera consulta hasta el control posterior a las suites, incluidas las esperas de autorización. Excluye el cierre documental y el informe final. |
+| Revisión humana, tiempo total y estimación sin IA | Sin registro de tiempo humano, total sin medir y sin estimación previa. |
+| Correcciones | FA-01 eliminó el recorte del token y rechaza nombres ambiguos. RF15-01 exige el correo normalizado junto al ID en la lectura con bloqueo compartido. FA-04 sincronizó las instrucciones de Copilot. |
+| RED/GREEN | Tres archivos focalizados. Antes fallaron cinco casos de cookies y el cambio de correo (201 en lugar de 401). Tras corregir ambas causas pasaron 83/83 sin cambiar las expectativas. |
+| Cobertura adicional | Dos éxitos retenidos con la misma cookie, renovación de A a B y rechazo de la finalización sin Set-Cookie. Estos tres casos pasaron desde la primera ejecución funcional. El rollback real ya se probaba por separado. |
+| Incidencias | El sandbox bloqueó sockets de tsx y la resolución DNS del registro npm. Se repitieron los comandos con permisos autorizados, sin instalar dependencias. |
+| Verificación | `npm run check` correcto, web 12/12, API sin PostgreSQL 372/372. `npm run test:integration --workspace api` 198/198 sin omisiones. Total 582 pruebas distintas. `npm audit` informó cero vulnerabilidades. `git diff --check` sin hallazgos. |
+| Evidencias y límites | [Plan, paso 2.5](plan.md) e [informe original](mvp/revision-independiente-rf1.md). Durante el trabajo apareció el commit externo `40c0695` con las pruebas y el repositorio. Los resultados incluyen los cambios locales del parser y OpenAPI. No se verificó el CI. FA-02, FA-03 y RF15-07 siguen pospuestos. |
 
 ## Antecedentes históricos
 

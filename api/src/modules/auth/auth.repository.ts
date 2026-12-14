@@ -27,7 +27,7 @@ export interface CompletarInicioSesion {
 export type ResultadoCompletar =
   | { readonly tipo: 'creada' }
   | { readonly tipo: 'bloqueado'; readonly hasta: Date }
-  /** El usuario se eliminó, se desactivó o cambió su contraseña mientras se verificaba. */
+  /** El usuario se eliminó, se desactivó o cambió su correo o contraseña mientras se verificaba. */
   | { readonly tipo: 'usuario_no_vigente' };
 
 /**
@@ -51,7 +51,7 @@ export interface AuthRepository {
    * En una transacción con la fila de intentos bloqueada: mismo ciclo, reinicia contador y bloqueo;
    * otro ciclo con bloqueo vigente, no crea la sesión; otro ciclo sin bloqueo, crea la sesión sin
    * tocar el contador. Antes de escribir, vuelve a leer el usuario (`FOR SHARE`): si ya no existe,
-   * está inactivo o su hash no es el verificado, no escribe nada. Además borra las sesiones vencidas
+   * está inactivo o cambió el correo o el hash, no escribe nada. Además borra las sesiones vencidas
    * del usuario y la de la cookie anterior.
    */
   completarInicioSesion(datos: CompletarInicioSesion): Promise<ResultadoCompletar>;

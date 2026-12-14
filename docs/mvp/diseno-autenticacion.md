@@ -183,7 +183,7 @@ Reglas de `Secure` (D-04):
 * `api/.env.example` documenta `NODE_ENV=development` y `SESION_COOKIE_SEGURA=false` para el desarrollo local por HTTP.
 * Las pruebas reciben la configuración de la cookie inyectada en `createApp`, sin leer variables de entorno, y cubren ambos valores.
 
-La cookie se lee con un parser propio y mínimo en `shared/` (sin `cookie-parser`): busca solo el nombre de la cookie de sesión y acepta únicamente valores base64url de 43 caracteres. Cualquier otro valor equivale a no tener sesión.
+La cookie se lee con un parser propio y mínimo en `shared/` (sin `cookie-parser`): busca solo el nombre de la cookie de sesión y acepta únicamente valores base64url de 43 caracteres. Cualquier otro valor equivale a no tener sesión. El parser admite espacios y tabulaciones tras el punto y coma entre cookies. Rechaza esos caracteres antes de `=` o en los extremos del valor recibido, así como nombres de sesión repetidos o sin valor.
 
 ### CSRF: reglas exactas de validación de `Origin`
 
@@ -271,15 +271,34 @@ Tres controles combinados:
 * Ambos `429` usan el mismo código y mensaje, para no revelar cuál de los dos límites se alcanzó.
 * Limitación: conociendo un correo, se puede bloquear temporalmente a ese usuario. Aceptable para un MVP local y documentado.
 
+### Reserva de intentos (RF1.5, aprobada)
+
+Para que peticiones simultáneas no superen el máximo, cada intento se **reserva antes de verificar la contraseña**, en una sola sentencia atómica sobre `intentos_login` (`INSERT ... ON CONFLICT DO UPDATE`), sin conexiones ni transacciones abiertas durante scrypt:
+
+* Como máximo 5 reservas por ciclo; con la 5.ª se fija el bloqueo provisional de 15 minutos y las siguientes responden `429` sin ejecutar scrypt.
+* Con el bloqueo vencido (`ahora >= bloqueado_hasta`), la reserva empieza un ciclo nuevo: `fallidos = 1`, sin bloqueo y otro `ciclo`.
+* Un fallo no escribe nada: ya quedó contado al reservar.
+* Si la verificación no se ejecutó por `SERVICE_BUSY`, la reserva se **devuelve** solo dentro de su ciclo, sin dejar el contador negativo; si quedan menos de 5, se levanta el bloqueo provisional. La devolución y el bloqueo se actualizan en la misma sentencia. Un bloqueo respaldado por 5 fallos efectivos no se levanta. El flujo de la aplicación devuelve cada reserva como máximo una vez; no es una idempotencia persistente por reserva.
+* Un éxito se completa en una transacción corta con la fila bloqueada (`SELECT ... FOR UPDATE`):
+  * mismo ciclo: crea la sesión y reinicia contador y bloqueo con un ciclo nuevo;
+  * otro ciclo sin bloqueo vigente: crea la sesión sin tocar el contador ni el ciclo nuevo;
+  * otro ciclo con bloqueo vigente: `429`, sin sesión.
+
+  Un error de persistencia revierte todo, sin reinicio parcial.
+* Si el proceso se interrumpe entre la reserva y el resultado, la reserva queda contada. Por eso `fallidos` representa fallos efectivos más reservas pendientes o abandonadas, y el bloqueo puede activarse de forma provisional con 5 reservas antes de conocer todos los resultados.
+* Correo inexistente, usuario inactivo, contraseña incorrecta y hash almacenado inválido cuentan como fallo y responden `401 INVALID_CREDENTIALS`.
+* Al completar un éxito, la transacción vuelve a leer el usuario (`FOR SHARE`): si se eliminó, se desactivó o cambió su correo o contraseña durante scrypt, responde `401 INVALID_CREDENTIALS` sin crear sesión, sin reiniciar el contador, sin descartar la sesión de la cookie previa y sin cookie. La cooperativa inactiva no lo impide (D-02).
+* Una devolución con el bloqueo ya vencido (`ahora >= bloqueado_hasta`) no toca la fila: la reserva siguiente empieza el ciclo nuevo.
+
 ### Fijación de sesión
 
 * Cada inicio de sesión crea un token nuevo; el servidor nunca acepta un token elegido por el cliente.
-* Si la petición de inicio de sesión ya trae una cookie de sesión válida, esa sesión se borra antes de crear la nueva.
+* Si la petición de inicio de sesión ya trae una cookie de sesión válida, esa sesión se borra en la misma transacción que crea la nueva, solo si el inicio de sesión es correcto.
 * El token no viaja en la URL, el cuerpo ni los registros.
 
 ### Middleware y autorización
 
-* `cargarSesion` (global, después de `origenPermitido`): si hay cookie, busca la sesión por hash y deja `{ usuarioId, cooperativaId }` en `res.locals`. Sin cookie o con una inválida, no hay sesión; no responde.
+* `cargarSesion` (por ruta; en RF1.5, solo en `GET`, `HEAD` y `DELETE /api/auth/sesion`, decisión de RF1.5): si hay cookie, busca la sesión por hash y deja `{ usuarioId, cooperativaId }` en `res.locals`. Sin cookie o con una inválida, no hay sesión; no responde.
 * `requireSesion` (por ruta privada): sin sesión, `401 AUTHENTICATION_REQUIRED`.
 * Una función `obtenerSesion(res)` devuelve la sesión tipada, sin aumentar los tipos de Express.
 * Autorización por **propiedad**: los controllers pasan `cooperativaId` de la sesión al service; los repositorios filtran con `AND cooperativa_id = $n` en la misma consulta. Un recurso de otra cooperativa se trata igual que uno inexistente (`404`).
@@ -289,8 +308,7 @@ Orden en `createApp`:
 
 1. `hostPermitido` (sin cambios, sigue primero).
 2. `origenPermitido`.
-3. `cargarSesion`.
-4. Routers públicos y privados. En `POST /api/auth/sesion` y `POST /api/pedidos`, el limitador por origen de conexión va primero en la ruta. En cada ruta privada, `requireSesion` va antes de `requireJson` y del parser.
+3. Routers públicos y privados. En `POST /api/auth/sesion` y `POST /api/pedidos`, el limitador por origen de conexión va primero en la ruta. `cargarSesion` no es global: va en cada ruta que lo necesita. En cada ruta privada, `requireSesion` va antes de `requireJson` y del parser.
 5. `notFound` y `errorHandler`.
 
 Precedencia resultante:
@@ -342,7 +360,10 @@ Precedencia resultante:
 | `correo` | `text` | Clave primaria, guardado en minúsculas, `CHECK` de 3 a 254 caracteres |
 | `fallidos` | `integer` | `NOT NULL DEFAULT 0`, `CHECK (fallidos >= 0)` |
 | `bloqueado_hasta` | `timestamptz` | Nulo si no está bloqueado |
+| `ciclo` | `uuid` | `NOT NULL`; identifica el ciclo de intentos (migración `1796860800003`, RF1.5) |
 | `actualizado_en` | `timestamptz` | `NOT NULL` |
+
+`fallidos` cuenta los fallos efectivos más las reservas pendientes o abandonadas del ciclo (ver «Reserva de intentos» en la sección 3).
 
 Los límites por origen de conexión no tienen tabla: viven en memoria.
 
@@ -369,8 +390,11 @@ erDiagram
 | Archivo | Contenido | Down | Etapa |
 |---|---|---|---|
 | `1796860800002_usuarios_sesiones.sql` | `usuarios`, `sesiones` e `intentos_login` | Borra las tres tablas | RF1 |
-| `1796860800003_pedidos_listado.sql` | Índice del listado de pedidos | Borra el índice | RF4 |
-| `1796860800004_productos_version.sql` | Columna `version` en `productos` | Borra la columna | RF2 |
+| `1796860800003_intentos_login_ciclo.sql` | Columna `ciclo` (`uuid NOT NULL`) en `intentos_login`; las filas existentes reciben `gen_random_uuid()` | Borra la columna | RF1 |
+| `1796860800004_pedidos_listado.sql` | Índice del listado de pedidos | Borra el índice | RF4 |
+| `1796860800005_productos_version.sql` | Columna `version` en `productos` | Borra la columna | RF2 |
+
+`gen_random_uuid()` sin extensiones requiere PostgreSQL 13 o posterior. Se probó en local con PostgreSQL 16.16; el CI usa PostgreSQL 18 y todavía no ejecutó este cambio. No se afirma compatibilidad con otras versiones.
 
 El seed agrega, solo en desarrollo, un usuario por cooperativa con correos ficticios (`altiplano@example.test`, `valleverde@example.test`) y la contraseña de `SEED_USUARIOS_CLAVE` (D-10). Usa `INSERT ... ON CONFLICT (correo) DO NOTHING`: al repetirlo **no sobrescribe** la contraseña ni ningún otro dato de un usuario existente, aunque la variable cambie. Sin la variable, no crea usuarios y lo informa sin mostrar valores. La contraseña de la variable debe cumplir D-09 (12 a 128 caracteres); si no, el seed falla sin mostrarla.
 
@@ -587,7 +611,7 @@ Cada paso es un commit pequeño, con sus pruebas, y se detiene para revisión. L
 | 2 | `feat(security): add password hashing and session tokens` | scrypt con los parámetros de D-09, limitador de concurrencia, tokens, hash SHA-256 y parser de cookies. | Unitarias, incluida la de parámetros reales. |
 | 3 | `feat(security): reject requests from unknown origins` | `origenPermitido` con las reglas de D-11, `ORIGENES_PERMITIDOS` validada al arrancar, registrado después de `hostPermitido`. | Seguridad y HTTP: todas las reglas y la precedencia `421` → `403`. |
 | 4 | `feat(security): add per-connection rate limiter` | Limitador en memoria acotado y con limpieza de vencidos, por `req.socket.remoteAddress`, `TOO_MANY_REQUESTS` y `Retry-After`. Todavía sin rutas que lo usen. | Unitarias y de seguridad. |
-| 5 | `feat(api): add cooperative login and logout` | `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie según D-04, bloqueo por correo, límite por origen configurable, `SERVICE_BUSY` con `Retry-After: 1`, usuarios del seed con `SEED_USUARIOS_CLAVE`, una única instancia del limitador de scrypt, OpenAPI, `.env.example`, README y `CHANGELOG.md`. | Unitarias, HTTP, seguridad, integración (incluido el seed sin variable y repetido sin sobrescribir) y contrato. |
+| 5 | `feat(auth): implement cooperative user authentication` | Migración `1796860800003` (ciclo de intentos), `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie según D-04, bloqueo por correo, límite por origen configurable, `SERVICE_BUSY` con `Retry-After: 1`, usuarios del seed con `SEED_USUARIOS_CLAVE`, una única instancia del limitador de scrypt, OpenAPI, `.env.example`, README y `CHANGELOG.md`. | Unitarias, HTTP, seguridad, integración (incluido el seed sin variable y repetido sin sobrescribir) y contrato. |
 
 Después de RF1, la etapa de RF4 y RF5 protege los endpoints de pedidos (cambio incompatible), agrega los datos del comprador al detalle y aplica el límite por origen a `POST /api/pedidos`.
 
@@ -649,3 +673,29 @@ Confirmadas por el usuario antes de implementar, porque el diseño no las defin�
 | Topes de los límites | `LIMITE_*_MAXIMO` de 1 a 100 (predeterminado 20) y `LIMITE_*_VENTANA_MINUTOS` de 1 a 60 (predeterminado 15). Fuera de rango, la API no arranca. |
 | Capacidad | Variables nuevas `LIMITE_SESION_CAPACIDAD` y `LIMITE_PEDIDOS_CAPACIDAD`, de 1 a 10 000, predeterminado 10 000. Una capacidad pequeña provoca expulsiones frecuentes y reduce la efectividad del límite. |
 | Limitador de sesión | La instancia se crea en RF1.4, independiente de la de pedidos, y se monta en `POST /api/auth/sesion` en RF1.5. |
+
+### 2026-12-14: decisiones de RF1.5
+
+Confirmadas por el usuario antes de implementar, porque el diseño no las definía o el esquema no las podía garantizar:
+
+| Tema | Decisión |
+|---|---|
+| Concurrencia del bloqueo | Reserva atómica antes de scrypt, como máximo 5 por ciclo, sin conexiones abiertas durante scrypt; devolución ante `SERVICE_BUSY` (sección 3, «Reserva de intentos»). |
+| Éxito tardío | Mismo ciclo: sesión y reinicio atómicos. Otro ciclo sin bloqueo: sesión sin tocar el contador. Otro ciclo con bloqueo vigente: `429`. En una transacción corta con `SELECT ... FOR UPDATE`. |
+| Ciclo de intentos | El esquema de `1796860800002` no distinguía ciclos, así que una devolución tardía podía alterar un ciclo posterior. Se autorizó la migración `1796860800003_intentos_login_ciclo.sql` (`ciclo uuid NOT NULL`, reversible); la aplicación genera los ciclos nuevos. Las migraciones previstas pasan a `1796860800004` (índice de pedidos, RF4) y `1796860800005` (`productos.version`, RF2). |
+| Interrupción del proceso | La reserva queda contada: el contador incluye reservas pendientes o abandonadas y el bloqueo puede ser provisional. |
+| Normalización del correo | Solo minúsculas, sin recortar; un espacio responde `400 VALIDATION_ERROR`. Se mantienen la longitud de 3 a 254 y el formato. |
+| Carga de la sesión | `cargarSesion` solo en `GET` y `DELETE /api/auth/sesion`; el `POST` no consulta sesiones aparte (descarta la de la cookie previa dentro de la transacción de creación). |
+| Respuestas | Usuario inexistente, inactivo o con hash inválido: `401 INVALID_CREDENTIALS`, y cuenta como fallo. Cooperativa inactiva: puede iniciar sesión (D-02). `Cache-Control: no-store` en todas las respuestas de la ruta. `DELETE` sin sesión válida: `401` sin `Set-Cookie`. Las sesiones vencidas o de usuarios inactivos se borran al encontrarlas. |
+| Tiempos | La derivación ficticia de scrypt para correos inexistentes se mantiene, pero no se afirma que los tiempos sean indistinguibles: no hay mediciones. |
+
+### 2026-12-14: revisión final de RF1.5
+
+Autorizadas por el usuario después de la revisión final (detalle en `docs/mvp/revision-independiente-rf1.md`):
+
+| Tema | Decisión |
+|---|---|
+| Usuario al crear la sesión | Se revalida dentro de la transacción: existencia, `activo` y el mismo `clave_hash` usado en scrypt. Si cambió, `401 INVALID_CREDENTIALS` sin efectos y con el intento contado. |
+| `Cache-Control` | `no-store` en todas las respuestas que la API genera en el segmento `/api/auth`, incluidos `421` y `403`, sin cambiar el orden de los middlewares. |
+| Devoluciones tardías | No actúan con el bloqueo vencido. |
+| FA-01 (espacios en el valor de la cookie) | Vigente; la corrección queda propuesta y requiere otra autorización, porque modifica una utilidad de RF1.2. |
