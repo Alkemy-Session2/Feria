@@ -31,10 +31,29 @@ function isParamDecodeError(err: unknown): boolean {
     && err.message.startsWith('Failed to decode param');
 }
 
+/** Destino en forma absoluta (`http://autoridad/ruta`): se descarta el esquema y la autoridad. */
+const DESTINO_ABSOLUTO = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i;
+/** Segmento `/api/auth` completo: `/api/auth`, `/api/auth/...`, `/api/auth?...`; no `/api/authentication`. */
+const SEGMENTO_AUTENTICACION = /^\/api\/auth(?:[/?#]|$)/i;
+
+/**
+ * Indica si el destino de la petición (`req.originalUrl`, en forma de ruta o absoluta) pertenece al
+ * segmento `/api/auth`, sin distinguir mayúsculas, como el enrutamiento de Express. Sus errores se
+ * marcan `no-store`, también los que se responden antes del router (`421` y `403`).
+ */
+export function esRutaDeAutenticacion(destino: string): boolean {
+  const ruta = destino.startsWith('/') ? destino : destino.replace(DESTINO_ABSOLUTO, '');
+  return !ruta.startsWith('//') && SEGMENTO_AUTENTICACION.test(ruta);
+}
+
 /** `SERVICE_BUSY` sin un valor propio indica reintentar en 1 segundo (diseño de autenticación). */
 const RETRY_AFTER_SERVICIO_OCUPADO = 1;
 
-function sendError(res: Response, error: AppError): void {
+function sendError(req: Request, res: Response, error: AppError): void {
+  if (esRutaDeAutenticacion(req.originalUrl)) {
+    res.setHeader('Cache-Control', 'no-store');
+  }
+
   const retryAfter = error.retryAfterSegundos
     ?? (error.code === 'SERVICE_BUSY' ? RETRY_AFTER_SERVICIO_OCUPADO : undefined);
 
@@ -71,19 +90,19 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
   }
 
   if (err instanceof AppError) {
-    sendError(res, err);
+    sendError(req, res, err);
     return;
   }
 
   const parserCode = parserErrorCode(err);
 
   if (parserCode !== undefined) {
-    sendError(res, new AppError(parserCode));
+    sendError(req, res, new AppError(parserCode));
     return;
   }
 
   if (isParamDecodeError(err)) {
-    sendError(res, new AppError('VALIDATION_ERROR', {
+    sendError(req, res, new AppError('VALIDATION_ERROR', {
       details: [{ field: 'id', message: 'Debe ser un UUID válido.' }],
     }));
     return;
@@ -95,5 +114,5 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
     method: req.method,
     ...(route === undefined ? {} : { route }),
   });
-  sendError(res, new AppError('INTERNAL_ERROR'));
+  sendError(req, res, new AppError('INTERNAL_ERROR'));
 }

@@ -116,7 +116,6 @@ function cumpleLoDocumentado(ruta: string, metodo: string, respuesta: Response):
     assert.equal(documentada.content, undefined, 'HEAD no debe documentar cuerpo');
     assert.equal(respuesta.text ?? '', '');
     assert.match(tipo, /^application\/json/);
-    return;
   } else {
     comprobarCuerpo(puntero, documentada, respuesta, tipo);
   }
@@ -567,6 +566,12 @@ describe('OpenAPI: la API real cumple lo documentado', () => {
 
       assert.equal(respuesta.status, caso.estado);
       cumpleLoDocumentado(caso.ruta, caso.metodo, respuesta);
+
+      if (caso.ruta === PS) {
+        // Toda respuesta de autenticación generada por Express, también los errores y HEAD.
+        assert.equal(respuesta.headers['cache-control'], 'no-store');
+        assert.ok(respuestaDocumentada(caso.ruta, caso.metodo, String(respuesta.status)).headers?.['Cache-Control'], 'documenta Cache-Control');
+      }
 
       if (caso.estado === 201 && caso.ruta === PP) {
         assert.equal(respuesta.headers.location, `/api/pedidos/${respuesta.body.data.id}`);
