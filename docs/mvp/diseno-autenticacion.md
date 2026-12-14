@@ -328,7 +328,7 @@ Precedencia resultante:
 
 | Columna | Tipo | Restricciones |
 |---|---|---|
-| `correo` | `text` | Clave primaria, en minúsculas |
+| `correo` | `text` | Clave primaria, guardado en minúsculas, `CHECK` de 3 a 254 caracteres |
 | `fallidos` | `integer` | `NOT NULL DEFAULT 0`, `CHECK (fallidos >= 0)` |
 | `bloqueado_hasta` | `timestamptz` | Nulo si no está bloqueado |
 | `actualizado_en` | `timestamptz` | `NOT NULL` |
@@ -345,7 +345,7 @@ erDiagram
   COOPERATIVA ||--o{ PEDIDO : recibe
 ```
 
-`intentos_login` no tiene claves foráneas: registra también correos inexistentes.
+`intentos_login` no tiene claves foráneas: registra también correos inexistentes. Su correo cumple las mismas restricciones que en `usuarios` (minúsculas y de 3 a 254 caracteres) como defensa en profundidad: la API valida el correo antes de escribirlo, y la base rechaza igual cualquier valor fuera de rango si esa validación fallara (decisión del 2026-12-14, durante la revisión de RF1.1).
 
 ### Tablas existentes
 
@@ -612,3 +612,9 @@ Después de RF1, la etapa de RF4 y RF5 protege los endpoints de pedidos (cambio 
 | D-11 | Rechazo de `Origin` duplicado y lista configurable con `ORIGENES_PERMITIDOS`, incluido `https`, validada al arrancar. |
 | Limitadores | Tamaño máximo, limpieza de vencidos sin temporizadores, sin confiar en cabeceras de IP y limitaciones detrás de proxies documentadas. |
 | Orden de RF1 | Los usuarios del seed pasan del paso 1 al 2, porque necesitan el hash de contraseñas. El paso 1 agrega la limpieza de las tablas nuevas en `testDatabase.ts`. |
+
+### 2026-12-14: revisión de RF1.1
+
+| Tema | Cambio |
+|---|---|
+| `intentos_login.correo` | Se agrega `CHECK` de 3 a 254 caracteres, igual que en `usuarios`, como defensa en profundidad. Se aplicó en la migración `1796860800002` antes de versionarla. |

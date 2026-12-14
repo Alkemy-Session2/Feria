@@ -181,7 +181,7 @@ Comprador anónimo (catálogo y creación de pedidos, sin seguimiento posterior:
 |---|---|---|---|
 | 0 | Alcance funcional (RF1–RF5) y diseño de autenticación | — | Completada: RF acordados y diseño aprobado el 2026-12-14, con D-01 a D-17 cerradas |
 | 1 | Entorno local, CI en `main`, plan y medición de impacto | — | Completada en local (`379d86e`, `8c40289`, `e1fd3ce`); verificación remota pendiente |
-| 2 | RF1: autenticación de cooperativas (backend) | 0 | Pendiente |
+| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 aprobado tras revisión, pendiente de commit; 2.2 a 2.5 pendientes |
 | 3 | RF4 y RF5: aislamiento y listado de pedidos (backend) | 2 | Pendiente |
 | 4 | RF2: gestión de productos y cooperativas públicas (backend) | 2 | Pendiente |
 | 5 | Web: base, catálogo, carrito y creación de pedidos (RF2 público y RF3) | 4 (solo `GET /api/cooperativas`) | Pendiente |
@@ -200,6 +200,22 @@ Cada etapa actualiza en el mismo cambio `docs/openapi.yaml`, los casos de contra
 | 2.3 | `feat(security): reject requests from unknown origins` | `origenPermitido` con las reglas exactas de D-11 (incluido el rechazo de `Origin` duplicado) y `ORIGENES_PERMITIDOS` validada al arrancar, después de `hostPermitido` | Pruebas de seguridad y HTTP de cada regla y de la precedencia `421` → `403` |
 | 2.4 | `feat(security): add per-connection rate limiter` | Limitador en memoria por `req.socket.remoteAddress`, con tamaño máximo y limpieza de vencidos, `TOO_MANY_REQUESTS` y `Retry-After` | Pruebas unitarias y de seguridad (cabeceras de IP ignoradas) |
 | 2.5 | `feat(api): add cooperative login and logout` | Módulo `auth`, repositorio PostgreSQL, `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie con `Secure` según D-04, bloqueo por correo, límite por origen configurable (D-08), `SERVICE_BUSY`, OpenAPI, `.env.example`, README, `CHANGELOG.md` y reglas nuevas en `AGENTS.md` | Criterios de RF1 sobre la API |
+
+#### Avance del paso 2.1 (RF1.1)
+
+Implementado en local el 2026-12-14 y aprobado en revisión humana con un ajuste; sin commit.
+
+* Archivos: `api/migrations/1796860800002_usuarios_sesiones.sql` (nuevo), `api/tests/integration/autenticacion.migracion.integration.test.ts` (nuevo), `api/tests/support/testDatabase.ts` y `CHANGELOG.md`.
+* Criterios verificados sobre `feria_andina_test`:
+  - [x] Las tres tablas con las columnas, tipos, restricciones, claves foráneas e índices de `docs/mvp/diseno-autenticacion.md`, sección 4.
+  - [x] Correo único, en minúsculas y de 3 a 254 caracteres; cooperativa obligatoria y existente; varios usuarios por cooperativa.
+  - [x] Hash de token único y de 32 bytes; expiración posterior a la creación; intentos fallidos no negativos; correo de `intentos_login` en minúsculas y de 3 a 254 caracteres.
+  - [x] `ON DELETE RESTRICT` de cooperativas a usuarios y `ON DELETE CASCADE` de usuarios a sesiones.
+  - [x] Migración reversible (UP, DOWN y UP) en un esquema aislado que se borra al terminar.
+  - [x] `npm run check` y `npm run test:integration --workspace api` en verde (113 de integración, 17 nuevas); base de desarrollo sin cambios.
+* Revisión humana: aprobada con un ajuste, el `CHECK` de longitud del correo en `intentos_login`, aplicado en la migración antes de versionarla. La base de pruebas se adaptó revirtiendo la migración con `node-pg-migrate` (sin editar `pgmigrations` a mano) y volviéndola a aplicar con las pruebas.
+* Pendiente: commit, ejecución en el CI y aplicar `db:migrate` a la base de desarrollo (a cargo del usuario).
+* RF1 no está completo: faltan los pasos 2.2 a 2.5.
 
 ### Etapa 3: pedidos de la cooperativa (RF4 y RF5)
 

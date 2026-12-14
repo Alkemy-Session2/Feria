@@ -43,7 +43,7 @@ Copiar esta tabla para cada tarea nueva.
 |---|---|---|---|---|---|---|---|---|---|---|
 | T-01 | Etapa 1: entorno local, CI en `main`, plan e impacto | Claude Code | 2 min 57 s (comandos) | No registrado | No registrado | No registrada | 239 pruebas aprobadas, lint, build y OpenAPI correctos, 0 vulnerabilidades | 1 ronda de ajustes | 1 afirmación incorrecta corregida | Aceptado a nivel local; verificación remota pendiente |
 | T-02 | Diseño de RF1–RF5 y de autenticación | Claude Code | Parcial: 3 min 1 s (redacción inicial) + 4 min 7 s (ronda de ajustes) | No registrado | No registrado | No registrada | Diseño sin pruebas ejecutables; parámetros de scrypt medidos con un script | 2 rondas de revisión humana | 6 aspectos reforzados y 5 decisiones precisadas | Diseño aprobado: D-01 a D-17 cerradas |
-| T-03 | Pendiente | | | | | | | | | |
+| T-03 | RF1.1: tablas de usuarios, sesiones e intentos de inicio de sesión | Claude Code (Claude Opus 5.5) | 2 min 59 s (comandos) | Pendiente | Pendiente | No registrada | Check y 112 pruebas de integración en verde en la primera ejecución | 1 ronda de revisión | 1 ajuste pedido en la revisión | Aprobado con un ajuste; veredicto definitivo pendiente |
 | T-04 | Pendiente | | | | | | | | | |
 | T-05 | Pendiente | | | | | | | | | |
 
@@ -98,6 +98,28 @@ Verificaciones locales ejecutadas por la IA en esta tarea:
 | Método de verificación | Revisión humana del diseño. `maxmem` y tiempos de scrypt medidos con un script descartable fuera del repositorio (Node.js 22.23.5, 8 CPU): 134 220 800 bytes mínimos y unos 330 ms por hash. No se ejecutaron `npm run check` ni pruebas porque no cambió código. |
 | Evidencias | Diff de `docs/mvp/diseno-autenticacion.md`, `docs/plan.md`, `docs/mvp/informe-diseno-mvp.md`, `AGENTS.md` y este documento. Pendiente: commit. |
 | Veredicto final | Diseño aprobado por el usuario el 2026-12-14, con D-01 a D-17 cerradas. Quedan dos condiciones que no reabren decisiones: la verificación de scrypt en el CI (D-09) y la revisión previa de las dependencias de la web (D-16). |
+
+### T-03: RF1.1, tablas de usuarios, sesiones e intentos de inicio de sesión
+
+| Campo | Valor |
+|---|---|
+| Identificador | T-03 |
+| Descripción | Implementar el paso RF1.1 del diseño aprobado: migración `1796860800002_usuarios_sesiones.sql` con `usuarios`, `sesiones` e `intentos_login`, limpieza de las tablas nuevas en `testDatabase.ts`, pruebas de integración de las restricciones y de la reversibilidad, y entrada en `CHANGELOG.md`. |
+| Herramienta de IA | Claude Code con el modelo Claude Opus 5.5 (`claude-opus-5-5`, según la configuración de la sesión), en la rama `feature/mvp-final` (base `00ba0f7`). |
+| Estimación previa sin IA (estimación) | No registrada hasta que el usuario la proporcione. |
+| Tiempo de ejecución de la IA | 2 min 59 s entre el primer y el último comando: de 2026-12-14T16:35:51-03:00 (inicio, antes de la revisión) a 16:38:50-03:00 (después de actualizar `docs/plan.md`), según las marcas de `date` de la sesión. No incluye la redacción de esta entrada ni de la respuesta final. |
+| Tiempo del ajuste posterior a la revisión | 54 s entre el primer y el último comando: de 2026-12-14T16:42:46-03:00 a 16:43:40-03:00, según `date`. No incluye la actualización de los documentos. |
+| Tiempo de revisión humana | Pendiente: no registrado hasta que el usuario lo proporcione. |
+| Tiempo total | Pendiente: requiere el tiempo de revisión humana. |
+| Archivos | Nuevos: `api/migrations/1796860800002_usuarios_sesiones.sql` y `api/tests/integration/autenticacion.migracion.integration.test.ts`. Modificados: `api/tests/support/testDatabase.ts`, `CHANGELOG.md`, `docs/plan.md` y este documento; en el ajuste, también `docs/mvp/diseno-autenticacion.md`. |
+| Calidad del resultado inicial | Typecheck, lint, `npm run check` y `npm run test:integration --workspace api` en verde en la primera ejecución: web 12/12, API 131/131 sin PostgreSQL e integración 112/112 (96 anteriores y 16 nuevas), OpenAPI válido. |
+| Correcciones necesarias | Ninguna por fallos de verificación. Antes de la primera ejecución se simplificó el helper `migrarEnEsquema` (se quitó una variable sin uso) y se pasó `count` solo cuando está definido. |
+| Revisión humana | El usuario aprobó la implementación con un ajuste antes del commit: agregar a `intentos_login` un `CHECK` de longitud del correo de 3 a 254 caracteres, igual que en `usuarios`, como defensa en profundidad (la primera versión lo había omitido porque el diseño no lo fijaba). Confirmó mantener las fechas sin `DEFAULT now()`, la restricción de minúsculas con `lower()` y el aislamiento de la prueba de reversibilidad. |
+| Iteraciones | 1 ronda de revisión humana. |
+| Retrabajo | Restricción nueva `intentos_login_correo_longitud` en la migración (todavía sin versionar ni aplicar en desarrollo), una prueba de integración nueva (vacío, 2 y 255 caracteres rechazados; 3 y 254 aceptados), registro en el diseño y adaptación de la base de pruebas: se revirtió la migración con `node-pg-migrate` (`down` de 1, sin editar `pgmigrations` a mano; las tablas estaban vacías) y las pruebas de integración la volvieron a aplicar. Después del ajuste: `npm run check` en verde (web 12/12, API 131/131, OpenAPI válido), integración 113/113 (17 nuevas), `git diff --check` sin errores; la base de pruebas tiene la restricción nueva y la de desarrollo sigue con 2 migraciones. |
+| Método de verificación | `npm run typecheck --workspace api`, `npm run check`, `npm run test:integration --workspace api` (dos ejecuciones), `git diff --check` y consultas de solo lectura a ambas bases: la de pruebas tiene las tres migraciones, las tablas nuevas vacías y ningún esquema aislado sobrante; la de desarrollo sigue con dos migraciones y sin las tablas nuevas. |
+| Evidencias | Diff de los archivos listados. Pendientes: commit y ejecución del job `Verificar` en el CI. |
+| Veredicto final | Aprobado con un ajuste, ya aplicado. Veredicto definitivo pendiente del commit y del CI. |
 
 ## Antecedentes históricos
 

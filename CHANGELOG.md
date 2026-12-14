@@ -6,6 +6,10 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ## [Unreleased]
 
+### Added
+
+- Migración `1796860800002_usuarios_sesiones` con las tablas `usuarios`, `sesiones` e `intentos_login`, base de la autenticación de cooperativas. Todavía no hay endpoints que las usen. Requiere ejecutar `npm run db:migrate --workspace api` sobre cada base existente; las pruebas de integración la aplican solas a la base de pruebas.
+
 ### Changed
 
 - La integración continua (`.github/workflows/ci.yml`) también se ejecuta en cada push a `main`, además de en cada Pull Request dirigido a `main`. En `main` no se cancela la ejecución en curso; si se acumulan varios pushes, GitHub conserva solo el más reciente como pendiente.
