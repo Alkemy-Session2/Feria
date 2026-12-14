@@ -181,7 +181,7 @@ Comprador anónimo (catálogo y creación de pedidos, sin seguimiento posterior:
 |---|---|---|---|
 | 0 | Alcance funcional (RF1–RF5) y diseño de autenticación | — | Completada: RF acordados y diseño aprobado el 2026-12-14, con D-01 a D-17 cerradas |
 | 1 | Entorno local, CI en `main`, plan y medición de impacto | — | Completada en local (`379d86e`, `8c40289`, `e1fd3ce`); verificación remota pendiente |
-| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 y 2.2 versionados (`4501ca7`, `ee803ae`); 2.3 implementado en local, pendiente de revisión y commit; 2.4 y 2.5 pendientes |
+| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 a 2.3 versionados (`4501ca7`, `ee803ae`, `58b3fae`); 2.4 implementado en local, pendiente de revisión y commit; 2.5 pendiente |
 | 3 | RF4 y RF5: aislamiento y listado de pedidos (backend) | 2 | Pendiente |
 | 4 | RF2: gestión de productos y cooperativas públicas (backend) | 2 | Pendiente |
 | 5 | Web: base, catálogo, carrito y creación de pedidos (RF2 público y RF3) | 4 (solo `GET /api/cooperativas`) | Pendiente |
@@ -198,7 +198,7 @@ Cada etapa actualiza en el mismo cambio `docs/openapi.yaml`, los casos de contra
 | 2.1 | `feat(api): add users, sessions and login attempts tables` | Solo la migración `1796860800002` y la limpieza de las tablas nuevas en `api/tests/support/testDatabase.ts` | Pruebas de integración de las restricciones y de la reversión, sobre la base de pruebas |
 | 2.2 | `feat(security): add password hashing and session tokens` | scrypt (`N = 2^17`, `maxmem` de 129 MiB), limitador de concurrencia (2 simultáneas, cola de 8), tokens, hash del token y parser de cookies | Pruebas unitarias en verde, incluida una con los parámetros reales, también en el CI (D-09) |
 | 2.3 | `feat(security): reject requests from unknown origins` | `origenPermitido` con las reglas exactas de D-11 (incluido el rechazo de `Origin` duplicado) y `ORIGENES_PERMITIDOS` validada al arrancar, después de `hostPermitido` | Pruebas de seguridad y HTTP de cada regla y de la precedencia `421` → `403` |
-| 2.4 | `feat(security): add per-connection rate limiter` | Limitador en memoria por `req.socket.remoteAddress`, con tamaño máximo y limpieza de vencidos, `TOO_MANY_REQUESTS` y `Retry-After` | Pruebas unitarias y de seguridad (cabeceras de IP ignoradas) |
+| 2.4 | `feat(security): add HTTP rate limiting` | Limitador en memoria por `req.socket.remoteAddress`, con tamaño máximo y limpieza de vencidos, `TOO_MANY_REQUESTS` y `Retry-After`; aplicado a `POST /api/pedidos` y con la instancia de sesión creada para 2.5 | Pruebas unitarias y de seguridad (cabeceras de IP ignoradas) |
 | 2.5 | `feat(api): add cooperative login and logout` | Módulo `auth`, repositorio PostgreSQL, `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie con `Secure` según D-04, bloqueo por correo, límite por origen configurable (D-08), `SERVICE_BUSY` con `Retry-After: 1`, usuarios del seed con `SEED_USUARIOS_CLAVE` sin sobrescribir contraseñas existentes, una única instancia del limitador de scrypt, validación Zod de la contraseña con el criterio de `claves.ts`, OpenAPI, `.env.example`, README, `CHANGELOG.md` y reglas nuevas en `AGENTS.md` | Criterios de RF1 sobre la API; seed repetido sin cambios |
 
 #### Avance del paso 2.1 (RF1.1)
@@ -236,7 +236,7 @@ Implementado el 2026-12-14, aprobado en revisión humana con un ajuste y version
 
 #### Avance del paso 2.3 (RF1.3)
 
-Implementado en local el 2026-12-14; pendiente de revisión humana y commit.
+Implementado el 2026-12-14 y versionado en `58b3fae`.
 
 * Archivos nuevos: `api/src/shared/middlewares/origenPermitido.ts`, `api/tests/security/origenPermitido.test.ts` y `api/tests/unit/config/origenesPermitidos.test.ts`. Modificados: `config.ts` (`ORIGENES_PERMITIDOS`), `app.ts` (dependencia `origenesPermitidos` y registro del middleware), `server.ts`, `AppError.ts` y `errorStatus.ts` (`ORIGIN_NOT_ALLOWED`, `403`), `docs/openapi.yaml`, la prueba de contrato, las pruebas existentes que crean la aplicación (solo para pasar la lista predeterminada), `api/.env.example`, README, `AGENTS.md` y `CHANGELOG.md`.
 * Criterios verificados en local:
@@ -248,8 +248,25 @@ Implementado en local el 2026-12-14; pendiente de revisión humana y commit.
   - [x] Precedencia `421` → `403` → `415`, `413` y `400`; el rechazo no llega al controlador ni a la persistencia y no se registra.
   - [x] OpenAPI con `403` en `POST /api/pedidos` y `PATCH /api/pedidos/{id}/estado` y casos de contrato.
   - [x] `npm run check`, `npm run test:integration --workspace api`, `npm audit` y `git diff --check` en verde.
+* Pendiente: ejecución en el CI.
+
+#### Avance del paso 2.4 (RF1.4)
+
+Implementado en local el 2026-12-14; pendiente de revisión humana y commit. Antes de implementar, el usuario definió lo que el diseño no fijaba: topes de 1 a 100 peticiones y de 1 a 60 minutos, las variables `LIMITE_*_CAPACIDAD` (1 a 10 000, predeterminado 10 000) y crear ya la instancia de sesión (ver `docs/mvp/diseno-autenticacion.md`, historial).
+
+* Archivos nuevos: `api/src/shared/security/limitadorPeticiones.ts`, `api/src/shared/middlewares/limitePeticiones.ts`, `api/tests/support/limitadores.ts`, `api/tests/unit/config/limitesPeticiones.test.ts`, `api/tests/unit/security/limitadorPeticiones.test.ts` y `api/tests/security/limitePeticiones.test.ts`.
+* Modificados: `config.ts` (`LIMITE_SESION_*`, `LIMITE_PEDIDOS_*`), `server.ts` (una instancia por ruta), `app.ts` (dependencia `limitadores`), `pedidos.routes.ts` (límite antes de `requireJson` en `POST /api/pedidos`), `AppError.ts` y `errorStatus.ts` (`TOO_MANY_REQUESTS`, `429`), `docs/openapi.yaml`, la prueba de contrato, las pruebas que crean la aplicación (solo para pasar limitadores nuevos con los valores predeterminados), `api/.env.example`, README, `AGENTS.md`, `CHANGELOG.md` y el diseño.
+* Criterios verificados en local:
+  - [x] Seis variables validadas al arrancar como enteros decimales en rango; mínimos, máximos, predeterminados y valores inválidos probados.
+  - [x] Ventana fija por clave, renovación en el borde exacto, `Retry-After` redondeado hacia arriba y contadores e instancias independientes.
+  - [x] Como máximo la capacidad configurada; barrido de vencidas como máximo una vez por minuto y siempre que está lleno; expulsión de la clave más antigua; sin temporizadores.
+  - [x] Clave solo por `req.socket.remoteAddress` (`::ffff:` normalizado, `desconocido` si falta); las cabeceras de IP no cambian la clave.
+  - [x] Orden `421` → `403` → `429` → `415`, `413` y `400`; los rechazos por `Host` u `Origin` no consumen el límite; `GET`, `HEAD`, `OPTIONS` y `PATCH` tampoco.
+  - [x] Un `429` no llega al controlador ni crea pedidos ni cambia el stock en PostgreSQL.
+  - [x] OpenAPI con `429`, `Retry-After` y casos de contrato.
+  - [x] `npm run check`, `npm run test:integration --workspace api`, `npm audit` y `git diff --check` en verde.
 * Pendiente: revisión humana, commit y CI.
-* RF1 no está completo: faltan los pasos 2.4 y 2.5.
+* RF1 no está completo: falta el paso 2.5.
 
 ### Etapa 3: pedidos de la cooperativa (RF4 y RF5)
 

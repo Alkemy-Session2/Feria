@@ -225,18 +225,28 @@ Complementan el bloqueo por correo y protegen el `POST` público de pedidos.
 **Implementación.** Un limitador propio en memoria (`shared/`), sin dependencias:
 
 * Ventana fija por clave: contador y momento de reinicio, con el reloj inyectado (`now`).
-* **Tamaño acotado:** como máximo 10 000 claves por limitador (configurable al construirlo). Al llenarse, primero se borran las vencidas; si sigue lleno, se descarta la más antigua (orden de inserción del `Map`). Memoria máxima estimada: unos pocos MiB por limitador.
+* **Tamaño acotado:** como máximo 10 000 claves por limitador (configurable con `LIMITE_*_CAPACIDAD`, de 1 a 10 000). Al llenarse, primero se borran las vencidas; si sigue lleno, se descarta la más antigua (orden de inserción del `Map`). Memoria máxima estimada: unos pocos MiB por limitador.
 * **Limpieza de vencidos:** sin temporizadores (no quedan recursos abiertos en las pruebas ni al apagar). Una petición dispara un barrido de las entradas vencidas si pasó al menos un minuto desde el anterior, y siempre que el limitador está lleno. Una entrada vencida encontrada al consultar su clave se reinicia.
 * Sin persistencia: se reinicia con el proceso. Es aceptable para un único proceso local.
 * Al superar el límite: `429 TOO_MANY_REQUESTS` con `Retry-After` en segundos hasta el fin de la ventana, antes de leer el cuerpo.
-* Los límites se inyectan desde `server.ts`; las pruebas usan valores pequeños o altos según el caso.
+* Los límites se inyectan desde `server.ts`, que crea una instancia independiente por ruta: la de pedidos se aplica a `POST /api/pedidos` desde RF1.4 y la de sesión queda creada y sin montar hasta `POST /api/auth/sesion` (RF1.5). `createApp` rechaza recibir la misma instancia para ambas. Las pruebas crean limitadores nuevos por aplicación con los valores predeterminados, o más pequeños con un reloj controlado.
+* **Capacidad pequeña:** con menos claves que clientes activos, las claves nuevas expulsan a las más antiguas todavía vigentes, que vuelven a empezar de cero. Eso produce expulsiones frecuentes y reduce la efectividad del límite; por eso el predeterminado es el máximo, 10 000.
 
-**Límites aprobados** (D-08 y D-15), configurables por variables de entorno, validadas al arrancar como enteros positivos:
+**Límites aprobados** (D-08 y D-15), configurables por variables de entorno. Al arrancar, cada variable se valida como entero decimal (sin signo, espacios, decimales, exponentes ni ceros a la izquierda) dentro de su rango; un valor vacío, no numérico o fuera de rango impide iniciar la API, para que una configuración no desactive la protección por accidente. El mensaje nombra la variable y el rango, no el valor.
+
+| Variable | Rango | Predeterminado |
+|---|---|---|
+| `LIMITE_SESION_MAXIMO`, `LIMITE_PEDIDOS_MAXIMO` | 1 a 100 peticiones | 20 |
+| `LIMITE_SESION_VENTANA_MINUTOS`, `LIMITE_PEDIDOS_VENTANA_MINUTOS` | 1 a 60 minutos | 15 |
+| `LIMITE_SESION_CAPACIDAD`, `LIMITE_PEDIDOS_CAPACIDAD` | 1 a 10 000 claves | 10 000 |
+
+Ventana fija: una clave vigente cubre `[inicio, inicio + ventana)`; en el instante exacto del fin la ventana ya se renueva. Una petición rechazada no extiende la ventana. `Retry-After` son los segundos hasta el fin, redondeados hacia arriba, con un mínimo de 1.
+
 
 | Ruta | Límite por origen de conexión | Variables | Qué cuenta |
 |---|---|---|---|
-| `POST /api/auth/sesion` | 20 peticiones cada 15 minutos | `LIMITE_SESION_MAXIMO`, `LIMITE_SESION_VENTANA_MINUTOS` | Toda petición que pasa `hostPermitido` y `origenPermitido`, con éxito o con error. |
-| `POST /api/pedidos` | 20 peticiones cada 15 minutos | `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_PEDIDOS_VENTANA_MINUTOS` | Ídem. |
+| `POST /api/auth/sesion` | 20 peticiones cada 15 minutos | `LIMITE_SESION_MAXIMO`, `LIMITE_SESION_VENTANA_MINUTOS`, `LIMITE_SESION_CAPACIDAD` | Toda petición que pasa `hostPermitido` y `origenPermitido`, con éxito o con error. |
+| `POST /api/pedidos` | 20 peticiones cada 15 minutos | `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_PEDIDOS_VENTANA_MINUTOS`, `LIMITE_PEDIDOS_CAPACIDAD` | Ídem. |
 
 **No se confía en cabeceras de IP del cliente.** `X-Forwarded-For`, `X-Real-IP`, `Forwarded`, `CF-Connecting-IP` y similares se ignoran siempre: cualquier cliente puede enviarlas con el valor que quiera y saltear el límite. Express no se configura con `trust proxy`.
 
@@ -629,3 +639,13 @@ Después de RF1, la etapa de RF4 y RF5 protege los endpoints de pedidos (cambio 
 | Seed de usuarios y `Retry-After: 1` | Pasan del paso 2 al paso 5 del orden de RF1. |
 | Longitud de contraseñas en Zod | Mismo criterio que `claves.ts`: puntos de código Unicode. |
 | Confirmados sin cambios | scrypt `N = 2^17`, `r = 8`, `p = 1`, `maxmem` de 129 MiB; 2 operaciones simultáneas y 8 en cola; tokens y su validación; política de contraseñas. |
+
+### 2026-12-14: decisiones de RF1.4
+
+Confirmadas por el usuario antes de implementar, porque el diseño no las definía:
+
+| Tema | Decisión |
+|---|---|
+| Topes de los límites | `LIMITE_*_MAXIMO` de 1 a 100 (predeterminado 20) y `LIMITE_*_VENTANA_MINUTOS` de 1 a 60 (predeterminado 15). Fuera de rango, la API no arranca. |
+| Capacidad | Variables nuevas `LIMITE_SESION_CAPACIDAD` y `LIMITE_PEDIDOS_CAPACIDAD`, de 1 a 10 000, predeterminado 10 000. Una capacidad pequeña provoca expulsiones frecuentes y reduce la efectividad del límite. |
+| Limitador de sesión | La instancia se crea en RF1.4, independiente de la de pedidos, y se monta en `POST /api/auth/sesion` en RF1.5. |

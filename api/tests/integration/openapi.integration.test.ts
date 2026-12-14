@@ -13,6 +13,7 @@ import { createProductosPostgresRepository } from '../../src/infrastructure/pers
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
+import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 
 /*
  * Prueba de contrato: docs/openapi.yaml frente a la API real. Usa createApp con los repositorios de
@@ -142,6 +143,19 @@ function crearAplicacion() {
     now: () => new Date(),
     generateId: randomUUID,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    limitadores: crearLimitadoresDePrueba(),
+  });
+}
+
+/** Aplicación cuyo limitador de creación permite una sola petición por ventana. */
+function crearAplicacionConLimiteDeUno() {
+  return createApp({
+    pedidosRepository: createPedidosPostgresRepository(base.pool),
+    productosRepository: createProductosPostgresRepository(base.pool),
+    now: () => new Date(),
+    generateId: randomUUID,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    limitadores: crearLimitadoresDePrueba({ maximo: 1 }),
   });
 }
 
@@ -154,6 +168,7 @@ const aplicacionQueFalla = createApp({
   now: () => new Date(),
   generateId: randomUUID,
   origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+  limitadores: crearLimitadoresDePrueba(),
 });
 
 const ejemploDeCreacion = documento.paths['/api/pedidos']?.post?.requestBody?.content['application/json']?.examples?.dosLineas?.value;
@@ -221,6 +236,27 @@ const casos: readonly Caso[] = [
   { ruta: PP, metodo: 'post', estado: 403, descripcion: 'Origin ajeno', enviar: () => crearPedido().set('Origin', ORIGEN_AJENO) },
   { ruta: PP, metodo: 'post', estado: 403, descripcion: 'sin Origin y Sec-Fetch-Site cross-site', enviar: () => crearPedido().set('Sec-Fetch-Site', 'cross-site') },
   { ruta: PP, metodo: 'post', estado: 421, descripcion: 'Host ajeno', enviar: () => crearPedido().set('Host', HOST_AJENO) },
+  {
+    ruta: PP, metodo: 'post', estado: 429, descripcion: 'límite superado, sin crear el pedido ni tocar el stock',
+    enviar: async () => {
+      const app = crearAplicacionConLimiteDeUno();
+      assert.equal((await crearPedido(app)).status, 201);
+      const pedidosAntes = (await base.pedidos()).length;
+      const stockAntes = [await base.stockDe(QUINUA), await base.stockDe(MIEL)];
+      const respuesta = await crearPedido(app);
+      assert.equal((await base.pedidos()).length, pedidosAntes);
+      assert.deepEqual([await base.stockDe(QUINUA), await base.stockDe(MIEL)], stockAntes);
+      return respuesta;
+    },
+  },
+  {
+    ruta: PP, metodo: 'post', estado: 429, descripcion: 'límite superado antes de leer un JSON inválido',
+    enviar: async () => {
+      const app = crearAplicacionConLimiteDeUno();
+      assert.equal((await crearPedido(app)).status, 201);
+      return crearPedido(app, '{"cooperativaId":');
+    },
+  },
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto duplicado', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: QUINUA, cantidad: 1 }, { productoId: QUINUA, cantidad: 1 }])) },
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'cooperativa inexistente', enviar: () => crearPedido(crearAplicacion(), { ...cuerpoDeCreacion, cooperativaId: INEXISTENTE }) },
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto inactivo', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: CHUNO, cantidad: 1 }])) },

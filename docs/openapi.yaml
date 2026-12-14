@@ -20,6 +20,12 @@ info:
       `http://127.0.0.1:5173`; se configura con `ORIGENES_PERMITIDOS`). Sin `Origin` se acepta, salvo que
       `Sec-Fetch-Site` esté presente con un valor distinto de `same-origin` o `none`. Si no, responde
       `403 ORIGIN_NOT_ALLOWED`. No se usan `Referer` ni `X-Forwarded-*`, y la API no responde CORS.
+    * Límite por origen de conexión en `POST /api/pedidos`: por defecto 20 peticiones cada 15 minutos por
+      dirección de la conexión (configurable con `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_PEDIDOS_VENTANA_MINUTOS`
+      y `LIMITE_PEDIDOS_CAPACIDAD`). Cuenta toda petición que pasa `Host` y `Origin`, con éxito o con
+      error, antes de leer el cuerpo. Al superarlo responde `429 TOO_MANY_REQUESTS` con `Retry-After`.
+      No usa `X-Forwarded-For` ni otras cabeceras de IP. El estado vive en memoria: se pierde al reiniciar
+      y no se comparte entre instancias; en local todas las peticiones llegan desde la misma dirección.
 
     Convenciones:
 
@@ -156,7 +162,7 @@ paths:
         Total: cada línea vale `precioUnitarioCentavos × cantidad × (10000 − descuentoPb)` diezmilésimos de
         centavo; la suma se divide por 10000 y se redondea una sola vez, con la mitad hacia arriba.
 
-        Orden de las validaciones: `Origin` (`403`), `Content-Type` (`415`), tamaño, codificación y sintaxis del cuerpo
+        Orden de las validaciones: `Origin` (`403`), límite por origen de conexión (`429`), `Content-Type` (`415`), tamaño, codificación y sintaxis del cuerpo
         (`413`, `415`, `400 INVALID_JSON`), estructura (`400 VALIDATION_ERROR`, con todos los problemas
         juntos) y reglas de negocio, que se detienen en la primera que falla: `DUPLICATE_PRODUCT`,
         `COOPERATIVE_UNAVAILABLE`, `PRODUCT_UNAVAILABLE`, `PRODUCT_COOPERATIVE_MISMATCH`,
@@ -214,6 +220,8 @@ paths:
           $ref: '#/components/responses/HostNoPermitido'
         '422':
           $ref: '#/components/responses/ReglaDeNegocioIncumplida'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudes'
         '500':
           $ref: '#/components/responses/ErrorInterno'
     options:
@@ -622,6 +630,7 @@ components:
         - PRODUCT_COOPERATIVE_MISMATCH
         - DUPLICATE_PRODUCT
         - AMOUNT_OUT_OF_RANGE
+        - TOO_MANY_REQUESTS
         - INTERNAL_ERROR
     DetalleError:
       type: object
@@ -839,6 +848,29 @@ components:
           example:
             code: ORIGIN_NOT_ALLOWED
             message: El origen de la petición no está permitido.
+    DemasiadasSolicitudes:
+      description: |
+        `TOO_MANY_REQUESTS`: se superó el límite de peticiones por origen de conexión de la ruta. Se responde
+        antes de leer el cuerpo y no se crea el pedido. El mensaje no indica qué límite se alcanzó ni la
+        dirección del cliente.
+      headers:
+        Retry-After:
+          description: Segundos enteros que faltan para que termine la ventana, redondeados hacia arriba.
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+          example: '900'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: TOO_MANY_REQUESTS
+          example:
+            code: TOO_MANY_REQUESTS
+            message: Demasiadas solicitudes. Probá de nuevo más tarde.
     ReglaDeNegocioIncumplida:
       description: |
         Regla de negocio incumplida; se informa la primera, en este orden:

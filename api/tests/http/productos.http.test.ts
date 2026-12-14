@@ -5,6 +5,7 @@ import { createApp } from '../../src/app.js';
 import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductoCatalogo, ProductosRepository } from '../../src/modules/productos/productos.repository.js';
+import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 
 /*
  * GET /api/productos por HTTP, con createApp y un repositorio falso: no necesitan PostgreSQL.
@@ -49,6 +50,7 @@ function crearEscenario(listarCatalogo: ProductosRepository['listarCatalogo'] = 
     now: () => new Date(0),
     generateId: sinPersistencia,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    limitadores: crearLimitadoresDePrueba(),
   });
 
   return { app, repositorio };

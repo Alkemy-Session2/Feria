@@ -7,6 +7,7 @@ import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/co
 import type { Pedido } from '../../src/modules/pedidos/pedido.model.js';
 import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
+import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 
 /*
  * Regresión de V2 (A02:2025 Security Misconfiguration): la API solo debe atender peticiones cuyo
@@ -69,6 +70,7 @@ function crearEscenario() {
     now: () => AHORA,
     generateId: () => PEDIDO_ID,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    limitadores: crearLimitadoresDePrueba(),
   });
   const llamadasAlRepositorio = (): number => repositorio.crear.mock.callCount()
     + repositorio.buscarPorId.mock.callCount()

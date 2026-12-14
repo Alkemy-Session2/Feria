@@ -6,6 +6,7 @@ import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/co
 import { createPedidosPostgresRepository } from '../../src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
+import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 
 /*
  * Integración de GET /api/productos: HTTP con Supertest, `createApp` y el repositorio real de
@@ -37,6 +38,7 @@ function crearAplicacion() {
       throw new Error('La prueba no crea pedidos.');
     },
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    limitadores: crearLimitadoresDePrueba(),
   });
 }
 

@@ -1,4 +1,4 @@
-/** Códigos técnicos de error de la API (catálogo de M2 más `INSUFFICIENT_STOCK`, `HOST_NOT_ALLOWED`, `ORIGIN_NOT_ALLOWED` y `SERVICE_BUSY`). */
+/** Códigos técnicos de error de la API (catálogo de M2 más `INSUFFICIENT_STOCK`, `HOST_NOT_ALLOWED`, `ORIGIN_NOT_ALLOWED`, `TOO_MANY_REQUESTS` y `SERVICE_BUSY`). */
 export type ErrorCode =
   | 'INVALID_JSON'
   | 'VALIDATION_ERROR'
@@ -15,6 +15,7 @@ export type ErrorCode =
   | 'PRODUCT_COOPERATIVE_MISMATCH'
   | 'DUPLICATE_PRODUCT'
   | 'AMOUNT_OUT_OF_RANGE'
+  | 'TOO_MANY_REQUESTS'
   | 'SERVICE_BUSY'
   | 'INTERNAL_ERROR';
 
@@ -41,6 +42,7 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   PRODUCT_COOPERATIVE_MISMATCH: 'Todos los productos deben pertenecer a la cooperativa del pedido.',
   DUPLICATE_PRODUCT: 'Cada producto puede aparecer en una sola línea del pedido.',
   AMOUNT_OUT_OF_RANGE: 'El total del pedido supera el máximo admitido.',
+  TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Probá de nuevo más tarde.',
   SERVICE_BUSY: 'El servicio está ocupado. Probá de nuevo en unos segundos.',
   INTERNAL_ERROR: 'Ocurrió un error inesperado.',
 };

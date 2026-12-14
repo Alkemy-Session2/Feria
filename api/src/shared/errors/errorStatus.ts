@@ -17,6 +17,7 @@ export const errorStatus: Readonly<Record<ErrorCode, number>> = {
   PRODUCT_COOPERATIVE_MISMATCH: 422,
   DUPLICATE_PRODUCT: 422,
   AMOUNT_OUT_OF_RANGE: 422,
+  TOO_MANY_REQUESTS: 429,
   SERVICE_BUSY: 503,
   INTERNAL_ERROR: 500,
 };

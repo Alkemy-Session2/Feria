@@ -78,12 +78,21 @@ La API lee las variables del entorno o de `api/.env`, si existe. `api/.env` est�
 | `PORT` | No (predeterminado `3000`) | Puerto de la API, de 1 a 65535. |
 | `DATABASE_URL` | Para `dev`, `start` y `db:*` | Base de desarrollo, `postgres://USUARIO:CLAVE@HOST:PUERTO/BASE`. |
 | `ORIGENES_PERMITIDOS` | No (predeterminado `http://localhost:5173,http://127.0.0.1:5173`) | Orígenes aceptados en `Origin` para los métodos que modifican (protección contra CSRF). Lista separada por comas, sin espacios, de orígenes `http` o `https` exactos. |
+| `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_SESION_MAXIMO` | No (predeterminado `20`) | Peticiones permitidas por dirección de la conexión en cada ventana, de 1 a 100. |
+| `LIMITE_PEDIDOS_VENTANA_MINUTOS`, `LIMITE_SESION_VENTANA_MINUTOS` | No (predeterminado `15`) | Duración de la ventana en minutos, de 1 a 60. |
+| `LIMITE_PEDIDOS_CAPACIDAD`, `LIMITE_SESION_CAPACIDAD` | No (predeterminado `10000`) | Direcciones que cada limitador guarda como máximo, de 1 a 10 000. |
 | `TEST_DATABASE_URL` | Para `test:integration` y `test:coverage` | Base de pruebas. Debe llamarse `feria_andina_test`; las pruebas nunca usan `DATABASE_URL`. |
 
-* Al iniciar, la API valida `PORT`, `DATABASE_URL` y `ORIGENES_PERMITIDOS` y comprueba la conexión. Si algo falla, termina con un mensaje que no incluye la cadena de conexión.
+* Al iniciar, la API valida `PORT`, `DATABASE_URL`, `ORIGENES_PERMITIDOS` y los `LIMITE_*` y comprueba la conexión. Si algo falla, termina con un mensaje que no incluye la cadena de conexión.
 * Con `Ctrl+C` (`SIGINT`) o `SIGTERM`, deja de aceptar conexiones, espera las peticiones en curso y cierra el pool.
 * Solo atiende peticiones con el encabezado `Host` igual a `localhost`, `127.0.0.1` o `[::1]`, con un puerto opcional. Cualquier otro host, por ejemplo la IP de la máquina o un nombre propio, recibe `421 HOST_NOT_ALLOWED`.
 * Protección contra CSRF: en todo método distinto de `GET`, `HEAD` y `OPTIONS`, si la petición trae `Origin`, debe aparecer una sola vez y ser idéntico, carácter por carácter, a una entrada de `ORIGENES_PERMITIDOS`. Sin `Origin` (curl, Postman, Supertest) se acepta, salvo que `Sec-Fetch-Site` indique un valor distinto de `same-origin` o `none`. Si no, responde `403 ORIGIN_NOT_ALLOWED` antes de leer el cuerpo. Cada entrada de `ORIGENES_PERMITIDOS` debe ser exactamente la forma canónica de un origen (`new URL(entrada).origin === entrada`): no se admiten ruta, barra final, query, fragmento, credenciales, comodines, `null`, entradas vacías ni repetidas, y la API no arranca si alguna no cumple. El mensaje nombra la posición de la entrada, no su valor. Un origen configurado solo sirve si el `Host` también es `localhost`, `127.0.0.1` o `[::1]`. La API no responde CORS.
+* Límite de peticiones en `POST /api/pedidos`: por defecto 20 cada 15 minutos por dirección de la conexión (`req.socket.remoteAddress`). Cuenta toda petición que pasa `Host` y `Origin`, con éxito o con error, antes de leer el cuerpo; al superarlo responde `429 TOO_MANY_REQUESTS` con `Retry-After` en segundos. Las consultas y los cambios de estado no lo consumen. El limitador de inicio de sesión (`LIMITE_SESION_*`) ya se crea, pero todavía no hay ruta que lo use.
+  - Cada `LIMITE_*` debe ser un entero decimal dentro de su rango; un valor vacío, decimal, negativo, no numérico o fuera de rango impide arrancar.
+  - El estado vive en memoria: se pierde al reiniciar el proceso y no se comparte entre varias instancias, así que con N procesos el límite efectivo se multiplica por N.
+  - Nunca usa `X-Forwarded-For`, `X-Real-IP`, `Forwarded` ni `req.ip`. Por eso, detrás de un proxy o NAT todos los clientes comparten el contador; en local, todas las peticiones (también las del proxy de Vite) llegan desde `127.0.0.1` y el límite actúa como uno global.
+  - Con la capacidad llena, una dirección nueva expulsa a la más antigua, que vuelve a empezar de cero: una capacidad pequeña reduce la efectividad del límite.
+  - No reemplaza la autenticación ni el bloqueo por correo tras 5 contraseñas incorrectas, que se implementará con el inicio de sesión (RF1.5).
 * La web no necesita variables de entorno.
 
 ## Base de datos

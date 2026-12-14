@@ -7,6 +7,7 @@ import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/co
 import type { Pedido } from '../../src/modules/pedidos/pedido.model.js';
 import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
+import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 
 /*
  * CSRF (D-11, sección 3 del diseño de autenticación): todo método distinto de GET, HEAD y OPTIONS
@@ -70,7 +71,14 @@ function crearEscenario(origenesPermitidos: readonly string[] = ORIGENES_PERMITI
   // `now` y `generateId` solo se usan dentro del service, después del controlador.
   const now = mock.fn(() => AHORA);
   const generateId = mock.fn(() => PEDIDO_ID);
-  const app = createApp({ pedidosRepository: repositorio, productosRepository: productos, now, generateId, origenesPermitidos });
+  const app = createApp({
+    pedidosRepository: repositorio,
+    productosRepository: productos,
+    now,
+    generateId,
+    origenesPermitidos,
+    limitadores: crearLimitadoresDePrueba(),
+  });
   const llamadasALaPersistencia = (): number => repositorio.crear.mock.callCount()
     + repositorio.buscarPorId.mock.callCount()
     + repositorio.actualizarEstado.mock.callCount()
