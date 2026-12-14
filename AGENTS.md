@@ -9,7 +9,7 @@
   - `app.ts`: `createApp(dependencies)` recibe `pedidosRepository`, `productosRepository`, `now` y `generateId`, y registra rutas, `notFound` y `errorHandler`. `server.ts`: punto de composición (configuración, pool, repositorios de PostgreSQL, apagado ordenado).
   - `modules/<funcionalidad>/`: `*.model.ts`, `*.schemas.ts`, `*.service.ts`, `*.controller.ts`, `*.routes.ts`, `*.mapper.ts`, `*.calculation.ts` y la interfaz `*.repository.ts`. Los services no conocen Express ni PostgreSQL.
   - `infrastructure/`: `config.ts` (`PORT`, `DATABASE_URL`), `persistence/postgres/` (pool, repositorios `<módulo>.postgres.repository.ts` y `enteros.ts`, conversión de bigint) y `seeds/`.
-  - `shared/`: `errors/` (`AppError`, `errorStatus`), `middlewares/` (`hostPermitido`, `requireJson`, `notFound`, `errorHandler`) y `validation.ts` (adaptador de Zod).
+  - `shared/`: `errors/` (`AppError`, `errorStatus`), `middlewares/` (`hostPermitido`, `requireJson`, `notFound`, `errorHandler`), `security/` (`claves`: scrypt; `limitadorConcurrencia`; `tokenSesion`; `cookieSesion`) y `validation.ts` (adaptador de Zod).
 - `api/tests/`: `unit/<módulo>/` (unitarias por módulo), `http/` (HTTP con `createApp` y dobles, sin PostgreSQL), `security/` (regresiones de seguridad), `integration/` (Supertest con PostgreSQL) y `support/` (utilidades, como `testDatabase.ts`). Importan el código desde `../../src/` o `../../../src/`; `tsconfig.json` incluye `src` y `tests`, y `tsconfig.build.json` compila solo `src`.
 - `api/migrations/`: migraciones SQL de `node-pg-migrate`, con secciones `-- Up Migration` y `-- Down Migration`. Columnas en snake_case; dominio en camelCase.
 - `api/tsconfig.build.json` compila solo `src/`, sin pruebas. Cada aplicación genera `dist/`.

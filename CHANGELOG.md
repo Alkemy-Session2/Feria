@@ -9,6 +9,16 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 ### Added
 
 - Migración `1796860800002_usuarios_sesiones` con las tablas `usuarios`, `sesiones` e `intentos_login`, base de la autenticación de cooperativas. Todavía no hay endpoints que las usen. Requiere ejecutar `npm run db:migrate --workspace api` sobre cada base existente; las pruebas de integración la aplican solas a la base de pruebas.
+- Código de error `SERVICE_BUSY` (`503`) para rechazar operaciones cuando el servicio está saturado. Todavía no lo devuelve ningún endpoint.
+
+### Security
+
+- Utilidades de seguridad para la futura autenticación de cooperativas, todavía sin endpoints que las usen (`api/src/shared/security/`):
+  - hash y verificación de contraseñas con scrypt (`N = 2^17`, `r = 8`, `p = 1`, `maxmem` de 129 MiB), sal aleatoria por contraseña, comparación en tiempo constante, contraseñas de 12 a 128 caracteres sin recortar ni normalizar, y verificación contra un hash ficticio para correos inexistentes;
+  - validación estricta del hash almacenado antes de calcular, para que un valor alterado no pueda pedir más memoria ni CPU;
+  - límite de 2 operaciones de scrypt simultáneas y 8 en espera; al superarlo, `SERVICE_BUSY`;
+  - tokens de sesión de 32 bytes aleatorios en base64url y su hash SHA-256 de 32 bytes para guardar en la base;
+  - lectura estricta del token desde el encabezado `Cookie`, que descarta cookies de sesión ausentes, vacías, inválidas o duplicadas.
 
 ### Changed
 

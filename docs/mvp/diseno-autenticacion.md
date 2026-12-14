@@ -142,6 +142,7 @@ Cada operación reserva unos 128 MiB y ocupa un hilo del pool de libuv (4 hilos 
 * El límite cubre todas las operaciones: verificación, hash ficticio para correos inexistentes y creación de hashes.
 * Capacidad estimada a partir de la medición: unos 6 inicios de sesión por segundo en la máquina de desarrollo, suficiente para el MVP. Es una estimación, no una medición de carga.
 * Los límites (2 y 8) se inyectan desde `server.ts`, para poder probarlos con valores pequeños.
+* La composición crea **una sola instancia** del limitador y la comparte con todo servicio que calcule hashes (inicio de sesión, hash ficticio y seed), para que el límite sea global y no por servicio.
 
 #### Formato y verificación
 
@@ -150,8 +151,8 @@ Cada operación reserva unos 128 MiB y ocupa un hilo del pool de libuv (4 hilos 
 * Al verificar, se aceptan solo los parámetros de la lista permitida (hoy, exactamente `N = 2^17`, `r = 8`, `p = 1`, sal de 16 bytes y hash de 64 bytes). Un hash almacenado con otros parámetros o mal formado se trata como credencial inválida y se registra solo el código, sin el valor.
 * Comparación con `crypto.timingSafeEqual`.
 * Si el correo no existe, se calcula igual el hash de una contraseña ficticia, con los mismos parámetros y pasando por el mismo limitador, para que el tiempo de respuesta no revele qué correos existen.
-* Longitud aceptada de 12 a 128 caracteres (D-09); no se aplica `trim` a la contraseña.
-* Pruebas: los parámetros se inyectan. Las pruebas unitarias, HTTP y de integración usan `N = 2^10` para ser rápidas; una prueba unitaria usa los parámetros reales y comprueba que `maxmem` alcanza.
+* Longitud aceptada de 12 a 128 caracteres (D-09), contados como puntos de código Unicode (no unidades UTF-16); no se aplica `trim` ni normalización. La validación con Zod del inicio de sesión debe usar el mismo criterio que `claves.ts` (`esClaveAceptable`), porque `.min()` y `.max()` de Zod cuentan unidades UTF-16.
+* Pruebas: los parámetros de producción son los predeterminados. Las pruebas pueden pedir los reducidos (`N = 2^10`) solo si `NODE_ENV` es exactamente `test` al crear el servicio; sin `NODE_ENV` o con cualquier otro valor, se rechazan. Las pruebas fijan `NODE_ENV=test` y restauran el valor anterior. Una prueba unitaria usa los parámetros reales y comprueba que `maxmem` alcanza.
 * El seed no versiona contraseñas: las toma de `SEED_USUARIOS_CLAVE` (D-10). Sin ella, el seed no crea usuarios y lo informa sin mostrar valores.
 
 ### Sesiones
@@ -573,10 +574,10 @@ Cada paso es un commit pequeño, con sus pruebas, y se detiene para revisión. L
 | Paso | Commit propuesto | Contenido | Pruebas |
 |---|---|---|---|
 | 1 | `feat(api): add users, sessions and login attempts tables` | Solo la migración `1796860800002` y la limpieza de las tablas nuevas en `testDatabase.ts`. | Integración: restricciones de las tres tablas y reversión de la migración. |
-| 2 | `feat(security): add password hashing and session tokens` | scrypt con los parámetros de D-09, limitador de concurrencia, tokens, hash SHA-256, parser de cookies y usuarios del seed con `SEED_USUARIOS_CLAVE` (necesitan el hash). | Unitarias, incluida la de parámetros reales; integración del seed (sin variable, repetido sin sobrescribir). |
+| 2 | `feat(security): add password hashing and session tokens` | scrypt con los parámetros de D-09, limitador de concurrencia, tokens, hash SHA-256 y parser de cookies. | Unitarias, incluida la de parámetros reales. |
 | 3 | `feat(security): reject requests from unknown origins` | `origenPermitido` con las reglas de D-11, `ORIGENES_PERMITIDOS` validada al arrancar, registrado después de `hostPermitido`. | Seguridad y HTTP: todas las reglas y la precedencia `421` → `403`. |
 | 4 | `feat(security): add per-connection rate limiter` | Limitador en memoria acotado y con limpieza de vencidos, por `req.socket.remoteAddress`, `TOO_MANY_REQUESTS` y `Retry-After`. Todavía sin rutas que lo usen. | Unitarias y de seguridad. |
-| 5 | `feat(api): add cooperative login and logout` | `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie según D-04, bloqueo por correo, límite por origen configurable, `SERVICE_BUSY`, OpenAPI, `.env.example`, README y `CHANGELOG.md`. | Unitarias, HTTP, seguridad, integración y contrato. |
+| 5 | `feat(api): add cooperative login and logout` | `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie según D-04, bloqueo por correo, límite por origen configurable, `SERVICE_BUSY` con `Retry-After: 1`, usuarios del seed con `SEED_USUARIOS_CLAVE`, una única instancia del limitador de scrypt, OpenAPI, `.env.example`, README y `CHANGELOG.md`. | Unitarias, HTTP, seguridad, integración (incluido el seed sin variable y repetido sin sobrescribir) y contrato. |
 
 Después de RF1, la etapa de RF4 y RF5 protege los endpoints de pedidos (cambio incompatible), agrega los datos del comprador al detalle y aplica el límite por origen a `POST /api/pedidos`.
 
@@ -618,3 +619,13 @@ Después de RF1, la etapa de RF4 y RF5 protege los endpoints de pedidos (cambio 
 | Tema | Cambio |
 |---|---|
 | `intentos_login.correo` | Se agrega `CHECK` de 3 a 254 caracteres, igual que en `usuarios`, como defensa en profundidad. Se aplicó en la migración `1796860800002` antes de versionarla. |
+
+### 2026-12-14: revisión de RF1.2
+
+| Tema | Cambio |
+|---|---|
+| Parámetros reducidos de scrypt | Solo con `NODE_ENV` exactamente `test`; sin `NODE_ENV` también se rechazan. El valor se lee del proceso, no de una opción. |
+| Limitador de scrypt | Una única instancia compartida por todas las operaciones de la composición. |
+| Seed de usuarios y `Retry-After: 1` | Pasan del paso 2 al paso 5 del orden de RF1. |
+| Longitud de contraseñas en Zod | Mismo criterio que `claves.ts`: puntos de código Unicode. |
+| Confirmados sin cambios | scrypt `N = 2^17`, `r = 8`, `p = 1`, `maxmem` de 129 MiB; 2 operaciones simultáneas y 8 en cola; tokens y su validación; política de contraseñas. |

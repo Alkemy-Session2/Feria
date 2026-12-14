@@ -181,7 +181,7 @@ Comprador anónimo (catálogo y creación de pedidos, sin seguimiento posterior:
 |---|---|---|---|
 | 0 | Alcance funcional (RF1–RF5) y diseño de autenticación | — | Completada: RF acordados y diseño aprobado el 2026-12-14, con D-01 a D-17 cerradas |
 | 1 | Entorno local, CI en `main`, plan y medición de impacto | — | Completada en local (`379d86e`, `8c40289`, `e1fd3ce`); verificación remota pendiente |
-| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 aprobado tras revisión, pendiente de commit; 2.2 a 2.5 pendientes |
+| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 versionado (`4501ca7`); 2.2 implementado en local, pendiente de revisión y commit; 2.3 a 2.5 pendientes |
 | 3 | RF4 y RF5: aislamiento y listado de pedidos (backend) | 2 | Pendiente |
 | 4 | RF2: gestión de productos y cooperativas públicas (backend) | 2 | Pendiente |
 | 5 | Web: base, catálogo, carrito y creación de pedidos (RF2 público y RF3) | 4 (solo `GET /api/cooperativas`) | Pendiente |
@@ -196,14 +196,14 @@ Cada etapa actualiza en el mismo cambio `docs/openapi.yaml`, los casos de contra
 | # | Commit propuesto | Contenido | Criterio de aceptación |
 |---|---|---|---|
 | 2.1 | `feat(api): add users, sessions and login attempts tables` | Solo la migración `1796860800002` y la limpieza de las tablas nuevas en `api/tests/support/testDatabase.ts` | Pruebas de integración de las restricciones y de la reversión, sobre la base de pruebas |
-| 2.2 | `feat(security): add password hashing and session tokens` | scrypt (`N = 2^17`, `maxmem` de 129 MiB), limitador de concurrencia (2 simultáneas, cola de 8), tokens, hash del token, parser de cookies y usuarios del seed con `SEED_USUARIOS_CLAVE`, sin sobrescribir contraseñas existentes | Pruebas unitarias en verde, incluida una con los parámetros reales, también en el CI (D-09); seed repetido sin cambios |
+| 2.2 | `feat(security): add password hashing and session tokens` | scrypt (`N = 2^17`, `maxmem` de 129 MiB), limitador de concurrencia (2 simultáneas, cola de 8), tokens, hash del token y parser de cookies | Pruebas unitarias en verde, incluida una con los parámetros reales, también en el CI (D-09) |
 | 2.3 | `feat(security): reject requests from unknown origins` | `origenPermitido` con las reglas exactas de D-11 (incluido el rechazo de `Origin` duplicado) y `ORIGENES_PERMITIDOS` validada al arrancar, después de `hostPermitido` | Pruebas de seguridad y HTTP de cada regla y de la precedencia `421` → `403` |
 | 2.4 | `feat(security): add per-connection rate limiter` | Limitador en memoria por `req.socket.remoteAddress`, con tamaño máximo y limpieza de vencidos, `TOO_MANY_REQUESTS` y `Retry-After` | Pruebas unitarias y de seguridad (cabeceras de IP ignoradas) |
-| 2.5 | `feat(api): add cooperative login and logout` | Módulo `auth`, repositorio PostgreSQL, `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie con `Secure` según D-04, bloqueo por correo, límite por origen configurable (D-08), `SERVICE_BUSY`, OpenAPI, `.env.example`, README, `CHANGELOG.md` y reglas nuevas en `AGENTS.md` | Criterios de RF1 sobre la API |
+| 2.5 | `feat(api): add cooperative login and logout` | Módulo `auth`, repositorio PostgreSQL, `POST`, `GET` y `DELETE /api/auth/sesion`, `cargarSesion`, `requireSesion`, cookie con `Secure` según D-04, bloqueo por correo, límite por origen configurable (D-08), `SERVICE_BUSY` con `Retry-After: 1`, usuarios del seed con `SEED_USUARIOS_CLAVE` sin sobrescribir contraseñas existentes, una única instancia del limitador de scrypt, validación Zod de la contraseña con el criterio de `claves.ts`, OpenAPI, `.env.example`, README, `CHANGELOG.md` y reglas nuevas en `AGENTS.md` | Criterios de RF1 sobre la API; seed repetido sin cambios |
 
 #### Avance del paso 2.1 (RF1.1)
 
-Implementado en local el 2026-12-14 y aprobado en revisión humana con un ajuste; sin commit.
+Implementado el 2026-12-14, aprobado en revisión humana con un ajuste y versionado en `4501ca7`.
 
 * Archivos: `api/migrations/1796860800002_usuarios_sesiones.sql` (nuevo), `api/tests/integration/autenticacion.migracion.integration.test.ts` (nuevo), `api/tests/support/testDatabase.ts` y `CHANGELOG.md`.
 * Criterios verificados sobre `feria_andina_test`:
@@ -214,8 +214,26 @@ Implementado en local el 2026-12-14 y aprobado en revisión humana con un ajuste
   - [x] Migración reversible (UP, DOWN y UP) en un esquema aislado que se borra al terminar.
   - [x] `npm run check` y `npm run test:integration --workspace api` en verde (113 de integración, 17 nuevas); base de desarrollo sin cambios.
 * Revisión humana: aprobada con un ajuste, el `CHECK` de longitud del correo en `intentos_login`, aplicado en la migración antes de versionarla. La base de pruebas se adaptó revirtiendo la migración con `node-pg-migrate` (sin editar `pgmigrations` a mano) y volviéndola a aplicar con las pruebas.
-* Pendiente: commit, ejecución en el CI y aplicar `db:migrate` a la base de desarrollo (a cargo del usuario).
-* RF1 no está completo: faltan los pasos 2.2 a 2.5.
+* Pendiente: ejecución en el CI y aplicar `db:migrate` a la base de desarrollo (a cargo del usuario).
+
+#### Avance del paso 2.2 (RF1.2)
+
+Implementado en local el 2026-12-14 y aprobado en revisión humana con un ajuste; sin commit.
+
+* Archivos nuevos en `api/src/shared/security/`: `claves.ts` (scrypt), `limitadorConcurrencia.ts`, `tokenSesion.ts` y `cookieSesion.ts`. Modificados: `AppError.ts` y `errorStatus.ts` (`SERVICE_BUSY`, `503`).
+* Pruebas nuevas en `api/tests/unit/security/`: 46, incluida una con los parámetros reales de scrypt que corre en `npm test` y en el job `Verificar`. Helper nuevo `api/tests/support/nodeEnv.ts` para fijar y restaurar `NODE_ENV`.
+* Criterios verificados en local:
+  - [x] scrypt con `N = 2^17`, `r = 8`, `p = 1` y `maxmem` de 129 MiB: hash y verificación correctos (entre 318 y 490 ms por operación en las ejecuciones locales; 330 a 471 ms después del ajuste).
+  - [x] Contraseñas de 12 a 128 caracteres, sin recortar ni normalizar; sal aleatoria por hash; comparación con `timingSafeEqual`.
+  - [x] Hash almacenado validado (prefijo exacto, longitudes y base64url canónico) antes de ejecutar scrypt; los parámetros reducidos de pruebas solo se admiten con `NODE_ENV` exactamente `test` (sin definir también se rechaza).
+  - [x] Verificación contra un hash ficticio para correos inexistentes.
+  - [x] Como máximo 2 operaciones simultáneas y 8 en cola, `SERVICE_BUSY` al superarlo y liberación del lugar ante fallos; dos servicios con el mismo limitador comparten el límite.
+  - [x] Tokens de 32 bytes en base64url canónico y hash SHA-256 de 32 bytes.
+  - [x] Lectura del token desde `Cookie` con rechazo de ausente, vacío, inválido y duplicado.
+  - [x] `npm run check`, `npm run test:integration --workspace api`, `npm audit` y `git diff --check` en verde.
+* Revisión humana: aprobada con un ajuste, los parámetros reducidos de scrypt solo con `NODE_ENV=test`. Confirmó pasar a 2.5 el seed de usuarios, `Retry-After: 1` y la validación Zod de la contraseña con el criterio de `claves.ts`.
+* Pendiente: commit y evidencia de la prueba de scrypt en el CI (D-09).
+* RF1 no está completo: faltan los pasos 2.3 a 2.5.
 
 ### Etapa 3: pedidos de la cooperativa (RF4 y RF5)
 
