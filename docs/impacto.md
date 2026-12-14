@@ -45,6 +45,7 @@ Copiar esta tabla para cada tarea nueva.
 | T-02 | Diseño de RF1–RF5 y de autenticación | Claude Code | Parcial: 3 min 1 s (redacción inicial) + 4 min 7 s (ronda de ajustes) | No registrado | No registrado | No registrada | Diseño sin pruebas ejecutables; parámetros de scrypt medidos con un script | 2 rondas de revisión humana | 6 aspectos reforzados y 5 decisiones precisadas | Diseño aprobado: D-01 a D-17 cerradas |
 | T-03 | RF1.1: tablas de usuarios, sesiones e intentos de inicio de sesión | Claude Code (Claude Opus 5.5) | 2 min 59 s (comandos) | Pendiente | Pendiente | No registrada | Check y 112 pruebas de integración en verde en la primera ejecución | 1 ronda de revisión | 1 ajuste pedido en la revisión | Aprobado con un ajuste; veredicto definitivo pendiente |
 | T-04 | RF1.2: hash de contraseñas, límite de concurrencia, tokens y cookie de sesión | Claude Code (Claude Opus 5.5) | 5 min 25 s (comandos) | Pendiente | Pendiente | No registrada | 39 de 40 pruebas nuevas en verde en la primera ejecución; luego check, 296 pruebas y audit en verde | 1 ronda de revisión | 1 ajuste de seguridad pedido en la revisión | Aprobado con un ajuste; veredicto definitivo pendiente |
+| T-05 | RF1.3: protección contra CSRF por `Origin` y `ORIGENES_PERMITIDOS` | Claude Code (Claude Opus 5.5) | 5 min 55 s (comandos, incluye una pausa del usuario) | Pendiente | Pendiente | No registrada | 69 pruebas nuevas en verde en la primera ejecución; 1 error de tipos en una prueba detectado por `npm run check` | Sin rondas de revisión todavía | 1 prueba corregida | Pendiente de revisión humana |
 | T-05 | Pendiente | | | | | | | | | |
 
 ## Tareas
@@ -143,6 +144,27 @@ Verificaciones locales ejecutadas por la IA en esta tarea:
 | Método de verificación | `npm run typecheck --workspace api`, ESLint sobre los archivos nuevos, `tsx --test` sobre `tests/unit/security/` (dos ejecuciones), `npm run check`, `npm run test:integration --workspace api`, `npm audit`, `git diff --check` y búsqueda de patrones de secretos en los archivos nuevos (sin coincidencias). |
 | Evidencias | Diff de los archivos listados. Pendientes: commit y ejecución del job `Verificar` en el CI. |
 | Veredicto final | Aprobado con un ajuste, ya aplicado. Veredicto definitivo pendiente del commit y del CI. |
+
+### T-05: RF1.3, protección contra CSRF por el encabezado `Origin`
+
+| Campo | Valor |
+|---|---|
+| Identificador | T-05 |
+| Descripción | Implementar el paso RF1.3 del diseño aprobado (D-11): `ORIGENES_PERMITIDOS` validada al arrancar, middleware `origenPermitido` después de `hostPermitido`, `403 ORIGIN_NOT_ALLOWED`, OpenAPI y pruebas. Sin rate limiting, endpoints de autenticación, repositorios, seed ni middleware de sesión. |
+| Herramienta de IA | Claude Code con el modelo Claude Opus 5.5 (`claude-opus-5-5`, según la configuración de la sesión), en la rama `feature/mvp-final` (base `ee803ae`). |
+| Estimación previa sin IA (estimación) | No registrada hasta que el usuario la proporcione. |
+| Tiempo de ejecución de la IA | 5 min 55 s entre el primer y el último comando: de 2026-12-14T18:15:16-03:00 (inicio, antes de la revisión de archivos) a 18:21:11-03:00 (después de las verificaciones finales), según las marcas de `date` de la sesión. Incluye una interrupción del usuario, que reanudó con «sigue», de duración no medida. No incluye esta entrada ni la respuesta final. |
+| Tiempo de revisión humana | Pendiente: no registrado hasta que el usuario lo proporcione. |
+| Tiempo total | Pendiente: requiere el tiempo de revisión humana. |
+| Archivos | Nuevos: `api/src/shared/middlewares/origenPermitido.ts`, `api/tests/security/origenPermitido.test.ts` y `api/tests/unit/config/origenesPermitidos.test.ts`. Modificados: `api/src/infrastructure/config.ts`, `api/src/app.ts`, `api/src/server.ts`, `api/src/shared/errors/AppError.ts`, `api/src/shared/errors/errorStatus.ts`, `api/tests/integration/openapi.integration.test.ts` (casos de contrato), `api/tests/http/app.test.ts`, `api/tests/http/productos.http.test.ts`, `api/tests/security/hostPermitido.test.ts`, `api/tests/integration/pedidos.integration.test.ts` y `productos.integration.test.ts` (solo para pasar la lista predeterminada a `createApp`), `docs/openapi.yaml`, `api/.env.example`, `README.md`, `AGENTS.md`, `CHANGELOG.md`, `docs/plan.md` y este documento. |
+| Calidad del resultado inicial | El código de producción no cambió después de escribirse. Las 13 pruebas de configuración y las 56 de seguridad pasaron en la primera ejecución con `tsx --test`. Con el registro del middleware quitado de forma temporal, fallaron 40 de las 56 (las 16 restantes son peticiones permitidas o exentas), lo que confirma que las pruebas detectan la falta de la protección. |
+| Correcciones necesarias | 1) El repositorio falso del catálogo en `origenPermitido.test.ts` devolvía una forma que no cumplía el tipo `ProductoCatalogo[]`; `tsx` no verifica tipos, así que lo detectó el typecheck de `npm run check` y se corrigió la prueba. |
+| Iteraciones | Sin rondas de revisión humana todavía. |
+| Retrabajo | Una ejecución adicional de `npm run check` después de corregir la prueba. Sin cambios en el código de producción por fallos. |
+| Resultados | `npm run check` en verde: web 12/12, API 246/246 (177 anteriores y 69 nuevas), build y OpenAPI válido. `npm run test:integration --workspace api`: 117/117 (113 anteriores y 4 casos de contrato nuevos), sin omitidas, sobre `feria_andina_test`. En total, 375 pruebas (las 302 anteriores y 73 nuevas). `npm audit` sin vulnerabilidades y `git diff --check` sin errores. |
+| Método de verificación | `tsc --noEmit`, `tsx --test` sobre los archivos nuevos, prueba de mutación quitando el registro del middleware (restaurado después), `npm run check`, `npm run test:integration --workspace api`, `npm audit`, `git diff --check` y una consulta de solo lectura a la base de desarrollo (base, cantidad de migraciones y existencia de `usuarios`, sin mostrar la conexión). |
+| Evidencias | Diff de los archivos listados. Pendientes: commit y ejecución del job `Verificar` en el CI. |
+| Veredicto final | Pendiente de revisión humana. |
 
 ## Antecedentes históricos
 

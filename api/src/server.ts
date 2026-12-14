@@ -24,6 +24,7 @@ const app = createApp({
   productosRepository: createProductosPostgresRepository(pool),
   now: () => new Date(),
   generateId: randomUUID,
+  origenesPermitidos: config.origenesPermitidos,
 });
 
 const server = app.listen(config.port, '127.0.0.1', () => {

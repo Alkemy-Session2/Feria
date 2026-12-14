@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
+import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import { createPedidosPostgresRepository } from '../../src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
@@ -35,6 +36,7 @@ function crearAplicacion() {
     generateId: () => {
       throw new Error('La prueba no crea pedidos.');
     },
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
   });
 }
 

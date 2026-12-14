@@ -7,6 +7,7 @@ import addFormats from 'ajv-formats';
 import request, { type Response } from 'supertest';
 import { parse } from 'yaml';
 import { createApp } from '../../src/app.js';
+import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import { createPedidosPostgresRepository } from '../../src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
@@ -130,6 +131,7 @@ const CAFE = 'b2c3d4e5-0001-4000-8000-000000000001';
 const CARO = 'f0000000-0000-4000-8000-000000000001';
 const INEXISTENTE = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 const HOST_AJENO = 'atacante.example';
+const ORIGEN_AJENO = 'https://atacante.example';
 
 let base: BaseDePruebas;
 
@@ -139,6 +141,7 @@ function crearAplicacion() {
     productosRepository: createProductosPostgresRepository(base.pool),
     now: () => new Date(),
     generateId: randomUUID,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
   });
 }
 
@@ -150,6 +153,7 @@ const aplicacionQueFalla = createApp({
   productosRepository: productosQueFallan,
   now: () => new Date(),
   generateId: randomUUID,
+  origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
 });
 
 const ejemploDeCreacion = documento.paths['/api/pedidos']?.post?.requestBody?.content['application/json']?.examples?.dosLineas?.value;
@@ -213,6 +217,9 @@ const casos: readonly Caso[] = [
   { ruta: PP, metodo: 'post', estado: 413, descripcion: 'cuerpo mayor que 100 kB', enviar: () => crearPedido(crearAplicacion(), cuerpoGrande) },
   { ruta: PP, metodo: 'post', estado: 415, descripcion: 'text/plain', enviar: () => request(crearAplicacion()).post(PP).set('Content-Type', 'text/plain').send(JSON.stringify(cuerpoDeCreacion)) },
   { ruta: PP, metodo: 'post', estado: 415, descripcion: 'cuerpo comprimido', enviar: () => crearPedido().set('Content-Encoding', 'gzip') },
+  { ruta: PP, metodo: 'post', estado: 201, descripcion: 'origen permitido', enviar: () => crearPedido().set('Origin', 'http://localhost:5173') },
+  { ruta: PP, metodo: 'post', estado: 403, descripcion: 'Origin ajeno', enviar: () => crearPedido().set('Origin', ORIGEN_AJENO) },
+  { ruta: PP, metodo: 'post', estado: 403, descripcion: 'sin Origin y Sec-Fetch-Site cross-site', enviar: () => crearPedido().set('Sec-Fetch-Site', 'cross-site') },
   { ruta: PP, metodo: 'post', estado: 421, descripcion: 'Host ajeno', enviar: () => crearPedido().set('Host', HOST_AJENO) },
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto duplicado', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: QUINUA, cantidad: 1 }, { productoId: QUINUA, cantidad: 1 }])) },
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'cooperativa inexistente', enviar: () => crearPedido(crearAplicacion(), { ...cuerpoDeCreacion, cooperativaId: INEXISTENTE }) },
@@ -253,6 +260,17 @@ const casos: readonly Caso[] = [
   },
   { ruta: PE, metodo: 'patch', estado: 400, descripcion: 'estado desconocido', enviar: () => cambiarEstado(INEXISTENTE, { estado: 'enviado' }) },
   { ruta: PE, metodo: 'patch', estado: 400, descripcion: 'id inválido', enviar: () => cambiarEstado('123', { estado: 'confirmado' }) },
+  {
+    ruta: PE, metodo: 'patch', estado: 403, descripcion: 'Origin ajeno, sin cancelar ni reponer stock',
+    enviar: async () => {
+      const id = await idDePedidoNuevo();
+      const stockAntes = await base.stockDe(QUINUA);
+      const respuesta = await cambiarEstado(id, { estado: 'cancelado' }).set('Origin', ORIGEN_AJENO);
+      assert.equal(await base.stockDe(QUINUA), stockAntes);
+      assert.equal((await request(crearAplicacion()).get(`${PP}/${id}`)).body.data.estado, 'pendiente');
+      return respuesta;
+    },
+  },
   { ruta: PE, metodo: 'patch', estado: 400, descripcion: 'JSON inválido', enviar: () => cambiarEstado(INEXISTENTE, '{') },
   { ruta: PE, metodo: 'patch', estado: 404, descripcion: 'pedido inexistente', enviar: () => cambiarEstado(INEXISTENTE, { estado: 'confirmado' }) },
   {

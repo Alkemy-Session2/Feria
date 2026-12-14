@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
+import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductoCatalogo, ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 
@@ -47,6 +48,7 @@ function crearEscenario(listarCatalogo: ProductosRepository['listarCatalogo'] = 
     productosRepository: repositorio,
     now: () => new Date(0),
     generateId: sinPersistencia,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
   });
 
   return { app, repositorio };

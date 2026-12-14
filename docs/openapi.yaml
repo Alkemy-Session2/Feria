@@ -14,6 +14,12 @@ info:
       mayúsculas), `127.0.0.1` o `[::1]`, con un puerto opcional de 1 a 65535 sin ceros a la izquierda.
       Si no, responde `421 HOST_NOT_ALLOWED` antes de cualquier otra validación. Mitiga el DNS
       rebinding; no reemplaza la autenticación.
+    * Protección contra CSRF: toda petición con un método distinto de `GET`, `HEAD` y `OPTIONS` se evalúa
+      después del `Host` y antes de leer el cuerpo. Si lleva `Origin`, debe aparecer una sola vez y ser
+      idéntico, carácter por carácter, a un origen permitido (por defecto `http://localhost:5173` y
+      `http://127.0.0.1:5173`; se configura con `ORIGENES_PERMITIDOS`). Sin `Origin` se acepta, salvo que
+      `Sec-Fetch-Site` esté presente con un valor distinto de `same-origin` o `none`. Si no, responde
+      `403 ORIGIN_NOT_ALLOWED`. No se usan `Referer` ni `X-Forwarded-*`, y la API no responde CORS.
 
     Convenciones:
 
@@ -22,7 +28,8 @@ info:
       repite el valor recibido.
     * Importes: enteros seguros en centavos de ARS. Descuentos: enteros en puntos básicos (0 a 10000).
     * Fechas: ISO 8601 en UTC.
-    * Una ruta o un método no definidos responden `404 ROUTE_NOT_FOUND`.
+    * Una ruta o un método no definidos responden `404 ROUTE_NOT_FOUND`. Si el método no es `GET`, `HEAD`
+      ni `OPTIONS`, antes se valida `Origin`: con un origen no permitido, la respuesta es `403`.
 
     Enrutamiento (comportamiento de Express 5, que se mantiene a propósito):
 
@@ -149,7 +156,7 @@ paths:
         Total: cada línea vale `precioUnitarioCentavos × cantidad × (10000 − descuentoPb)` diezmilésimos de
         centavo; la suma se divide por 10000 y se redondea una sola vez, con la mitad hacia arriba.
 
-        Orden de las validaciones: `Content-Type` (`415`), tamaño, codificación y sintaxis del cuerpo
+        Orden de las validaciones: `Origin` (`403`), `Content-Type` (`415`), tamaño, codificación y sintaxis del cuerpo
         (`413`, `415`, `400 INVALID_JSON`), estructura (`400 VALIDATION_ERROR`, con todos los problemas
         juntos) y reglas de negocio, que se detienen en la primera que falla: `DUPLICATE_PRODUCT`,
         `COOPERATIVE_UNAVAILABLE`, `PRODUCT_UNAVAILABLE`, `PRODUCT_COOPERATIVE_MISMATCH`,
@@ -195,6 +202,8 @@ paths:
                   $ref: '#/components/examples/PedidoPendiente'
         '400':
           $ref: '#/components/responses/ErrorDeCuerpo'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitido'
         '409':
           $ref: '#/components/responses/StockInsuficiente'
         '413':
@@ -321,6 +330,8 @@ paths:
                 $ref: '#/components/schemas/RespuestaPedido'
         '400':
           $ref: '#/components/responses/ErrorDeCuerpo'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitido'
         '404':
           $ref: '#/components/responses/PedidoNoEncontrado'
         '409':
@@ -605,6 +616,7 @@ components:
         - PAYLOAD_TOO_LARGE
         - UNSUPPORTED_MEDIA_TYPE
         - HOST_NOT_ALLOWED
+        - ORIGIN_NOT_ALLOWED
         - COOPERATIVE_UNAVAILABLE
         - PRODUCT_UNAVAILABLE
         - PRODUCT_COOPERATIVE_MISMATCH
@@ -810,6 +822,23 @@ components:
           example:
             code: HOST_NOT_ALLOWED
             message: El host de la petición no está permitido.
+    OrigenNoPermitido:
+      description: |
+        `ORIGIN_NOT_ALLOWED`: el encabezado `Origin` está repetido o no es idéntico a un origen permitido
+        (incluidos `null`, vacío, varios valores, otra capitalización, barra final, otro esquema o puerto),
+        o falta y `Sec-Fetch-Site` indica un valor distinto de `same-origin` o `none`. Se responde antes de
+        leer el cuerpo, sin repetir los encabezados recibidos.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: ORIGIN_NOT_ALLOWED
+          example:
+            code: ORIGIN_NOT_ALLOWED
+            message: El origen de la petición no está permitido.
     ReglaDeNegocioIncumplida:
       description: |
         Regla de negocio incumplida; se informa la primera, en este orden:

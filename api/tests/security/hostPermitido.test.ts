@@ -3,6 +3,7 @@ import net, { type AddressInfo } from 'node:net';
 import { describe, mock, test, type TestContext } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
+import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import type { Pedido } from '../../src/modules/pedidos/pedido.model.js';
 import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
@@ -62,7 +63,13 @@ function crearEscenario() {
   const productosRepository: ProductosRepository = {
     listarCatalogo: () => Promise.reject(new Error('La prueba no usa el catálogo.')),
   };
-  const app = createApp({ pedidosRepository: repositorio, productosRepository, now: () => AHORA, generateId: () => PEDIDO_ID });
+  const app = createApp({
+    pedidosRepository: repositorio,
+    productosRepository,
+    now: () => AHORA,
+    generateId: () => PEDIDO_ID,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+  });
   const llamadasAlRepositorio = (): number => repositorio.crear.mock.callCount()
     + repositorio.buscarPorId.mock.callCount()
     + repositorio.actualizarEstado.mock.callCount()

@@ -181,7 +181,7 @@ Comprador anónimo (catálogo y creación de pedidos, sin seguimiento posterior:
 |---|---|---|---|
 | 0 | Alcance funcional (RF1–RF5) y diseño de autenticación | — | Completada: RF acordados y diseño aprobado el 2026-12-14, con D-01 a D-17 cerradas |
 | 1 | Entorno local, CI en `main`, plan y medición de impacto | — | Completada en local (`379d86e`, `8c40289`, `e1fd3ce`); verificación remota pendiente |
-| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 versionado (`4501ca7`); 2.2 implementado en local, pendiente de revisión y commit; 2.3 a 2.5 pendientes |
+| 2 | RF1: autenticación de cooperativas (backend) | 0 | En curso: 2.1 y 2.2 versionados (`4501ca7`, `ee803ae`); 2.3 implementado en local, pendiente de revisión y commit; 2.4 y 2.5 pendientes |
 | 3 | RF4 y RF5: aislamiento y listado de pedidos (backend) | 2 | Pendiente |
 | 4 | RF2: gestión de productos y cooperativas públicas (backend) | 2 | Pendiente |
 | 5 | Web: base, catálogo, carrito y creación de pedidos (RF2 público y RF3) | 4 (solo `GET /api/cooperativas`) | Pendiente |
@@ -218,7 +218,7 @@ Implementado el 2026-12-14, aprobado en revisión humana con un ajuste y version
 
 #### Avance del paso 2.2 (RF1.2)
 
-Implementado en local el 2026-12-14 y aprobado en revisión humana con un ajuste; sin commit.
+Implementado el 2026-12-14, aprobado en revisión humana con un ajuste y versionado en `ee803ae`.
 
 * Archivos nuevos en `api/src/shared/security/`: `claves.ts` (scrypt), `limitadorConcurrencia.ts`, `tokenSesion.ts` y `cookieSesion.ts`. Modificados: `AppError.ts` y `errorStatus.ts` (`SERVICE_BUSY`, `503`).
 * Pruebas nuevas en `api/tests/unit/security/`: 46, incluida una con los parámetros reales de scrypt que corre en `npm test` y en el job `Verificar`. Helper nuevo `api/tests/support/nodeEnv.ts` para fijar y restaurar `NODE_ENV`.
@@ -232,8 +232,24 @@ Implementado en local el 2026-12-14 y aprobado en revisión humana con un ajuste
   - [x] Lectura del token desde `Cookie` con rechazo de ausente, vacío, inválido y duplicado.
   - [x] `npm run check`, `npm run test:integration --workspace api`, `npm audit` y `git diff --check` en verde.
 * Revisión humana: aprobada con un ajuste, los parámetros reducidos de scrypt solo con `NODE_ENV=test`. Confirmó pasar a 2.5 el seed de usuarios, `Retry-After: 1` y la validación Zod de la contraseña con el criterio de `claves.ts`.
-* Pendiente: commit y evidencia de la prueba de scrypt en el CI (D-09).
-* RF1 no está completo: faltan los pasos 2.3 a 2.5.
+* Pendiente: evidencia de la prueba de scrypt en el CI (D-09).
+
+#### Avance del paso 2.3 (RF1.3)
+
+Implementado en local el 2026-12-14; pendiente de revisión humana y commit.
+
+* Archivos nuevos: `api/src/shared/middlewares/origenPermitido.ts`, `api/tests/security/origenPermitido.test.ts` y `api/tests/unit/config/origenesPermitidos.test.ts`. Modificados: `config.ts` (`ORIGENES_PERMITIDOS`), `app.ts` (dependencia `origenesPermitidos` y registro del middleware), `server.ts`, `AppError.ts` y `errorStatus.ts` (`ORIGIN_NOT_ALLOWED`, `403`), `docs/openapi.yaml`, la prueba de contrato, las pruebas existentes que crean la aplicación (solo para pasar la lista predeterminada), `api/.env.example`, README, `AGENTS.md` y `CHANGELOG.md`.
+* Criterios verificados en local:
+  - [x] `ORIGENES_PERMITIDOS` opcional, con la lista predeterminada del diseño; cada entrada debe cumplir `new URL(entrada).origin === entrada`, con esquema `http` o `https`, sin comodines, `null`, vacías ni repetidas. Sin normalizar: una entrada inválida impide arrancar y el mensaje da la posición, no el valor.
+  - [x] `GET`, `HEAD` y `OPTIONS` exentos; cualquier otro método, incluido uno no estándar, se evalúa.
+  - [x] `Origin` repetido (leído de `rawHeaders`), vacío, `null`, con varios valores o distinto carácter por carácter: `403 ORIGIN_NOT_ALLOWED`.
+  - [x] Sin `Origin`: se acepta sin `Sec-Fetch-Site` o con `same-origin` o `none`; se rechaza con `cross-site`, `same-site` u otro valor, vacío o repetido.
+  - [x] Sin `Referer`, `X-Forwarded-*` ni CORS.
+  - [x] Precedencia `421` → `403` → `415`, `413` y `400`; el rechazo no llega al controlador ni a la persistencia y no se registra.
+  - [x] OpenAPI con `403` en `POST /api/pedidos` y `PATCH /api/pedidos/{id}/estado` y casos de contrato.
+  - [x] `npm run check`, `npm run test:integration --workspace api`, `npm audit` y `git diff --check` en verde.
+* Pendiente: revisión humana, commit y CI.
+* RF1 no está completo: faltan los pasos 2.4 y 2.5.
 
 ### Etapa 3: pedidos de la cooperativa (RF4 y RF5)
 

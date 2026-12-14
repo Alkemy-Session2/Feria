@@ -4,6 +4,7 @@ import { after, before, beforeEach, describe, mock, test } from 'node:test';
 import pg from 'pg';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
+import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import { createPedidosPostgresRepository } from '../../src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
@@ -30,6 +31,7 @@ function crearAplicacion(generateId: () => string = randomUUID) {
     productosRepository: createProductosPostgresRepository(base.pool),
     now: () => AHORA,
     generateId,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
   });
 }
 

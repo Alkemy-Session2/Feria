@@ -1,4 +1,4 @@
-/** Códigos técnicos de error de la API (catálogo de M2 más `INSUFFICIENT_STOCK`, `HOST_NOT_ALLOWED` y `SERVICE_BUSY`). */
+/** Códigos técnicos de error de la API (catálogo de M2 más `INSUFFICIENT_STOCK`, `HOST_NOT_ALLOWED`, `ORIGIN_NOT_ALLOWED` y `SERVICE_BUSY`). */
 export type ErrorCode =
   | 'INVALID_JSON'
   | 'VALIDATION_ERROR'
@@ -9,6 +9,7 @@ export type ErrorCode =
   | 'PAYLOAD_TOO_LARGE'
   | 'UNSUPPORTED_MEDIA_TYPE'
   | 'HOST_NOT_ALLOWED'
+  | 'ORIGIN_NOT_ALLOWED'
   | 'COOPERATIVE_UNAVAILABLE'
   | 'PRODUCT_UNAVAILABLE'
   | 'PRODUCT_COOPERATIVE_MISMATCH'
@@ -34,6 +35,7 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   PAYLOAD_TOO_LARGE: 'El cuerpo de la petición supera el límite de 100 kB.',
   UNSUPPORTED_MEDIA_TYPE: 'El cuerpo debe enviarse como application/json en UTF-8 y sin compresión.',
   HOST_NOT_ALLOWED: 'El host de la petición no está permitido.',
+  ORIGIN_NOT_ALLOWED: 'El origen de la petición no está permitido.',
   COOPERATIVE_UNAVAILABLE: 'La cooperativa no existe o no está activa.',
   PRODUCT_UNAVAILABLE: 'Uno o más productos no existen o no están activos.',
   PRODUCT_COOPERATIVE_MISMATCH: 'Todos los productos deben pertenecer a la cooperativa del pedido.',

@@ -19,6 +19,7 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
   - límite de 2 operaciones de scrypt simultáneas y 8 en espera; al superarlo, `SERVICE_BUSY`;
   - tokens de sesión de 32 bytes aleatorios en base64url y su hash SHA-256 de 32 bytes para guardar en la base;
   - lectura estricta del token desde el encabezado `Cookie`, que descarta cookies de sesión ausentes, vacías, inválidas o duplicadas.
+- Protección contra CSRF por el encabezado `Origin` en todo método distinto de `GET`, `HEAD` y `OPTIONS`, también en `POST /api/pedidos` y `PATCH /api/pedidos/{id}/estado`: un `Origin` repetido o distinto, carácter por carácter, de los orígenes permitidos responde `403 ORIGIN_NOT_ALLOWED` antes de leer el cuerpo. Sin `Origin` (curl, Postman) la petición se acepta, salvo que `Sec-Fetch-Site` indique otro valor que `same-origin` o `none`. Nueva variable opcional `ORIGENES_PERMITIDOS` (predeterminada `http://localhost:5173,http://127.0.0.1:5173`), validada al arrancar: un valor inválido impide iniciar la API. La API sigue sin responder CORS.
 
 ### Changed
 

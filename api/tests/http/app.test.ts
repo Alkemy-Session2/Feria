@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { createApp } from '../../src/app.js';
+import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 
@@ -27,6 +28,7 @@ test('responde 404 para una ruta no configurada', async (context) => {
     productosRepository,
     now: () => new Date(0),
     generateId: sinPersistencia,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
   }).listen(0, '127.0.0.1');
 
   context.after(async () => {

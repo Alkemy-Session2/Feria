@@ -77,11 +77,13 @@ La API lee las variables del entorno o de `api/.env`, si existe. `api/.env` est�
 | --- | --- | --- |
 | `PORT` | No (predeterminado `3000`) | Puerto de la API, de 1 a 65535. |
 | `DATABASE_URL` | Para `dev`, `start` y `db:*` | Base de desarrollo, `postgres://USUARIO:CLAVE@HOST:PUERTO/BASE`. |
+| `ORIGENES_PERMITIDOS` | No (predeterminado `http://localhost:5173,http://127.0.0.1:5173`) | Orígenes aceptados en `Origin` para los métodos que modifican (protección contra CSRF). Lista separada por comas, sin espacios, de orígenes `http` o `https` exactos. |
 | `TEST_DATABASE_URL` | Para `test:integration` y `test:coverage` | Base de pruebas. Debe llamarse `feria_andina_test`; las pruebas nunca usan `DATABASE_URL`. |
 
-* Al iniciar, la API valida `PORT` y `DATABASE_URL` y comprueba la conexión. Si algo falla, termina con un mensaje que no incluye la cadena de conexión.
+* Al iniciar, la API valida `PORT`, `DATABASE_URL` y `ORIGENES_PERMITIDOS` y comprueba la conexión. Si algo falla, termina con un mensaje que no incluye la cadena de conexión.
 * Con `Ctrl+C` (`SIGINT`) o `SIGTERM`, deja de aceptar conexiones, espera las peticiones en curso y cierra el pool.
 * Solo atiende peticiones con el encabezado `Host` igual a `localhost`, `127.0.0.1` o `[::1]`, con un puerto opcional. Cualquier otro host, por ejemplo la IP de la máquina o un nombre propio, recibe `421 HOST_NOT_ALLOWED`.
+* Protección contra CSRF: en todo método distinto de `GET`, `HEAD` y `OPTIONS`, si la petición trae `Origin`, debe aparecer una sola vez y ser idéntico, carácter por carácter, a una entrada de `ORIGENES_PERMITIDOS`. Sin `Origin` (curl, Postman, Supertest) se acepta, salvo que `Sec-Fetch-Site` indique un valor distinto de `same-origin` o `none`. Si no, responde `403 ORIGIN_NOT_ALLOWED` antes de leer el cuerpo. Cada entrada de `ORIGENES_PERMITIDOS` debe ser exactamente la forma canónica de un origen (`new URL(entrada).origin === entrada`): no se admiten ruta, barra final, query, fragmento, credenciales, comodines, `null`, entradas vacías ni repetidas, y la API no arranca si alguna no cumple. El mensaje nombra la posición de la entrada, no su valor. Un origen configurado solo sirve si el `Host` también es `localhost`, `127.0.0.1` o `[::1]`. La API no responde CORS.
 * La web no necesita variables de entorno.
 
 ## Base de datos
