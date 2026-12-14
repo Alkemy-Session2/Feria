@@ -6,6 +6,10 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ## [Unreleased]
 
+### Changed
+
+- La integración continua (`.github/workflows/ci.yml`) también se ejecuta en cada push a `main`, además de en cada Pull Request dirigido a `main`. En `main` no se cancela la ejecución en curso; si se acumulan varios pushes, GitHub conserva solo el más reciente como pendiente.
+
 ## [0.1.0] - 2026-12-11
 
 Primera versión de desarrollo. Resume todo el historial del proyecto, porque no hubo versiones anteriores.

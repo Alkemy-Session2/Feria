@@ -286,11 +286,12 @@ La web y la API compilan con TypeScript 7. La raíz instala además TypeScript 6
 
 ### Integración continua
 
-`.github/workflows/ci.yml` (GitHub Actions) se ejecuta en cada Pull Request dirigido a `main`:
+`.github/workflows/ci.yml` (GitHub Actions) se ejecuta en cada Pull Request dirigido a `main` y en cada push a `main`:
 
 * Un job `Verificar` en `ubuntu-24.04` con Node.js 22.x, con permisos de solo lectura del repositorio (`contents: read`).
 * Pasos, en orden: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:integration --workspace api`, `npm run build` y `npm run openapi:validate`.
 * Las pruebas de integración usan un servicio `postgres:18-alpine` con la base `feria_andina_test`. Sus credenciales son valores ficticios del propio workflow, no secretos, y `DATABASE_URL` no se define.
+* En un Pull Request, un commit nuevo cancela la ejecución anterior. En `main` no se cancela la ejecución en curso, pero si llegan varios pushes mientras corre, GitHub conserva solo el más reciente como pendiente y cancela los pendientes anteriores: no todos los commits de `main` tienen garantizada su propia ejecución.
 * No mide cobertura.
 
 ### Automatizaciones
