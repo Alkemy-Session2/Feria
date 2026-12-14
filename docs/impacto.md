@@ -42,7 +42,7 @@ Copiar esta tabla para cada tarea nueva.
 | Id | Tarea | Herramienta | Ejecución IA | Revisión humana | Total | Estimación sin IA | Calidad inicial | Iteraciones | Retrabajo | Veredicto |
 |---|---|---|---|---|---|---|---|---|---|---|
 | T-01 | Etapa 1: entorno local, CI en `main`, plan e impacto | Claude Code | 2 min 57 s (comandos) | No registrado | No registrado | No registrada | 239 pruebas aprobadas, lint, build y OpenAPI correctos, 0 vulnerabilidades | 1 ronda de ajustes | 1 afirmación incorrecta corregida | Aceptado a nivel local; verificación remota pendiente |
-| T-02 | Pendiente | | | | | | | | | |
+| T-02 | Diseño de RF1–RF5 y de autenticación | Claude Code | Parcial: 3 min 1 s (redacción inicial) + 4 min 7 s (ronda de ajustes) | No registrado | No registrado | No registrada | Diseño sin pruebas ejecutables; parámetros de scrypt medidos con un script | 2 rondas de revisión humana | 6 aspectos reforzados y 5 decisiones precisadas | Diseño aprobado: D-01 a D-17 cerradas |
 | T-03 | Pendiente | | | | | | | | | |
 | T-04 | Pendiente | | | | | | | | | |
 | T-05 | Pendiente | | | | | | | | | |
@@ -78,6 +78,26 @@ Verificaciones locales ejecutadas por la IA en esta tarea:
 | `npm run test:integration --workspace api` | 96/96, 9 suites, sin omitidas, sobre `feria_andina_test`. |
 | `npm audit` | 0 vulnerabilidades. |
 | Workflow | El YAML se analiza sin errores; disparadores `pull_request` y `push` a `main`; job `Verificar`; acciones fijadas por SHA. `actionlint` no está instalado. |
+
+### T-02: diseño de RF1–RF5 y de autenticación
+
+| Campo | Valor |
+|---|---|
+| Identificador | T-02 |
+| Descripción | Analizar RF1–RF5 (acordados por el usuario), actualizar `docs/plan.md` y diseñar autenticación, permisos, aislamiento por cooperativa, modelo de datos y contrato en `docs/mvp/diseno-autenticacion.md`, con un informe en `docs/mvp/informe-diseno-mvp.md`. Incluye dos rondas de revisión humana: ajustes y cierre de decisiones. Sin implementación. |
+| Herramienta de IA | Claude Code, en la rama `feature/mvp-final` (base `e1fd3ce`). |
+| Estimación previa sin IA (estimación) | No registrada hasta que el usuario la proporcione. |
+| Tiempo de ejecución de la IA | Parcial, según las marcas de `date` de la sesión. Diseño inicial: 3 min 1 s de redacción de documentos, de 2026-12-13T22:36:08-03:00 a 22:39:09-03:00; no se midió la lectura previa del código ni la redacción del informe. Ronda de ajustes: 4 min 7 s entre el primer y el último comando, de 2026-12-14T01:52:38-03:00 a 01:56:45-03:00; incluye la redacción de `docs/mvp/diseno-autenticacion.md` y `docs/plan.md`, pero no la respuesta final. |
+| Tiempo de revisión humana | No registrado hasta que el usuario lo proporcione. |
+| Tiempo total | No registrado: requiere el tiempo de revisión humana. |
+| Calidad del resultado inicial | No hay pruebas ejecutables: es un diseño. En la primera revisión, el usuario aprobó 8 de las 17 decisiones (D-03, D-05, D-06, D-08, D-13, D-14, D-15 y D-16, algunas ampliadas o con condición) y pidió reforzar el resto. En la segunda, cerró las 9 restantes. |
+| Correcciones necesarias | La revisión humana pidió: scrypt con `N = 2^17` (el diseño inicial proponía `2^15` con un `maxmem` sin verificar), límite de operaciones concurrentes de scrypt, límite por origen de conexión además del bloqueo por correo (el diseño inicial lo había descartado), reglas exactas de validación de `Origin`, control de concurrencia optimista obligatorio para el stock (era solo una alternativa) y límite básico para `POST /api/pedidos` (el diseño inicial aceptaba el riesgo sin mitigación). |
+| Revisión humana: segunda ronda (cierre) | El usuario aprobó el diseño actualizado y cerró las decisiones pendientes, con estas precisiones: D-02 (la cooperativa inactiva tampoco modifica su catálogo), D-04 (`Secure` obligatorio en producción, desactivable solo en desarrollo local), D-08 y D-15 (20 peticiones cada 15 minutos por IP, configurables), D-09 (parámetros sujetos a verificación en la implementación y en el CI), D-10 (el seed no sobrescribe contraseñas existentes) y D-11 (rechazo de `Origin` duplicado y lista configurable que admite `https`). D-01, D-07, D-12 y D-17 se aprobaron como estaban recomendadas. Pidió además limitar el tamaño de los limitadores en memoria, limpiar los registros vencidos, no confiar en cabeceras de IP, documentar las limitaciones detrás de proxies, mantener las decisiones ya aprobadas y la revisión previa de las dependencias de la web. |
+| Iteraciones | 2 rondas de revisión humana: ajustes y cierre. |
+| Retrabajo | Primera ronda: reescritura de las secciones 3, 4, 5, 6, 7 y 8 de `docs/mvp/diseno-autenticacion.md` y de las etapas 2 a 8 de `docs/plan.md`. Segunda ronda: cierre de la sección 8, reglas de `Secure`, `Origin` duplicado y lista configurable, límites configurables, limpieza y límites de memoria de los limitadores, limitaciones detrás de proxies y cambio del orden de RF1 (los usuarios del seed pasan al paso 2 porque necesitan el hash). Tiempo de la segunda ronda no registrado. |
+| Método de verificación | Revisión humana del diseño. `maxmem` y tiempos de scrypt medidos con un script descartable fuera del repositorio (Node.js 22.23.5, 8 CPU): 134 220 800 bytes mínimos y unos 330 ms por hash. No se ejecutaron `npm run check` ni pruebas porque no cambió código. |
+| Evidencias | Diff de `docs/mvp/diseno-autenticacion.md`, `docs/plan.md`, `docs/mvp/informe-diseno-mvp.md`, `AGENTS.md` y este documento. Pendiente: commit. |
+| Veredicto final | Diseño aprobado por el usuario el 2026-12-14, con D-01 a D-17 cerradas. Quedan dos condiciones que no reabren decisiones: la verificación de scrypt en el CI (D-09) y la revisión previa de las dependencias de la web (D-16). |
 
 ## Antecedentes históricos
 
