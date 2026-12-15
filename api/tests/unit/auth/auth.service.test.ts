@@ -28,6 +28,7 @@ const usuarioActivo: UsuarioParaInicioSesion = {
   activo: true,
   cooperativaId: '30000000-0000-4000-8000-000000000001',
   cooperativaNombre: 'Cooperativa Uno',
+  cooperativaLogoUrl: null,
 };
 
 interface Opciones {

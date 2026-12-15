@@ -1,12 +1,15 @@
+import type { ServicioImagenes } from '../../infrastructure/cloudinary/cloudinary.service.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { paginar, type Paginacion } from '../../shared/paginacion.js';
+import type { TipoImagenAdmitido } from '../../shared/security/validarImagenBinaria.js';
+import type { ProductoCatalogo, ProductoDetalle, ProductosRepository, ResultadoProducto } from './productos.repository.js';
 import type { AltaProducto, EdicionProducto, FiltroCatalogo } from './productos.schemas.js';
-import type { ProductoCatalogo, ProductosRepository, ResultadoProducto } from './productos.repository.js';
 
 export interface ProductosServiceDependencies {
   readonly now: () => Date;
   readonly generateId: () => string;
   readonly productosRepository: ProductosRepository;
+  readonly servicioImagenes: ServicioImagenes;
 }
 
 /** Una página del catálogo. */
@@ -28,10 +31,35 @@ function productoDe(resultado: ResultadoProducto) {
 
 export type ProductosService = ReturnType<typeof createProductosService>;
 
-export function createProductosService({ productosRepository, generateId, now }: ProductosServiceDependencies) {
+export function createProductosService({
+  productosRepository,
+  servicioImagenes,
+  generateId,
+  now,
+}: ProductosServiceDependencies) {
   return {
     listarCooperativas() {
       return productosRepository.listarCooperativas();
+    },
+
+    async actualizarLogo(cooperativaId: string, logoUrl: string | null) {
+      const resultado = await productosRepository.actualizarLogo(cooperativaId, logoUrl);
+
+      if ('error' in resultado) {
+        throw new AppError(resultado.error);
+      }
+
+      return resultado.cooperativa;
+    },
+
+    async subirImagen(cooperativaId: string, mimeType: TipoImagenAdmitido, buffer: Buffer): Promise<string> {
+      const activa = await productosRepository.verificarCooperativaActiva(cooperativaId);
+
+      if (!activa) {
+        throw new AppError('COOPERATIVE_UNAVAILABLE');
+      }
+
+      return servicioImagenes.subirImagenCooperativa({ cooperativaId, mimeType, buffer });
     },
 
     async listarPropios(cooperativaId: string, pagina: Paginacion) {
@@ -51,6 +79,16 @@ export function createProductosService({ productosRepository, generateId, now }:
       const productos = await productosRepository.listarCatalogo({ ...filtro, limite: filtro.limite + 1 });
       const { data, paginacion } = paginar(productos, filtro);
       return { productos: data, siguienteDesplazamiento: paginacion.siguienteDesplazamiento };
+    },
+
+    async detalleCatalogo(id: string): Promise<ProductoDetalle> {
+      const producto = await productosRepository.buscarCatalogoPorId(id);
+
+      if (producto === undefined) {
+        throw new AppError('PRODUCT_NOT_FOUND');
+      }
+
+      return producto;
     },
   };
 }

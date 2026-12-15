@@ -33,6 +33,7 @@ function crearAplicacion() {
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba(),
     servicioClaves: claves,
+    servicioImagenes: { subirImagenCooperativa: async () => 'https://res.cloudinary.com/feria-test/image/upload/v1/demo.webp' },
     sesionCookieSegura: true,
   });
 }

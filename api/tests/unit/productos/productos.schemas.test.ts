@@ -21,20 +21,26 @@ function detallesDe(query: unknown): readonly ErrorDetail[] {
 }
 
 describe('validarFiltroCatalogo: valores válidos', () => {
-  test('acepta los extremos: limite 1 y 100, desplazamiento 0 y Number.MAX_SAFE_INTEGER', () => {
+  test('acepta los extremos: limite 1 y 100, desplazamiento 0, Number.MAX_SAFE_INTEGER y rubro', () => {
     assert.equal(validarFiltroCatalogo({ limite: '1' }).limite, 1);
     assert.equal(validarFiltroCatalogo({ limite: '100' }).limite, 100);
     assert.equal(validarFiltroCatalogo({ desplazamiento: '0' }).desplazamiento, 0);
     assert.equal(validarFiltroCatalogo({ desplazamiento: MAXIMO_SEGURO }).desplazamiento, Number.MAX_SAFE_INTEGER);
+    assert.equal(validarFiltroCatalogo({ rubro: 'textiles' }).rubro, 'textiles');
+    assert.equal(validarFiltroCatalogo({}).rubro, null);
   });
 });
 
 describe('validarFiltroCatalogo: valores inválidos', () => {
-  test('informa todos los problemas juntos', () => {
-    assert.deepEqual(detallesDe({ limite: '0', desplazamiento: '-1', orden: 'nombre' }), [
+  test('informa todos los problemas juntos, incluido rubro inválido o repetido', () => {
+    assert.deepEqual(detallesDe({ limite: '0', desplazamiento: '-1', rubro: 'invalido', orden: 'nombre' }), [
+      { field: 'rubro', message: 'Debe ser uno de: alimentos, bebidas, artesanias, textiles, cosmetica_natural, otros.' },
       LIMITE_INVALIDO,
       DESPLAZAMIENTO_INVALIDO,
       { field: 'query', message: 'Contiene campos no permitidos.' },
+    ]);
+    assert.deepEqual(detallesDe({ rubro: ['alimentos', 'bebidas'] }), [
+      { field: 'rubro', message: 'No puede repetirse.' },
     ]);
   });
 });

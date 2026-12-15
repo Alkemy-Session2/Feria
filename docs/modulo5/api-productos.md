@@ -2,6 +2,8 @@
 
 Consulta de solo lectura del catálogo, aprobada en el Módulo 5. Amplía la API de pedidos (`docs/modulo2/api-pedidos.md` y `docs/implementacion-pedidos.md`) sin modificarla: comparte las convenciones generales, el formato de error y el middleware `hostPermitido`.
 
+> **Extensión posterior (detalle, rubro e imagen):** `GET /api/productos` admite el filtro opcional `?rubro=` (`alimentos`, `bebidas`, `artesanias`, `textiles`, `cosmetica_natural`, `otros`) e incluye `descripcion`, `rubro`, `unidad` e `imagenUrl` en cada producto, junto con el endpoint público de detalle `GET /api/productos/{id}`. La especificación vigente y autoritativa es [docs/openapi.yaml](../openapi.yaml).
+
 ## Resumen
 
 | Método | Ruta | Éxito | Errores |

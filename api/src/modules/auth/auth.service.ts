@@ -133,6 +133,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
           telefono: usuario.telefono,
           cooperativaId: usuario.cooperativaId,
           cooperativaNombre: usuario.cooperativaNombre,
+          cooperativaLogoUrl: usuario.cooperativaLogoUrl,
         }),
       };
     },
@@ -173,6 +174,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
           telefono,
           cooperativaId: null,
           cooperativaNombre: null,
+          cooperativaLogoUrl: null,
         }),
       };
     },

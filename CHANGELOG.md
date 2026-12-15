@@ -8,11 +8,14 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ### Changed
 
+- `GET /api/cooperativas`, `GET` / `POST /api/auth/sesion` y las respuestas públicas de productos incluyen `logoUrl` en las cooperativas y los nuevos atributos `descripcion`, `rubro`, `unidad` e `imagenUrl` (URL `https://res.cloudinary.com/...`) en los productos.
 - **Cambio incompatible.** `POST /api/pedidos` exige sesión vigente (`401 AUTHENTICATION_REQUIRED`).
 - `POST /api/auth/sesion` y `GET /api/auth/sesion` devuelven `usuario.rol` (`comprador`, `cooperativa` o `admin`), `nombre`, `apellido`, `telefono` y `cooperativa` (`null` para `comprador` y `admin`). Las rutas privadas de cooperativas responden `403 FORBIDDEN` ante otros roles.
 
 ### Added
 
+- Migración `1796860800007_productos_y_cooperativas_detalle`: agrega `logo_url` en `cooperativas` y `descripcion`, `rubro`, `unidad` e `imagen_url` en `productos`, con restricciones de longitud y dominio exclusivo `https://res.cloudinary.com/...`.
+- Endpoints `POST /api/cooperativa/imagenes` (subida binaria JPEG/PNG/WebP hasta 2 MB firmada hacia Cloudinary, con `LIMITE_IMAGENES_*` y `503 IMAGE_STORAGE_UNAVAILABLE`), `PATCH /api/cooperativa/logo` (logo propio por cooperativa) y `GET /api/productos/{id}` (detalle público con filtro `?rubro=` en `GET /api/productos`).
 - Registro público de compradores (`#/registro`), checkout autenticado manteniendo el carrito local (`#/carrito`) y panel web de administración (`#/admin`) para gestionar cooperativas y crear sus cuentas con validación por campo mediante `react-hook-form` y `zod`.
 - Endpoints de administración global (`/api/admin/cooperativas`, `/api/admin/cooperativas/{id}` y `/api/admin/usuarios`) exclusivos para rol `admin`, junto con los códigos `COOPERATIVE_NOT_FOUND` (`404`) y `COOPERATIVE_NAME_CONFLICT` (`409`).
 - Endpoint público `POST /api/auth/registro` para crear cuentas de rol `comprador` (por defecto) con `nombre`, `apellido`, `telefono` opcional, `correo` y `clave`, límite propio `LIMITE_REGISTRO_*` y código `409 EMAIL_ALREADY_EXISTS`.

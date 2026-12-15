@@ -1,9 +1,20 @@
 import type { Request, Response } from 'express';
-import { productoARespuesta } from './producto.mapper.js';
-import { obtenerSesionCooperativa } from '../auth/sesion.middleware.js';
+import { AppError } from '../../shared/errors/AppError.js';
 import {
-  validarAltaProducto, validarConsultaCooperativas, validarEdicionProducto, validarFiltroCatalogo,
-  validarIdProducto, validarPaginaProductos,
+  MENSAJE_IMAGEN_INVALIDA,
+  parsearTipoImagen,
+  validarContenidoImagen,
+} from '../../shared/security/validarImagenBinaria.js';
+import { obtenerSesionCooperativa } from '../auth/sesion.middleware.js';
+import { productoARespuesta, productoDetalleARespuesta } from './producto.mapper.js';
+import {
+  validarAltaProducto,
+  validarConsultaCooperativas,
+  validarEdicionLogo,
+  validarEdicionProducto,
+  validarFiltroCatalogo,
+  validarIdProducto,
+  validarPaginaProductos,
 } from './productos.schemas.js';
 import type { ProductosService } from './productos.service.js';
 
@@ -12,10 +23,13 @@ export const RUTA_PRODUCTOS = '/api/productos';
 
 export interface ProductosController {
   listarCooperativas(req: Request, res: Response): Promise<void>;
+  actualizarLogo(req: Request, res: Response): Promise<void>;
+  subirImagen(req: Request, res: Response): Promise<void>;
   listarPropios(req: Request, res: Response): Promise<void>;
   crear(req: Request, res: Response): Promise<void>;
   editar(req: Request, res: Response): Promise<void>;
   listar(req: Request, res: Response): Promise<void>;
+  detalle(req: Request, res: Response): Promise<void>;
 }
 
 /**
@@ -27,6 +41,26 @@ export function createProductosController(service: ProductosService): ProductosC
     async listarCooperativas(req, res) {
       validarConsultaCooperativas(req.query);
       res.json({ data: await service.listarCooperativas() });
+    },
+
+    async actualizarLogo(req, res) {
+      const { logoUrl } = validarEdicionLogo(req.body);
+      const data = await service.actualizarLogo(obtenerSesionCooperativa(res).cooperativaId, logoUrl);
+      res.json({ data });
+    },
+
+    async subirImagen(req, res) {
+      const tipo = parsearTipoImagen(req.headers['content-type']);
+
+      if (tipo === undefined || !Buffer.isBuffer(req.body)) {
+        throw new AppError('VALIDATION_ERROR', {
+          details: [{ field: 'imagen', message: MENSAJE_IMAGEN_INVALIDA }],
+        });
+      }
+
+      validarContenidoImagen(req.body, tipo);
+      const imagenUrl = await service.subirImagen(obtenerSesionCooperativa(res).cooperativaId, tipo, req.body);
+      res.status(201).json({ data: { imagenUrl } });
     },
 
     async listarPropios(req, res) {
@@ -56,6 +90,12 @@ export function createProductosController(service: ProductosService): ProductosC
           siguienteDesplazamiento: pagina.siguienteDesplazamiento,
         },
       });
+    },
+
+    async detalle(req, res) {
+      const id = validarIdProducto(req.params);
+      const producto = await service.detalleCatalogo(id);
+      res.status(200).json({ data: productoDetalleARespuesta(producto) });
     },
   };
 }

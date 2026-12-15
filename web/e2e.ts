@@ -216,6 +216,7 @@ async function ejecutar() {
     adminRepository: createAdminPostgresRepository(base.pool),
     authRepository: createAuthPostgresRepository(base.pool),
     now: () => new Date(), generateId: randomUUID, servicioClaves: claves,
+    servicioImagenes: { subirImagenCooperativa: async () => 'https://res.cloudinary.com/feria-e2e/image/upload/v1/demo.webp' },
     origenesPermitidos: [origen],
     sesionCookieSegura: true, limitadores: crearLimitadoresDePrueba(),
   });

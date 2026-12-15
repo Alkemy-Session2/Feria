@@ -23,6 +23,7 @@ export interface UsuarioParaInicioSesion {
   readonly activo: boolean;
   readonly cooperativaId: string | null;
   readonly cooperativaNombre: string | null;
+  readonly cooperativaLogoUrl: string | null;
 }
 
 /** Identidad de una sesión vigente, obtenida siempre de la base y nunca de la petición. */
@@ -36,6 +37,7 @@ export interface SesionAutenticada {
   readonly telefono: string | null;
   readonly cooperativaId: string | null;
   readonly cooperativaNombre: string | null;
+  readonly cooperativaLogoUrl: string | null;
 }
 
 /** Sesión verificada de un usuario con rol `cooperativa` y cooperativa asociada. */
@@ -55,7 +57,7 @@ export interface SesionRespuesta {
     readonly apellido: string | null;
     readonly telefono: string | null;
   };
-  readonly cooperativa: { readonly id: string; readonly nombre: string } | null;
+  readonly cooperativa: { readonly id: string; readonly nombre: string; readonly logoUrl: string | null } | null;
 }
 
 export function sesionARespuesta(sesion: Omit<SesionAutenticada, 'sesionId'>): SesionRespuesta {
@@ -69,7 +71,7 @@ export function sesionARespuesta(sesion: Omit<SesionAutenticada, 'sesionId'>): S
       telefono: sesion.telefono,
     },
     cooperativa: sesion.cooperativaId !== null && sesion.cooperativaNombre !== null
-      ? { id: sesion.cooperativaId, nombre: sesion.cooperativaNombre }
+      ? { id: sesion.cooperativaId, nombre: sesion.cooperativaNombre, logoUrl: sesion.cooperativaLogoUrl }
       : null,
   };
 }
