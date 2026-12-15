@@ -47,19 +47,23 @@ async function sembrar(clave: string): Promise<number> {
   }
 }
 
-async function usuarios(): Promise<{ correo: string; cooperativa_id: string; clave_hash: string; activo: boolean }[]> {
-  const { rows } = await base.pool.query<{ correo: string; cooperativa_id: string; clave_hash: string; activo: boolean }>(
-    'SELECT correo, cooperativa_id, clave_hash, activo FROM usuarios ORDER BY correo',
+async function usuarios(): Promise<{ correo: string; rol: string; cooperativa_id: string | null; clave_hash: string; activo: boolean }[]> {
+  const { rows } = await base.pool.query<{ correo: string; rol: string; cooperativa_id: string | null; clave_hash: string; activo: boolean }>(
+    'SELECT correo, rol, cooperativa_id, clave_hash, activo FROM usuarios ORDER BY correo',
   );
   return rows;
 }
 
-test('crea un usuario activo por cooperativa, con un hash propio que verifica la contraseña', async () => {
-  assert.equal(await sembrar(CLAVE), 2);
+test('crea usuarios activos de cooperativas y administrador, cada uno con su propio hash', async () => {
+  assert.equal(await sembrar(CLAVE), 3);
 
   const filas = await usuarios();
-  assert.deepEqual(filas.map((fila) => [fila.correo, fila.cooperativa_id, fila.activo]), USUARIOS_SEED.map((usuario) => [usuario.correo, usuario.cooperativaId, true]));
+  const esperados = [...USUARIOS_SEED]
+    .sort((a, b) => a.correo.localeCompare(b.correo))
+    .map((usuario) => [usuario.correo, usuario.rol, usuario.cooperativaId, true]);
+  assert.deepEqual(filas.map((fila) => [fila.correo, fila.rol, fila.cooperativa_id, fila.activo]), esperados);
   assert.notEqual(filas[0]?.clave_hash, filas[1]?.clave_hash, 'cada hash tiene su propia sal');
+  assert.notEqual(filas[1]?.clave_hash, filas[2]?.clave_hash, 'cada hash tiene su propia sal');
 
   for (const fila of filas) {
     assert.ok(!fila.clave_hash.includes(CLAVE));

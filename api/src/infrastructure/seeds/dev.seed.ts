@@ -77,9 +77,9 @@ try {
   console.log(`Seed aplicado: ${COOPERATIVAS.length} cooperativas y ${PRODUCTOS.length} productos (los existentes no se modifican).`);
 
   if (claveUsuarios === undefined) {
-    console.log('Sin SEED_USUARIOS_CLAVE: no se crearon usuarios de cooperativas.');
+    console.log('Sin SEED_USUARIOS_CLAVE: no se crearon usuarios.');
   } else {
-    console.log(`Usuarios de cooperativas: ${usuariosCreados} creados de ${USUARIOS_SEED.length} (los existentes, incluida su contraseña, no se modifican).`);
+    console.log(`Usuarios del seed: ${usuariosCreados} creados de ${USUARIOS_SEED.length} (los existentes, incluida su contraseña, no se modifican).`);
   }
 } catch (error) {
   // Los errores de pg pueden incluir el usuario o el host: solo se informa su código.

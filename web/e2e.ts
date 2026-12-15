@@ -25,7 +25,7 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await base.crearCooperativa({ id, nombre: 'Altiplano' });
   await base.crearProducto({ id: producto, nombre: 'Miel', cooperativaId: id, precioCentavos: 375, stock: 1 });
   await base.pool.query(
-    'INSERT INTO usuarios (id, cooperativa_id, correo, clave_hash, creado_en, actualizado_en) VALUES ($1,$2,$3,$4,now(),now())',
+    'INSERT INTO usuarios (id, rol, cooperativa_id, correo, clave_hash, creado_en, actualizado_en) VALUES ($1,\'cooperativa\',$2,$3,$4,now(),now())',
     [randomUUID(), id, correo, await claves.hashear(clave)],
   );
   page.setDefaultTimeout(6000);

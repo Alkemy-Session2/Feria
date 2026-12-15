@@ -66,8 +66,8 @@ beforeEach(async () => {
 
 async function crearUsuario(id: string, cooperativaId: string, correo: string, claveHash = hashDeClave): Promise<void> {
   await base.pool.query(
-    `INSERT INTO usuarios (id, cooperativa_id, correo, clave_hash, creado_en, actualizado_en)
-     VALUES ($1, $2, $3, $4, $5, $5)`,
+    `INSERT INTO usuarios (id, rol, cooperativa_id, correo, clave_hash, creado_en, actualizado_en)
+     VALUES ($1, 'cooperativa', $2, $3, $4, $5, $5)`,
     [id, cooperativaId, correo, claveHash, T0],
   );
 }

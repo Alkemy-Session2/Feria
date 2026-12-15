@@ -280,8 +280,8 @@ beforeEach(async () => {
   await base.crearProducto({ id: CAFE, cooperativaId: VALLE_VERDE, nombre: 'Café de altura 500 g', precioCentavos: 2500, stock: 30 });
   await base.crearProducto({ id: 'b2c3d4e5-0002-4000-8000-000000000002', cooperativaId: VALLE_VERDE, nombre: 'Tejido de alpaca', precioCentavos: 15000, descuentoPb: 500, stock: 5 });
   await base.pool.query(
-    `INSERT INTO usuarios (id, cooperativa_id, correo, clave_hash, creado_en, actualizado_en)
-     VALUES ($1, $2, $3, $4, now(), now())`,
+    `INSERT INTO usuarios (id, rol, cooperativa_id, correo, clave_hash, creado_en, actualizado_en)
+     VALUES ($1, 'cooperativa', $2, $3, $4, now(), now())`,
     [U_ALTIPLANO, ALTIPLANO, CORREO_SEED, hashClaveSeed],
   );
   cookiePropia = await sesionDe(base, ALTIPLANO, new Date());
