@@ -1,17 +1,23 @@
-# Integración continua: verifica cada Pull Request dirigido a main con los scripts npm del proyecto.
-# Las acciones están fijadas por SHA; el comentario indica la versión de su etiqueta.
+# Integración continua: verifica cada Pull Request dirigido a main y cada push a main con los
+# scripts npm del proyecto. Las acciones están fijadas por SHA; el comentario indica la versión de su etiqueta.
 name: CI
 
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
+# Un grupo por Pull Request (número) o, en un push, por rama (refs/heads/main).
+# En un Pull Request, un commit nuevo cancela la ejecución anterior, que ya no importa.
+# En main no se cancela la ejecución en curso. Si llegan varios pushes mientras una corre, GitHub
+# mantiene solo la más reciente como pendiente y cancela las pendientes anteriores del mismo grupo.
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verificar:
@@ -63,6 +69,15 @@ jobs:
         run: npm run test:integration --workspace api
         env:
           # Solo la base de pruebas del servicio. DATABASE_URL no se define en el pipeline.
+          TEST_DATABASE_URL: postgres://feria_andina_ci:solo-para-ci@127.0.0.1:5432/feria_andina_test
+
+      - name: Instalar Chromium de Playwright
+        run: npm exec --workspace web -- playwright install --with-deps --only-shell chromium
+
+      # En serie con integración porque ambos recorridos limpian las tablas de prueba.
+      - name: Recorridos E2E de RF1 a RF5
+        run: npm run test:e2e --workspace web
+        env:
           TEST_DATABASE_URL: postgres://feria_andina_ci:solo-para-ci@127.0.0.1:5432/feria_andina_test
 
       - name: Build

@@ -1,0 +1,138 @@
+import { AppError } from '../../shared/errors/AppError.js';
+import type { ServicioClaves } from '../../shared/security/claves.js';
+import { generarTokenSesion, hashTokenSesion } from '../../shared/security/tokenSesion.js';
+import { DURACION_SESION_MS, sesionARespuesta, type SesionRespuesta } from './auth.model.js';
+import type { AuthRepository } from './auth.repository.js';
+import type { InicioSesionDto } from './auth.schemas.js';
+
+export interface AuthServiceDependencies {
+  readonly authRepository: AuthRepository;
+  readonly servicioClaves: ServicioClaves;
+  readonly now: () => Date;
+  readonly generateId: () => string;
+}
+
+/** Sesión recién creada. El token solo viaja en la cookie; nunca en el cuerpo ni en registros. */
+export interface SesionCreada {
+  readonly token: string;
+  readonly respuesta: SesionRespuesta;
+}
+
+export interface AuthService {
+  /** `tokenHashAnterior`: hash del token de la cookie que traía la petición, si era válido. */
+  iniciarSesion(dto: InicioSesionDto, tokenHashAnterior?: Buffer): Promise<SesionCreada>;
+  cerrarSesion(sesionId: string): Promise<void>;
+}
+
+/** Segundos enteros hasta `hasta`, redondeados hacia arriba y nunca menos de 1. */
+function segundosHasta(hasta: Date, ahora: Date): number {
+  return Math.max(1, Math.ceil((hasta.getTime() - ahora.getTime()) / 1000));
+}
+
+function bloqueado(hasta: Date, ahora: Date): AppError {
+  // Mismo código y mensaje que el límite por origen de conexión: no revela cuál se alcanzó.
+  return new AppError('TOO_MANY_REQUESTS', { retryAfterSegundos: segundosHasta(hasta, ahora) });
+}
+
+function esServicioOcupado(error: unknown): boolean {
+  return error instanceof AppError && error.code === 'SERVICE_BUSY';
+}
+
+/**
+ * Inicio y cierre de sesión. No conoce Express ni PostgreSQL.
+ *
+ * Inicio de sesión (D-08 y decisiones de RF1.5):
+ * 1. Reserva atómicamente un intento para el correo; con un bloqueo vigente, `429` sin evaluar.
+ * 2. Verifica la contraseña con scrypt, sin conexión abierta. Un correo inexistente pasa por la
+ *    derivación ficticia; un usuario inactivo o un hash almacenado inválido también se verifican.
+ * 3. Si scrypt responde `SERVICE_BUSY`, devuelve la reserva una sola vez y propaga el `503`.
+ * 4. Un fallo no escribe nada: ya quedó contado al reservar. Inexistente, inactivo, contraseña
+ *    incorrecta y hash inválido responden igual: `INVALID_CREDENTIALS`.
+ * 5. Un éxito crea la sesión y, si el ciclo sigue siendo el de la reserva, reinicia el contador. Si
+ *    el usuario dejó de existir, se desactivó o cambió su correo o contraseña durante scrypt, responde
+ *    `INVALID_CREDENTIALS` sin escribir nada (el intento queda contado).
+ */
+export function createAuthService(dependencies: AuthServiceDependencies): AuthService {
+  const { authRepository, servicioClaves, now, generateId } = dependencies;
+
+  return {
+    async iniciarSesion(dto, tokenHashAnterior) {
+      const reserva = await authRepository.reservarIntento(dto.correo, now(), generateId());
+
+      if (reserva.tipo === 'bloqueado') {
+        throw bloqueado(reserva.hasta, now());
+      }
+
+      // Una reserva se devuelve como máximo una vez dentro de este flujo.
+      let devuelta = false;
+      const devolver = async (): Promise<void> => {
+        if (!devuelta) {
+          devuelta = true;
+          await authRepository.devolverIntento(dto.correo, reserva.ciclo, now());
+        }
+      };
+
+      const usuario = await authRepository.buscarUsuarioPorCorreo(dto.correo);
+      let resultado: Awaited<ReturnType<ServicioClaves['verificar']>>;
+
+      try {
+        resultado = usuario === undefined
+          ? await servicioClaves.verificarSinUsuario(dto.clave)
+          : await servicioClaves.verificar(dto.clave, usuario.claveHash);
+      } catch (error) {
+        if (esServicioOcupado(error)) {
+          await devolver();
+        }
+
+        throw error;
+      }
+
+      if (resultado === 'hash_almacenado_invalido') {
+        // Solo el código: nunca el correo ni el valor almacenado.
+        console.error({ code: 'STORED_PASSWORD_HASH_INVALID' });
+      }
+
+      if (usuario === undefined || !usuario.activo || resultado !== 'valida') {
+        throw new AppError('INVALID_CREDENTIALS');
+      }
+
+      const token = generarTokenSesion();
+      const ahora = now();
+      const completado = await authRepository.completarInicioSesion({
+        correo: dto.correo,
+        ciclo: reserva.ciclo,
+        cicloNuevo: generateId(),
+        ahora,
+        usuarioId: usuario.id,
+        claveHash: usuario.claveHash,
+        sesionId: generateId(),
+        tokenHash: hashTokenSesion(token),
+        expiraEn: new Date(ahora.getTime() + DURACION_SESION_MS),
+        ...(tokenHashAnterior === undefined ? {} : { tokenHashAnterior }),
+      });
+
+      if (completado.tipo === 'bloqueado') {
+        throw bloqueado(completado.hasta, ahora);
+      }
+
+      if (completado.tipo === 'usuario_no_vigente') {
+        // Misma respuesta que cualquier credencial inválida: no revela el motivo.
+        throw new AppError('INVALID_CREDENTIALS');
+      }
+
+      return {
+        token,
+        respuesta: sesionARespuesta({
+          usuarioId: usuario.id,
+          correo: usuario.correo,
+          cooperativaId: usuario.cooperativaId,
+          cooperativaNombre: usuario.cooperativaNombre,
+        }),
+      };
+    },
+
+    async cerrarSesion(sesionId) {
+      await authRepository.eliminarSesion(sesionId);
+    },
+  };
+}

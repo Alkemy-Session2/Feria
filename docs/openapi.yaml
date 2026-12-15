@@ -1,28 +1,45 @@
 openapi: 3.1.0
 info:
   title: Feria Andina API
-  version: 0.1.0
-  summary: API local de pedidos y catálogo de productos de Feria Andina.
+  version: 0.2.0
+  summary: API local de pedidos, catálogo de productos y sesiones de cooperativas de Feria Andina.
   description: |
     API REST en JSON (UTF-8) para crear y consultar pedidos de una cooperativa y consultar el catálogo.
 
     Seguridad y alcance:
 
-    * Sin autenticación ni autorización: cualquiera que alcance el servidor puede consultar y modificar
-      pedidos. El servidor escucha solo en `127.0.0.1` y debe mantenerse en el entorno local.
+    * Sesión en cookie para productos propios y para consultar o cambiar pedidos. La cooperativa
+      procede solo de la sesión. Una cooperativa inactiva puede leer su catálogo y gestionar pedidos,
+      pero no escribir productos. Las rutas privadas usan Cache-Control: no-store tras autenticar.
+      Catálogo, cooperativas activas y creación de pedidos son públicos. Escucha en 127.0.0.1.
     * Toda petición debe llevar exactamente un encabezado `Host` igual a `localhost` (sin distinguir
       mayúsculas), `127.0.0.1` o `[::1]`, con un puerto opcional de 1 a 65535 sin ceros a la izquierda.
       Si no, responde `421 HOST_NOT_ALLOWED` antes de cualquier otra validación. Mitiga el DNS
       rebinding; no reemplaza la autenticación.
+    * Protección contra CSRF: toda petición con un método distinto de `GET`, `HEAD` y `OPTIONS` se evalúa
+      después del `Host` y antes de leer el cuerpo. Si lleva `Origin`, debe aparecer una sola vez y ser
+      idéntico, carácter por carácter, a un origen permitido (por defecto `http://localhost:5173` y
+      `http://127.0.0.1:5173`; se configura con `ORIGENES_PERMITIDOS`). Sin `Origin` se acepta, salvo que
+      `Sec-Fetch-Site` esté presente con un valor distinto de `same-origin` o `none`. Si no, responde
+      `403 ORIGIN_NOT_ALLOWED`. No se usan `Referer` ni `X-Forwarded-*`, y la API no responde CORS.
+    * Límite por origen de conexión en `POST /api/pedidos`: por defecto 20 peticiones cada 15 minutos por
+      dirección de la conexión (configurable con `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_PEDIDOS_VENTANA_MINUTOS`
+      y `LIMITE_PEDIDOS_CAPACIDAD`). Cuenta toda petición que pasa `Host` y `Origin`, con éxito o con
+      error, antes de leer el cuerpo. Al superarlo responde `429 TOO_MANY_REQUESTS` con `Retry-After`.
+      No usa `X-Forwarded-For` ni otras cabeceras de IP. El estado vive en memoria: se pierde al reiniciar
+      y no se comparte entre instancias; en local todas las peticiones llegan desde la misma dirección.
+      `POST /api/auth/sesion` tiene su propio límite, independiente (`LIMITE_SESION_*`, mismos valores
+      predeterminados).
 
     Convenciones:
 
-    * Éxito: `{ "data": ... }`; el catálogo agrega `paginacion`.
+    * Éxito: `{ "data": ... }`; los listados paginados agregan `paginacion`.
     * Error: `{ "code", "message", "details"? }`. `details` solo aparece en `VALIDATION_ERROR` y nunca
       repite el valor recibido.
     * Importes: enteros seguros en centavos de ARS. Descuentos: enteros en puntos básicos (0 a 10000).
     * Fechas: ISO 8601 en UTC.
-    * Una ruta o un método no definidos responden `404 ROUTE_NOT_FOUND`.
+    * Una ruta o un método no definidos responden `404 ROUTE_NOT_FOUND`. Si el método no es `GET`, `HEAD`
+      ni `OPTIONS`, antes se valida `Origin`: con un origen no permitido, la respuesta es `403`.
 
     Enrutamiento (comportamiento de Express 5, que se mantiene a propósito):
 
@@ -34,10 +51,10 @@ info:
       sin cuerpo.
     * `OPTIONS` sobre una ruta existente responde `200` con el encabezado `Allow` y la misma lista como
       texto plano, sin ejecutar el manejador: no valida `{id}` ni consulta datos.
-    * Los datos del comprador se guardan, pero ningún endpoint los devuelve.
+    * Solo el detalle del pedido devuelve el comprador a su cooperativa.
 
-    Contratos de referencia: `docs/modulo2/api-pedidos.md`, `docs/implementacion-pedidos.md` y
-    `docs/modulo5/api-productos.md`.
+    Contratos de referencia: `docs/modulo2/api-pedidos.md`, `docs/implementacion-pedidos.md`,
+    `docs/modulo5/api-productos.md` y `docs/mvp/diseno-autenticacion.md`.
   license:
     name: Privado
 servers:
@@ -46,10 +63,12 @@ servers:
   - url: http://localhost:3000
     description: Desarrollo local, por nombre.
 tags:
+  - name: autenticacion
+    description: Inicio, consulta y cierre de la sesión de un usuario de cooperativa.
   - name: pedidos
     description: Creación, consulta y cambio de estado de pedidos.
   - name: productos
-    description: Consulta del catálogo.
+    description: Catálogo, cooperativas y gestión de productos.
 paths:
   /api/productos:
     get:
@@ -136,20 +155,379 @@ paths:
           $ref: '#/components/responses/OpcionesGetHead'
         '421':
           $ref: '#/components/responses/HostNoPermitido'
+  /api/cooperativas:
+    get:
+      tags:
+        - productos
+      operationId: listarCooperativas
+      summary: Lista las cooperativas activas.
+      description: Consulta pública sin parámetros. Orden por nombre e ID, incluso sin artículos.
+      security: []
+      responses:
+        "200":
+          description: Lista las cooperativas activas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cooperativas"
+              example:
+                data:
+                  - id: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+                    nombre: Cooperativa Altiplano
+        "400":
+          $ref: "#/components/responses/ErrorDeValidacion"
+        "421":
+          $ref: "#/components/responses/HostNoPermitido"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+    head:
+      tags:
+        - productos
+      operationId: encabezadosCooperativas
+      summary: Lista las cooperativas activas. Sin cuerpo.
+      description: Consulta pública sin parámetros. Orden por nombre e ID, incluso sin artículos.
+      security: []
+      responses:
+        "200":
+          $ref: "#/components/responses/SinCuerpo"
+        "400":
+          $ref: "#/components/responses/SinCuerpo"
+        "421":
+          $ref: "#/components/responses/SinCuerpo"
+        "500":
+          $ref: "#/components/responses/SinCuerpo"
+    options:
+      tags:
+        - productos
+      operationId: opcionesCooperativas
+      summary: Métodos disponibles.
+      responses:
+        "200":
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: GET, HEAD
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: GET, HEAD
+        "421":
+          $ref: "#/components/responses/HostNoPermitido"
+  /api/cooperativa/productos:
+    get:
+      tags:
+        - productos
+      operationId: listarProductosPropios
+      summary: Lista los productos propios.
+      description: Incluye inactivos y agotados, incluso si la cooperativa está inactiva. Orden por nombre
+        e ID. Solo admite limite y desplazamiento. Stock exacto y precios en centavos de ARS.
+      security:
+        - cookieSesion: []
+      parameters:
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Lista los productos propios.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductosPropios"
+              example:
+                data:
+                  - id: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
+                    nombre: Quinua real 1 kg
+                    precioCentavos: 1999
+                    descuentoPb: 1500
+                    stock: 50
+                    activo: true
+                    version: 1
+                paginacion:
+                  limite: 20
+                  desplazamiento: 0
+                  siguienteDesplazamiento: null
+        "400":
+          $ref: "#/components/responses/ErrorDeValidacion"
+        "401":
+          $ref: "#/components/responses/AutenticacionRequerida"
+        "421":
+          $ref: "#/components/responses/HostNoPermitido"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+    head:
+      tags:
+        - productos
+      operationId: encabezadosProductosPropios
+      summary: Lista los productos propios. Sin cuerpo.
+      description: Incluye inactivos y agotados, incluso si la cooperativa está inactiva. Orden por nombre
+        e ID. Solo admite limite y desplazamiento. Stock exacto y precios en centavos de ARS.
+      security:
+        - cookieSesion: []
+      parameters:
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          $ref: "#/components/responses/SinCuerpo"
+        "400":
+          $ref: "#/components/responses/SinCuerpo"
+        "401":
+          $ref: "#/components/responses/SinCuerpo"
+        "421":
+          $ref: "#/components/responses/SinCuerpo"
+        "500":
+          $ref: "#/components/responses/SinCuerpo"
+    post:
+      tags:
+        - productos
+      operationId: crearProducto
+      summary: Crea un producto propio.
+      security:
+        - cookieSesion: []
+      description: Versión inicial 1. Por defecto activo y sin descuento. Solo cooperativas activas. Stock
+        absoluto hasta 1000000000. JSON UTF-8 sin compresión, hasta 102400 bytes. La cooperativa se
+        obtiene de la sesión.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AltaProducto"
+            examples:
+              ejemplo:
+                value:
+                  nombre: Quinua real 1 kg
+                  precioCentavos: 1999
+                  stock: 50
+                  descuentoPb: 1500
+                  activo: true
+      responses:
+        "201":
+          description: Producto guardado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaProducto"
+              example:
+                data:
+                  id: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
+                  nombre: Quinua real 1 kg
+                  precioCentavos: 1999
+                  descuentoPb: 1500
+                  stock: 50
+                  activo: true
+                  version: 1
+        "400":
+          $ref: "#/components/responses/ErrorDeCuerpo"
+        "401":
+          $ref: "#/components/responses/AutenticacionRequerida"
+        "403":
+          $ref: "#/components/responses/OrigenNoPermitido"
+        "409":
+          $ref: "#/components/responses/NombreRepetido"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "415":
+          $ref: "#/components/responses/TipoDeContenidoNoAdmitido"
+        "421":
+          $ref: "#/components/responses/HostNoPermitido"
+        "422":
+          $ref: "#/components/responses/CooperativaInactiva"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+    options:
+      tags:
+        - productos
+      operationId: opcionesProductosPropios
+      summary: Métodos disponibles.
+      responses:
+        "200":
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: GET, HEAD, POST
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: GET, HEAD, POST
+        "421":
+          $ref: "#/components/responses/HostNoPermitido"
+  /api/cooperativa/productos/{id}:
+    patch:
+      tags:
+        - productos
+      operationId: editarProducto
+      summary: Edita un producto propio.
+      security:
+        - cookieSesion: []
+      description: Enviar la versión leída y al menos un cambio. activo=false da de baja sin borrar. Cada
+        edición, venta o reposición incrementa la versión. Solo cooperativas activas. Stock absoluto
+        hasta 1000000000. JSON UTF-8 sin compresión, hasta 102400 bytes. La cooperativa se obtiene de
+        la sesión.
+      parameters:
+        - $ref: "#/components/parameters/ProductoId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EdicionProducto"
+            examples:
+              ejemplo:
+                value:
+                  version: 1
+                  activo: false
+      responses:
+        "200":
+          description: Producto guardado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RespuestaProducto"
+              example:
+                data:
+                  id: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
+                  nombre: Quinua real 1 kg
+                  precioCentavos: 1999
+                  descuentoPb: 1500
+                  stock: 50
+                  activo: false
+                  version: 2
+        "400":
+          $ref: "#/components/responses/ErrorDeCuerpo"
+        "401":
+          $ref: "#/components/responses/AutenticacionRequerida"
+        "403":
+          $ref: "#/components/responses/OrigenNoPermitido"
+        "404":
+          $ref: "#/components/responses/ProductoNoEncontrado"
+        "409":
+          $ref: "#/components/responses/ConflictoProducto"
+        "413":
+          $ref: "#/components/responses/CuerpoDemasiadoGrande"
+        "415":
+          $ref: "#/components/responses/TipoDeContenidoNoAdmitido"
+        "421":
+          $ref: "#/components/responses/HostNoPermitido"
+        "422":
+          $ref: "#/components/responses/CooperativaInactiva"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+    options:
+      tags:
+        - productos
+      operationId: opcionesProducto
+      summary: Métodos disponibles.
+      parameters:
+        - $ref: "#/components/parameters/IdSinValidar"
+      responses:
+        "200":
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: PATCH
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: PATCH
+        "400":
+          $ref: "#/components/responses/ErrorDeValidacion"
+        "421":
+          $ref: "#/components/responses/HostNoPermitido"
   /api/pedidos:
+    get:
+      tags:
+        - pedidos
+      operationId: listarPedidosPropios
+      summary: Lista resúmenes de pedidos propios.
+      description: Orden por creadoEn descendente e ID ascendente. Sin líneas ni comprador. Se rechazan
+        filtros desconocidos o repetidos.
+      security:
+        - cookieSesion: []
+      parameters:
+        - name: estado
+          in: query
+          schema:
+            $ref: "#/components/schemas/EstadoPedido"
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Lista resúmenes de pedidos propios.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PedidosPropios"
+              example:
+                data:
+                  - id: c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
+                    estado: pendiente
+                    totalCentavos: 5592
+                    moneda: ARS
+                    cantidadLineas: 2
+                    creadoEn: 2026-12-09T19:30:00.000Z
+                    actualizadoEn: 2026-12-09T19:30:00.000Z
+                paginacion:
+                  limite: 20
+                  desplazamiento: 0
+                  siguienteDesplazamiento: null
+        "400":
+          $ref: "#/components/responses/ErrorDeValidacion"
+        "401":
+          $ref: "#/components/responses/AutenticacionRequerida"
+        "421":
+          $ref: "#/components/responses/HostNoPermitido"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+    head:
+      tags:
+        - pedidos
+      operationId: encabezadosPedidosPropios
+      summary: Lista resúmenes de pedidos propios. Sin cuerpo.
+      description: Orden por creadoEn descendente e ID ascendente. Sin líneas ni comprador. Se rechazan
+        filtros desconocidos o repetidos.
+      security:
+        - cookieSesion: []
+      parameters:
+        - name: estado
+          in: query
+          schema:
+            $ref: "#/components/schemas/EstadoPedido"
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          $ref: "#/components/responses/SinCuerpo"
+        "400":
+          $ref: "#/components/responses/SinCuerpo"
+        "401":
+          $ref: "#/components/responses/SinCuerpo"
+        "421":
+          $ref: "#/components/responses/SinCuerpo"
+        "500":
+          $ref: "#/components/responses/SinCuerpo"
     post:
       tags: [pedidos]
       operationId: crearPedido
       summary: Crea un pedido pendiente y descuenta el stock.
       description: |
         Crea un pedido de una única cooperativa en estado `pendiente`. El servidor copia en cada línea el
-        nombre, el precio y el descuento vigentes del producto, calcula el total y descuenta el stock, todo
+        nombre, el precio y el descuento vigentes del producto, calcula el total y descuenta stock e incrementa la versión de cada producto, todo
         en una transacción.
 
         Total: cada línea vale `precioUnitarioCentavos × cantidad × (10000 − descuentoPb)` diezmilésimos de
         centavo; la suma se divide por 10000 y se redondea una sola vez, con la mitad hacia arriba.
 
-        Orden de las validaciones: `Content-Type` (`415`), tamaño, codificación y sintaxis del cuerpo
+        Orden de las validaciones: `Origin` (`403`), límite por origen de conexión (`429`), `Content-Type` (`415`), tamaño, codificación y sintaxis del cuerpo
         (`413`, `415`, `400 INVALID_JSON`), estructura (`400 VALIDATION_ERROR`, con todos los problemas
         juntos) y reglas de negocio, que se detienen en la primera que falla: `DUPLICATE_PRODUCT`,
         `COOPERATIVE_UNAVAILABLE`, `PRODUCT_UNAVAILABLE`, `PRODUCT_COOPERATIVE_MISMATCH`,
@@ -195,6 +573,8 @@ paths:
                   $ref: '#/components/examples/PedidoPendiente'
         '400':
           $ref: '#/components/responses/ErrorDeCuerpo'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitido'
         '409':
           $ref: '#/components/responses/StockInsuficiente'
         '413':
@@ -205,6 +585,8 @@ paths:
           $ref: '#/components/responses/HostNoPermitido'
         '422':
           $ref: '#/components/responses/ReglaDeNegocioIncumplida'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudes'
         '500':
           $ref: '#/components/responses/ErrorInterno'
     options:
@@ -218,19 +600,21 @@ paths:
             Allow:
               schema:
                 type: string
-                const: POST
+                const: GET, HEAD, POST
           content:
             text/plain:
               schema:
                 type: string
-                const: POST
+                const: GET, HEAD, POST
         '421':
           $ref: '#/components/responses/HostNoPermitido'
   /api/pedidos/{id}:
     get:
+      security:
+        - cookieSesion: []
       tags: [pedidos]
       operationId: obtenerPedido
-      summary: Consulta un pedido por su identificador.
+      summary: Consulta un pedido propio con comprador. Un pedido ajeno responde 404.
       parameters:
         - $ref: '#/components/parameters/PedidoId'
       responses:
@@ -239,12 +623,14 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RespuestaPedido'
+                $ref: '#/components/schemas/DetallePedido'
               examples:
                 pendiente:
-                  $ref: '#/components/examples/PedidoPendiente'
+                  $ref: '#/components/examples/PedidoConComprador'
         '400':
           $ref: '#/components/responses/ErrorDeValidacion'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
         '404':
           $ref: '#/components/responses/PedidoNoEncontrado'
         '421':
@@ -252,6 +638,8 @@ paths:
         '500':
           $ref: '#/components/responses/ErrorInterno'
     head:
+      security:
+        - cookieSesion: []
       tags: [pedidos]
       operationId: obtenerPedidoEncabezados
       summary: Igual que GET /api/pedidos/{id}, sin cuerpo.
@@ -264,6 +652,8 @@ paths:
         '200':
           $ref: '#/components/responses/SinCuerpo'
         '400':
+          $ref: '#/components/responses/SinCuerpo'
+        '401':
           $ref: '#/components/responses/SinCuerpo'
         '404':
           $ref: '#/components/responses/SinCuerpo'
@@ -287,6 +677,8 @@ paths:
           $ref: '#/components/responses/HostNoPermitido'
   /api/pedidos/{id}/estado:
     patch:
+      security:
+        - cookieSesion: []
       tags: [pedidos]
       operationId: cambiarEstadoPedido
       summary: Cambia el estado de un pedido.
@@ -294,7 +686,7 @@ paths:
         Transiciones permitidas: `pendiente → confirmado`, `pendiente → cancelado`,
         `confirmado → entregado` y `confirmado → cancelado`. `entregado` y `cancelado` son finales; pedir
         el mismo estado actual tampoco está permitido. Solo cambian `estado` y `actualizadoEn`. Cancelar
-        repone el stock de todas las líneas en la misma transacción.
+        repone stock e incrementa versiones en la misma transacción. Un pedido ajeno responde 404.
 
         Se valida primero `id` y después el cuerpo: si ambos son inválidos, solo se informa `id`.
       parameters:
@@ -321,6 +713,10 @@ paths:
                 $ref: '#/components/schemas/RespuestaPedido'
         '400':
           $ref: '#/components/responses/ErrorDeCuerpo'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitido'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
         '404':
           $ref: '#/components/responses/PedidoNoEncontrado'
         '409':
@@ -357,8 +753,219 @@ paths:
           $ref: '#/components/responses/ErrorDeValidacion'
         '421':
           $ref: '#/components/responses/HostNoPermitido'
+  /api/auth/sesion:
+    post:
+      tags: [autenticacion]
+      operationId: iniciarSesion
+      summary: Inicia la sesión de un usuario de cooperativa.
+      security: []
+      description: |
+        Verifica el correo y la contraseña y, si son correctos, crea una sesión de 8 horas de duración
+        absoluta, sin renovación, y la entrega solo en la cookie `Set-Cookie`. El cuerpo nunca contiene el
+        token. Si la petición traía una cookie de sesión válida, esa sesión se descarta. Las sesiones
+        vencidas del usuario se borran.
+
+        Orden de las validaciones: `Host` (`421`), `Origin` (`403`), límite por origen de conexión
+        (`429`, `LIMITE_SESION_*`), `Content-Type` (`415`), tamaño, codificación y sintaxis del cuerpo
+        (`413`, `415`, `400 INVALID_JSON`), estructura (`400 VALIDATION_ERROR`), bloqueo por correo
+        (`429`), capacidad de verificación (`503`) y credenciales (`401`).
+
+        * El correo solo se pasa a minúsculas; no se recortan espacios (un espacio da `400`).
+        * Correo inexistente, contraseña incorrecta, usuario inactivo o hash almacenado inválido responden
+          igual: `401 INVALID_CREDENTIALS`, y cuentan como un intento fallido del correo. Un correo
+          inexistente pasa por una derivación ficticia de scrypt. No se afirma que los tiempos sean
+          indistinguibles: no hay mediciones que lo respalden.
+        * Una cooperativa inactiva no impide iniciar sesión (D-02).
+        * Después de verificar la contraseña, al crear la sesión se vuelve a comprobar que el usuario
+          exista, siga activo y conserve el correo y el hash verificados. Si algún dato cambió, responde
+          `401 INVALID_CREDENTIALS` sin crear sesión, sin reiniciar el contador, sin descartar la sesión
+          de la cookie previa y sin `Set-Cookie`.
+        * Bloqueo por correo, persistente en PostgreSQL e independiente del límite por conexión: cada
+          intento evaluado reserva un lugar antes de verificar la contraseña. La 5.ª reserva del ciclo
+          bloquea el correo 15 minutos; mientras dura, responde `429` con `Retry-After` hasta el final del
+          bloqueo, sin evaluar la contraseña. Un inicio de sesión correcto reinicia el contador. El `429`
+          tiene el mismo código y mensaje que el límite por conexión.
+        * `503 SERVICE_BUSY` con `Retry-After: 1` si la verificación de contraseñas está saturada; ese
+          intento no cuenta.
+        * Todas las respuestas que genera la API en el segmento `/api/auth`, también los errores
+          (incluidos `421` y `403`), llevan `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        description: |
+          JSON de hasta 102 400 bytes, sin compresión, con `Content-Type: application/json`. Solo admite
+          `correo` y `clave`.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InicioSesion'
+            examples:
+              usuarioDelSeed:
+                summary: Usuario de desarrollo creado por `db:seed` (contraseña ficticia).
+                value:
+                  correo: altiplano@example.test
+                  clave: clave-de-ejemplo-ficticia
+      responses:
+        '201':
+          description: Sesión creada. El token viaja solo en `Set-Cookie`.
+          headers:
+            Set-Cookie:
+              description: |
+                Cookie de sesión. Con `SESION_COOKIE_SEGURA=true` (predeterminado):
+                `__Host-feria_sesion=<token>; Path=/; Max-Age=28800; HttpOnly; SameSite=Strict; Secure`.
+                Solo en desarrollo (`SESION_COOKIE_SEGURA=false` con `NODE_ENV=development`) se llama
+                `feria_sesion` y no lleva `Secure`. El token son 43 caracteres base64url (32 bytes).
+              schema:
+                type: string
+                pattern: '^(__Host-feria_sesion=[A-Za-z0-9_-]{43}; Path=/; Max-Age=28800; HttpOnly; SameSite=Strict; Secure|feria_sesion=[A-Za-z0-9_-]{43}; Path=/; Max-Age=28800; HttpOnly; SameSite=Strict)$'
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaSesion'
+              examples:
+                sesion:
+                  $ref: '#/components/examples/SesionAltiplano'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpoSesion'
+        '401':
+          $ref: '#/components/responses/CredencialesInvalidas'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitidoSesion'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrandeSesion'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitidoSesion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudesSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+        '503':
+          $ref: '#/components/responses/ServicioOcupado'
+    get:
+      tags: [autenticacion]
+      operationId: consultarSesion
+      summary: Devuelve el usuario y la cooperativa de la sesión actual.
+      security:
+        - cookieSesion: []
+      description: |
+        Lee solo la cookie de sesión configurada. Una cookie ausente, vacía, con formato inválido o
+        repetida, un token desconocido, una sesión vencida o un usuario inactivo responden `401`; la
+        sesión vencida o del usuario inactivo se borra. No renueva la sesión ni emite `Set-Cookie`.
+      responses:
+        '200':
+          description: Sesión vigente.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaSesion'
+              examples:
+                sesion:
+                  $ref: '#/components/examples/SesionAltiplano'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+    head:
+      tags: [autenticacion]
+      operationId: consultarSesionSinCuerpo
+      summary: Igual que GET /api/auth/sesion, sin cuerpo.
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpoSesion'
+        '401':
+          $ref: '#/components/responses/SinCuerpoSesion'
+        '421':
+          $ref: '#/components/responses/SinCuerpoSesion'
+        '500':
+          $ref: '#/components/responses/SinCuerpoSesion'
+    delete:
+      tags: [autenticacion]
+      operationId: cerrarSesion
+      summary: Cierra la sesión actual.
+      security:
+        - cookieSesion: []
+      description: |
+        Protegido contra CSRF por `Origin` (`403` antes de consultar la sesión). Borra solo la sesión de la
+        cookie y responde con la cookie vencida. Sin una sesión válida responde `401`, sin `Set-Cookie`.
+        El token cerrado no vuelve a servir.
+      responses:
+        '204':
+          description: Sesión cerrada.
+          headers:
+            Set-Cookie:
+              description: Cookie vencida, con los mismos atributos, valor vacío y `Max-Age=0`.
+              schema:
+                type: string
+                pattern: '^(__Host-feria_sesion=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict; Secure|feria_sesion=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict)$'
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitidoSesion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+    options:
+      tags: [autenticacion]
+      operationId: opcionesSesion
+      summary: Métodos admitidos por /api/auth/sesion.
+      responses:
+        '200':
+          description: Lista de métodos admitidos, en `Allow` y como texto plano.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: DELETE, GET, HEAD, POST
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: DELETE, GET, HEAD, POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
 components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: __Host-feria_sesion
+      description: |
+        Token opaco de sesión (32 bytes en base64url) emitido por `POST /api/auth/sesion`. La base guarda
+        solo su SHA-256. Solo en desarrollo, con `SESION_COOKIE_SEGURA=false` y `NODE_ENV=development`,
+        la cookie se llama `feria_sesion`. Una cookie repetida o ambigua invalida la sesión de la petición.
+        Se admiten espacios y tabulaciones entre cookies, pero se rechazan antes de `=` y en los
+        extremos del valor recibido por la aplicación.
   parameters:
+    ProductoId:
+      name: id
+      in: path
+      required: true
+      description: UUID del producto.
+      schema:
+        $ref: "#/components/schemas/Uuid"
     PedidoId:
       name: id
       in: path
@@ -453,7 +1060,7 @@ components:
           $ref: '#/components/schemas/Uuid'
         comprador:
           type: object
-          description: Datos personales del comprador. Se guardan, pero no se devuelven.
+          description: Datos personales del comprador. Solo se devuelven en el detalle privado.
           additionalProperties: false
           required: [nombre, contacto]
           properties:
@@ -593,24 +1200,271 @@ components:
             $ref: '#/components/schemas/ProductoCatalogo'
         paginacion:
           $ref: '#/components/schemas/Paginacion'
+    CooperativaPublica:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidRespuesta"
+        nombre:
+          $ref: "#/components/schemas/Texto"
+    Cooperativas:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CooperativaPublica"
+    AltaProducto:
+      type: object
+      additionalProperties: false
+      required:
+        - nombre
+        - precioCentavos
+        - stock
+      properties:
+        nombre:
+          $ref: "#/components/schemas/Texto"
+        precioCentavos:
+          $ref: "#/components/schemas/EnteroSeguroPositivo"
+        descuentoPb:
+          $ref: "#/components/schemas/DescuentoPb"
+          default: 0
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+        activo:
+          type: boolean
+          default: true
+    EdicionProducto:
+      type: object
+      additionalProperties: false
+      required:
+        - version
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        nombre:
+          $ref: "#/components/schemas/Texto"
+        precioCentavos:
+          $ref: "#/components/schemas/EnteroSeguroPositivo"
+        descuentoPb:
+          $ref: "#/components/schemas/DescuentoPb"
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+        activo:
+          type: boolean
+      minProperties: 2
+    ProductoPropio:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - nombre
+        - precioCentavos
+        - descuentoPb
+        - stock
+        - activo
+        - version
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidRespuesta"
+        nombre:
+          $ref: "#/components/schemas/Texto"
+        precioCentavos:
+          $ref: "#/components/schemas/EnteroSeguroPositivo"
+        descuentoPb:
+          $ref: "#/components/schemas/DescuentoPb"
+        stock:
+          $ref: "#/components/schemas/EnteroSeguroNoNegativo"
+        activo:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+    RespuestaProducto:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+      properties:
+        data:
+          $ref: "#/components/schemas/ProductoPropio"
+    ProductosPropios:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - paginacion
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductoPropio"
+        paginacion:
+          $ref: "#/components/schemas/Paginacion"
+    ResumenPedido:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - estado
+        - totalCentavos
+        - moneda
+        - cantidadLineas
+        - creadoEn
+        - actualizadoEn
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidRespuesta"
+        estado:
+          $ref: "#/components/schemas/EstadoPedido"
+        totalCentavos:
+          $ref: "#/components/schemas/EnteroSeguroNoNegativo"
+        moneda:
+          $ref: "#/components/schemas/Moneda"
+        cantidadLineas:
+          $ref: "#/components/schemas/EnteroSeguroPositivo"
+        creadoEn:
+          type: string
+          format: date-time
+        actualizadoEn:
+          type: string
+          format: date-time
+    PedidosPropios:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - paginacion
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResumenPedido"
+        paginacion:
+          $ref: "#/components/schemas/Paginacion"
+    DetallePedido:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - cooperativaId
+            - estado
+            - lineas
+            - totalCentavos
+            - moneda
+            - creadoEn
+            - actualizadoEn
+            - comprador
+          properties:
+            id:
+              $ref: "#/components/schemas/Pedido/properties/id"
+            cooperativaId:
+              $ref: "#/components/schemas/Pedido/properties/cooperativaId"
+            estado:
+              $ref: "#/components/schemas/Pedido/properties/estado"
+            lineas:
+              $ref: "#/components/schemas/Pedido/properties/lineas"
+            totalCentavos:
+              $ref: "#/components/schemas/Pedido/properties/totalCentavos"
+            moneda:
+              $ref: "#/components/schemas/Pedido/properties/moneda"
+            creadoEn:
+              $ref: "#/components/schemas/Pedido/properties/creadoEn"
+            actualizadoEn:
+              $ref: "#/components/schemas/Pedido/properties/actualizadoEn"
+            comprador:
+              $ref: "#/components/schemas/CrearPedido/properties/comprador"
     CodigoError:
       type: string
       enum:
         - INVALID_JSON
         - VALIDATION_ERROR
+        - PRODUCT_NAME_CONFLICT
+        - PRODUCT_NOT_FOUND
+        - PRODUCT_VERSION_CONFLICT
         - ORDER_NOT_FOUND
         - ROUTE_NOT_FOUND
         - INVALID_STATE_TRANSITION
         - INSUFFICIENT_STOCK
         - PAYLOAD_TOO_LARGE
         - UNSUPPORTED_MEDIA_TYPE
+        - AUTHENTICATION_REQUIRED
+        - INVALID_CREDENTIALS
         - HOST_NOT_ALLOWED
+        - ORIGIN_NOT_ALLOWED
         - COOPERATIVE_UNAVAILABLE
         - PRODUCT_UNAVAILABLE
         - PRODUCT_COOPERATIVE_MISMATCH
         - DUPLICATE_PRODUCT
         - AMOUNT_OUT_OF_RANGE
+        - TOO_MANY_REQUESTS
+        - SERVICE_BUSY
         - INTERNAL_ERROR
+    InicioSesion:
+      type: object
+      additionalProperties: false
+      required: [correo, clave]
+      properties:
+        correo:
+          type: string
+          description: |
+            Correo del usuario; se pasa a minúsculas antes de buscarlo. Sin recortar espacios.
+          format: email
+          minLength: 3
+          maxLength: 254
+        clave:
+          type: string
+          description: Contraseña, de 12 a 128 puntos de código Unicode. No se recorta ni se repite en los errores.
+          minLength: 12
+          maxLength: 128
+    RespuestaSesion:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [usuario, cooperativa]
+          properties:
+            usuario:
+              type: object
+              additionalProperties: false
+              required: [id, correo]
+              properties:
+                id:
+                  $ref: '#/components/schemas/UuidRespuesta'
+                correo:
+                  type: string
+            cooperativa:
+              type: object
+              additionalProperties: false
+              required: [id, nombre]
+              properties:
+                id:
+                  $ref: '#/components/schemas/UuidRespuesta'
+                nombre:
+                  type: string
     DetalleError:
       type: object
       additionalProperties: false
@@ -719,8 +1573,68 @@ components:
                 details:
                   - field: lineas[0].cantidad
                     message: Debe ser un entero mayor que 0.
+    ProductoNoEncontrado:
+      description: Producto inexistente o ajeno.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ErrorSinDetalles"
+              - properties:
+                  code:
+                    const: PRODUCT_NOT_FOUND
+          example:
+            code: PRODUCT_NOT_FOUND
+            message: No existe un producto con ese identificador.
+    NombreRepetido:
+      description: Nombre ocupado en la misma cooperativa.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ErrorSinDetalles"
+              - properties:
+                  code:
+                    const: PRODUCT_NAME_CONFLICT
+          example:
+            code: PRODUCT_NAME_CONFLICT
+            message: La cooperativa ya tiene un producto con ese nombre.
+    CooperativaInactiva:
+      description: No se permite editar el catálogo de una cooperativa inactiva.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ErrorSinDetalles"
+              - properties:
+                  code:
+                    const: COOPERATIVE_UNAVAILABLE
+          example:
+            code: COOPERATIVE_UNAVAILABLE
+            message: La cooperativa no existe o no está activa.
+    ConflictoProducto:
+      description: Nombre ocupado o versión obsoleta. Recargar antes de reintentar.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ErrorSinDetalles"
+              - properties:
+                  code:
+                    enum:
+                      - PRODUCT_NAME_CONFLICT
+                      - PRODUCT_VERSION_CONFLICT
+          examples:
+            version:
+              value:
+                code: PRODUCT_VERSION_CONFLICT
+                message: El producto cambió desde la última consulta. Volvé a cargarlo.
+            nombre:
+              value:
+                code: PRODUCT_NAME_CONFLICT
+                message: La cooperativa ya tiene un producto con ese nombre.
     PedidoNoEncontrado:
-      description: '`ORDER_NOT_FOUND`: no existe un pedido con ese `id`.'
+      description: '`ORDER_NOT_FOUND`: pedido inexistente o de otra cooperativa.'
       content:
         application/json:
           schema:
@@ -810,6 +1724,213 @@ components:
           example:
             code: HOST_NOT_ALLOWED
             message: El host de la petición no está permitido.
+    OrigenNoPermitido:
+      description: |
+        `ORIGIN_NOT_ALLOWED`: el encabezado `Origin` está repetido o no es idéntico a un origen permitido
+        (incluidos `null`, vacío, varios valores, otra capitalización, barra final, otro esquema o puerto),
+        o falta y `Sec-Fetch-Site` indica un valor distinto de `same-origin` o `none`. Se responde antes de
+        leer el cuerpo, sin repetir los encabezados recibidos.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: ORIGIN_NOT_ALLOWED
+          example:
+            code: ORIGIN_NOT_ALLOWED
+            message: El origen de la petición no está permitido.
+    DemasiadasSolicitudes:
+      description: |
+        `TOO_MANY_REQUESTS`: se superó el límite de peticiones por origen de conexión de la ruta. Se responde
+        antes de leer el cuerpo y no se crea el pedido. El mensaje no indica qué límite se alcanzó ni la
+        dirección del cliente.
+      headers:
+        Retry-After:
+          description: Segundos enteros que faltan para que termine la ventana, redondeados hacia arriba.
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+          example: '900'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: TOO_MANY_REQUESTS
+          example:
+            code: TOO_MANY_REQUESTS
+            message: Demasiadas solicitudes. Probá de nuevo más tarde.
+    DemasiadasSolicitudesSesion:
+      description: |
+        `TOO_MANY_REQUESTS`, por cualquiera de los dos límites, con el mismo código y mensaje: el límite
+        por origen de conexión de la ruta (antes de leer el cuerpo) o el bloqueo del correo tras 5
+        intentos (15 minutos, persistente). No se crea sesión ni se evalúa la contraseña.
+      headers:
+        Retry-After:
+          description: |
+            Segundos enteros, redondeados hacia arriba, hasta el fin de la ventana o del bloqueo del correo.
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+          example: '900'
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: TOO_MANY_REQUESTS
+          example:
+            code: TOO_MANY_REQUESTS
+            message: Demasiadas solicitudes. Probá de nuevo más tarde.
+    ErrorDeCuerpoSesion:
+      description: 'Como `ErrorDeCuerpo` (`INVALID_JSON` o `VALIDATION_ERROR`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/ErrorDeCuerpo/content/application~1json/schema'
+    OrigenNoPermitidoSesion:
+      description: 'Como `OrigenNoPermitido` (`ORIGIN_NOT_ALLOWED`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/OrigenNoPermitido/content/application~1json/schema'
+    CuerpoDemasiadoGrandeSesion:
+      description: 'Como `CuerpoDemasiadoGrande` (`PAYLOAD_TOO_LARGE`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/CuerpoDemasiadoGrande/content/application~1json/schema'
+    TipoDeContenidoNoAdmitidoSesion:
+      description: 'Como `TipoDeContenidoNoAdmitido` (`UNSUPPORTED_MEDIA_TYPE`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/TipoDeContenidoNoAdmitido/content/application~1json/schema'
+    HostNoPermitidoSesion:
+      description: 'Como `HostNoPermitido` (`HOST_NOT_ALLOWED`), con `Cache-Control: no-store`. Los `400` que Node responde por su cuenta no lo llevan.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/HostNoPermitido/content/application~1json/schema'
+    ErrorInternoSesion:
+      description: 'Como `ErrorInterno` (`INTERNAL_ERROR`), con `Cache-Control: no-store`.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/responses/ErrorInterno/content/application~1json/schema'
+    SinCuerpoSesion:
+      description: |
+        Respuesta a `HEAD /api/auth/sesion`: el mismo estado y los mismos encabezados que el `GET`,
+        incluido `Cache-Control: no-store`, sin cuerpo.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+    CredencialesInvalidas:
+      description: |
+        `INVALID_CREDENTIALS`: el correo no existe, la contraseña es incorrecta, el usuario está inactivo o
+        su hash almacenado es inválido; la respuesta no distingue el motivo. Cuenta como intento fallido.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: INVALID_CREDENTIALS
+          example:
+            code: INVALID_CREDENTIALS
+            message: El correo o la contraseña no son correctos.
+    AutenticacionRequerida:
+      description: |
+        `AUTHENTICATION_REQUIRED`: no hay una sesión vigente (cookie ausente, inválida o repetida, token
+        desconocido o cerrado, sesión vencida o usuario inactivo). Sin `Set-Cookie`.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: AUTHENTICATION_REQUIRED
+          example:
+            code: AUTHENTICATION_REQUIRED
+            message: Se requiere iniciar sesión.
+    ServicioOcupado:
+      description: |
+        `SERVICE_BUSY`: la verificación de contraseñas alcanzó su capacidad (2 en curso y 8 en espera por
+        proceso). El intento no cuenta para el bloqueo del correo.
+      headers:
+        Retry-After:
+          schema:
+            type: string
+            const: '1'
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: SERVICE_BUSY
+          example:
+            code: SERVICE_BUSY
+            message: El servicio está ocupado. Probá de nuevo en unos segundos.
     ReglaDeNegocioIncumplida:
       description: |
         Regla de negocio incumplida; se informa la primera, en este orden:
@@ -851,6 +1972,16 @@ components:
             code: INTERNAL_ERROR
             message: Ocurrió un error inesperado.
   examples:
+    SesionAltiplano:
+      summary: Sesión del usuario de desarrollo de la Cooperativa Altiplano (datos del seed).
+      value:
+        data:
+          usuario:
+            id: c0a8e1f2-0001-4000-8000-000000000001
+            correo: altiplano@example.test
+          cooperativa:
+            id: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+            nombre: Cooperativa Altiplano
     PedidoPendiente:
       summary: Pedido recién creado con los datos del seed (total 5592 centavos).
       value:
@@ -873,3 +2004,27 @@ components:
           moneda: ARS
           creadoEn: '2026-12-09T19:30:00.000Z'
           actualizadoEn: '2026-12-09T19:30:00.000Z'
+    PedidoConComprador:
+      value:
+        data:
+          id: c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
+          cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+          estado: pendiente
+          lineas:
+            - productoId: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
+              nombreProducto: Quinua real 1 kg
+              precioUnitarioCentavos: 1999
+              descuentoPb: 1500
+              cantidad: 3
+            - productoId: 9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45
+              nombreProducto: Miel de altura 500 g
+              precioUnitarioCentavos: 550
+              descuentoPb: 1000
+              cantidad: 1
+          totalCentavos: 5592
+          moneda: ARS
+          creadoEn: 2026-12-09T19:30:00.000Z
+          actualizadoEn: 2026-12-09T19:30:00.000Z
+          comprador:
+            nombre: Cliente de prueba
+            contacto: cliente@example.test

@@ -1,6 +1,9 @@
 import type pg from 'pg';
+import { crearServicioClaves, LIMITES_SCRYPT } from '../../shared/security/claves.js';
+import { crearLimitadorConcurrencia } from '../../shared/security/limitadorConcurrencia.js';
 import { loadConfig } from '../config.js';
 import { createPool } from '../persistence/postgres/pool.js';
+import { insertarUsuariosSeed, leerClaveSeed, prepararUsuariosSeed, USUARIOS_SEED, type UsuarioSeedConHash } from './usuarios.seed.js';
 
 /*
  * Datos ficticios para probar la API manualmente en desarrollo. Es independiente de las migraciones
@@ -42,15 +45,25 @@ async function aplicarSeed(cliente: pg.PoolClient): Promise<void> {
   }
 }
 
-const pool = createPool(loadConfig(process.env).databaseUrl);
+const config = loadConfig(process.env);
+// Antes de conectar: una SEED_USUARIOS_CLAVE inválida detiene el seed sin mostrar su valor.
+const claveUsuarios = leerClaveSeed(process.env);
+// Hashes con los parámetros de producción y el limitador de scrypt de la composición, calculados
+// antes de abrir la transacción.
+const usuarios: UsuarioSeedConHash[] = claveUsuarios === undefined
+  ? []
+  : await prepararUsuariosSeed(claveUsuarios, crearServicioClaves({ limitador: crearLimitadorConcurrencia(LIMITES_SCRYPT) }));
+const pool = createPool(config.databaseUrl);
 
 try {
+  let usuariosCreados = 0;
   const cliente = await pool.connect();
   let clienteRoto = false;
 
   try {
     await cliente.query('BEGIN');
     await aplicarSeed(cliente);
+    usuariosCreados = await insertarUsuariosSeed(cliente, usuarios, new Date());
     await cliente.query('COMMIT');
   } catch (error) {
     await cliente.query('ROLLBACK').catch(() => {
@@ -62,6 +75,12 @@ try {
   }
 
   console.log(`Seed aplicado: ${COOPERATIVAS.length} cooperativas y ${PRODUCTOS.length} productos (los existentes no se modifican).`);
+
+  if (claveUsuarios === undefined) {
+    console.log('Sin SEED_USUARIOS_CLAVE: no se crearon usuarios de cooperativas.');
+  } else {
+    console.log(`Usuarios de cooperativas: ${usuariosCreados} creados de ${USUARIOS_SEED.length} (los existentes, incluida su contraseña, no se modifican).`);
+  }
 } catch (error) {
   // Los errores de pg pueden incluir el usuario o el host: solo se informa su código.
   const codigo = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'desconocido';

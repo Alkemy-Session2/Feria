@@ -3,9 +3,164 @@ export interface Config {
   readonly port: number;
   /** Cadena de conexión a PostgreSQL. Contiene credenciales: nunca se registra. */
   readonly databaseUrl: string;
+  /** Orígenes que `origenPermitido` acepta en el encabezado `Origin` (D-11). */
+  readonly origenesPermitidos: readonly string[];
+  /** `Secure` en la cookie de sesión (D-04). Solo puede ser `false` con `NODE_ENV=development`. */
+  readonly sesionCookieSegura: boolean;
+  /** Límites de peticiones por origen de conexión (D-08 y D-15). */
+  readonly limitesPeticiones: {
+    readonly sesion: LimitePeticiones;
+    readonly pedidos: LimitePeticiones;
+  };
+}
+
+/** Límite de un limitador de peticiones, tal como se configura. */
+export interface LimitePeticiones {
+  /** Peticiones por ventana: de 1 a 100, por defecto 20. */
+  readonly maximo: number;
+  /** Ventana en minutos: de 1 a 60, por defecto 15. */
+  readonly ventanaMinutos: number;
+  /** Claves guardadas como máximo: de 1 a 10 000, por defecto 10 000. */
+  readonly capacidad: number;
+}
+
+interface RangoEntero {
+  readonly minimo: number;
+  readonly maximo: number;
+  readonly predeterminado: number;
+}
+
+/** Rangos aprobados. Un valor fuera de rango impide arrancar, para no desactivar la protección. */
+export const RANGOS_LIMITE_PETICIONES = Object.freeze({
+  maximo: Object.freeze({ minimo: 1, maximo: 100, predeterminado: 20 }),
+  ventanaMinutos: Object.freeze({ minimo: 1, maximo: 60, predeterminado: 15 }),
+  capacidad: Object.freeze({ minimo: 1, maximo: 10_000, predeterminado: 10_000 }),
+} satisfies Record<keyof LimitePeticiones, RangoEntero>);
+
+/** Entero decimal escrito tal cual: sin signo, espacios, decimales, exponentes ni ceros a la izquierda. */
+const ENTERO_DECIMAL = /^(?:0|[1-9][0-9]*)$/;
+
+/**
+ * Lee un entero en rango. Sin la variable, usa el predeterminado; con un valor vacío, no numérico,
+ * decimal o fuera de rango, falla. El mensaje nombra la variable y el rango, nunca el valor.
+ */
+function leerEnteroEnRango(env: NodeJS.ProcessEnv, nombre: string, rango: RangoEntero): number {
+  const valor = env[nombre];
+
+  if (valor === undefined) {
+    return rango.predeterminado;
+  }
+
+  const numero = ENTERO_DECIMAL.test(valor) ? Number(valor) : Number.NaN;
+
+  if (!Number.isSafeInteger(numero) || numero < rango.minimo || numero > rango.maximo) {
+    throw new Error(`${nombre} debe ser un entero entre ${rango.minimo} y ${rango.maximo}.`);
+  }
+
+  return numero;
+}
+
+/** Lee `LIMITE_<prefijo>_MAXIMO`, `_VENTANA_MINUTOS` y `_CAPACIDAD`. */
+export function leerLimitePeticiones(env: NodeJS.ProcessEnv, prefijo: 'SESION' | 'PEDIDOS'): LimitePeticiones {
+  return {
+    maximo: leerEnteroEnRango(env, `LIMITE_${prefijo}_MAXIMO`, RANGOS_LIMITE_PETICIONES.maximo),
+    ventanaMinutos: leerEnteroEnRango(env, `LIMITE_${prefijo}_VENTANA_MINUTOS`, RANGOS_LIMITE_PETICIONES.ventanaMinutos),
+    capacidad: leerEnteroEnRango(env, `LIMITE_${prefijo}_CAPACIDAD`, RANGOS_LIMITE_PETICIONES.capacidad),
+  };
 }
 
 const ESQUEMA_POSTGRES = /^postgres(?:ql)?:\/\//;
+
+/**
+ * `SESION_COOKIE_SEGURA` (D-04): `true` por defecto; solo admite `true` o `false`, y `false` solo con
+ * `NODE_ENV` exactamente `development`. Cualquier otro caso impide arrancar, sin mostrar valores.
+ */
+export function leerSesionCookieSegura(env: NodeJS.ProcessEnv): boolean {
+  const valor = env.SESION_COOKIE_SEGURA;
+
+  if (valor === undefined || valor === 'true') {
+    return true;
+  }
+
+  if (valor !== 'false') {
+    throw new Error('SESION_COOKIE_SEGURA debe ser true o false.');
+  }
+
+  if (env.NODE_ENV !== 'development') {
+    throw new Error('SESION_COOKIE_SEGURA=false solo se admite con NODE_ENV=development.');
+  }
+
+  return false;
+}
+
+/** Orígenes de la web en desarrollo (Vite). Cambiar esta lista requiere autorización. */
+export const ORIGENES_PERMITIDOS_PREDETERMINADOS: readonly string[] = Object.freeze([
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+]);
+
+/** Motivo por el que una entrada de `ORIGENES_PERMITIDOS` no es válida, sin mostrar su valor. */
+function motivoDeOrigenInvalido(entrada: string): string | undefined {
+  if (entrada === '') {
+    return 'está vacía';
+  }
+
+  if (entrada.includes('*')) {
+    return 'contiene un comodín';
+  }
+
+  let url: URL;
+
+  try {
+    url = new URL(entrada);
+  } catch {
+    return 'no es un origen http o https';
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return 'no es un origen http o https';
+  }
+
+  // `origin` no incluye ruta, barra final, query, fragmento ni credenciales, y está en forma
+  // canónica (host en minúsculas, sin puerto predeterminado). Se exige igualdad exacta, sin corregir.
+  if (url.origin !== entrada) {
+    return 'no es exactamente la forma canónica de un origen (esquema, host y puerto opcional)';
+  }
+
+  return undefined;
+}
+
+/**
+ * Valida `ORIGENES_PERMITIDOS`: una lista separada por comas de orígenes `http` o `https` en forma
+ * canónica, sin entradas vacías, comodines ni repetidos. Sin la variable, usa la lista
+ * predeterminada. No normaliza: una entrada inválida impide arrancar. Los mensajes nombran la
+ * variable y la posición de la entrada, nunca su valor.
+ */
+export function leerOrigenesPermitidos(valor: string | undefined): readonly string[] {
+  if (valor === undefined) {
+    return ORIGENES_PERMITIDOS_PREDETERMINADOS;
+  }
+
+  const entradas = valor.split(',');
+  const vistos = new Set<string>();
+
+  entradas.forEach((entrada, indice) => {
+    const posicion = indice + 1;
+    const motivo = motivoDeOrigenInvalido(entrada);
+
+    if (motivo !== undefined) {
+      throw new Error(`ORIGENES_PERMITIDOS: la entrada ${posicion} ${motivo}.`);
+    }
+
+    if (vistos.has(entrada)) {
+      throw new Error(`ORIGENES_PERMITIDOS: la entrada ${posicion} está repetida.`);
+    }
+
+    vistos.add(entrada);
+  });
+
+  return Object.freeze([...entradas]);
+}
 
 /**
  * Valida y devuelve la configuración. Los mensajes de error nombran la variable,
@@ -24,5 +179,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new Error('DATABASE_URL debe estar definida y comenzar con postgres:// o postgresql://.');
   }
 
-  return { port, databaseUrl };
+  const origenesPermitidos = leerOrigenesPermitidos(env.ORIGENES_PERMITIDOS);
+  const sesionCookieSegura = leerSesionCookieSegura(env);
+  const limitesPeticiones = {
+    sesion: leerLimitePeticiones(env, 'SESION'),
+    pedidos: leerLimitePeticiones(env, 'PEDIDOS'),
+  };
+
+  return { port, databaseUrl, origenesPermitidos, sesionCookieSegura, limitesPeticiones };
 }

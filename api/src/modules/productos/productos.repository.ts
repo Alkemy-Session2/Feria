@@ -1,6 +1,9 @@
+import type { Paginacion } from '../../shared/paginacion.js';
+import type { AltaProducto, EdicionProducto } from './productos.schemas.js';
+
 /**
  * Producto tal como se publica en el catálogo: solo productos activos de cooperativas activas.
- * `disponible` indica si hay stock, sin revelar la cantidad, que nunca sale de la persistencia.
+ * `disponible` indica si hay stock, sin revelar la cantidad, en respuestas públicas.
  */
 export interface ProductoCatalogo {
   /** UUID en minúsculas. */
@@ -25,8 +28,21 @@ export interface ConsultaCatalogo {
   readonly desplazamiento: number;
 }
 
-/** Acceso de solo lectura al catálogo de productos. */
+export interface ProductoPropio extends AltaProducto {
+  id: string;
+  version: number;
+}
+
+export type ResultadoProducto =
+  | { producto: ProductoPropio }
+  | { error: 'COOPERATIVE_UNAVAILABLE' | 'PRODUCT_NOT_FOUND' | 'PRODUCT_VERSION_CONFLICT' | 'PRODUCT_NAME_CONFLICT' };
+
 export interface ProductosRepository {
+  listarCooperativas(): Promise<{ id: string; nombre: string }[]>;
+  listarPropios(cooperativaId: string, pagina: Paginacion): Promise<ProductoPropio[]>;
+  crear(cooperativaId: string, id: string, datos: AltaProducto, ahora: Date): Promise<ResultadoProducto>;
+  editar(cooperativaId: string, id: string, datos: EdicionProducto, ahora: Date): Promise<ResultadoProducto>;
+
   /**
    * Devuelve hasta `limite` productos activos de cooperativas activas, ordenados por nombre
    * y luego por `id`, salteando los primeros `desplazamiento`.

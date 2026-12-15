@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
-import { loadConfig } from './infrastructure/config.js';
+import { loadConfig, type Config } from './infrastructure/config.js';
 import { createPedidosPostgresRepository } from './infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createPool } from './infrastructure/persistence/postgres/pool.js';
 import { createProductosPostgresRepository } from './infrastructure/persistence/postgres/productos.postgres.repository.js';
+import { createAuthPostgresRepository } from './infrastructure/persistence/postgres/auth.postgres.repository.js';
+import { crearServicioClaves, LIMITES_SCRYPT } from './shared/security/claves.js';
+import { crearLimitadorConcurrencia } from './shared/security/limitadorConcurrencia.js';
+import { crearLimitadorPeticiones } from './shared/security/limitadorPeticiones.js';
 
 /* Punto de composición: configuración, pool, repositorio de PostgreSQL y aplicación. */
 
@@ -19,11 +23,31 @@ try {
   process.exit(1);
 }
 
+/** Una instancia por ruta, con su propio estado en memoria (D-08 y D-15). */
+function crearLimitador(limite: Config['limitesPeticiones']['pedidos']) {
+  return crearLimitadorPeticiones({
+    maximo: limite.maximo,
+    ventanaMs: limite.ventanaMinutos * 60_000,
+    capacidad: limite.capacidad,
+  });
+}
+
+/** Única instancia del limitador de scrypt (2 activas, 8 en cola), compartida por todo hash. */
+const servicioClaves = crearServicioClaves({ limitador: crearLimitadorConcurrencia(LIMITES_SCRYPT) });
+
 const app = createApp({
   pedidosRepository: createPedidosPostgresRepository(pool),
   productosRepository: createProductosPostgresRepository(pool),
   now: () => new Date(),
   generateId: randomUUID,
+  origenesPermitidos: config.origenesPermitidos,
+  limitadores: {
+    sesion: crearLimitador(config.limitesPeticiones.sesion),
+    pedidos: crearLimitador(config.limitesPeticiones.pedidos),
+  },
+  authRepository: createAuthPostgresRepository(pool),
+  servicioClaves,
+  sesionCookieSegura: config.sesionCookieSegura,
 });
 
 const server = app.listen(config.port, '127.0.0.1', () => {

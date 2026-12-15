@@ -1,3 +1,4 @@
+import type { FiltroPedidos } from './pedidos.schemas.js';
 import type { Cooperativa } from '../cooperativas/cooperativa.model.js';
 import type { Producto } from '../productos/producto.model.js';
 import type { EstadoPedido, Pedido } from './pedido.model.js';
@@ -36,6 +37,10 @@ export type ResultadoCambioEstado =
 /** Estados a los que se llega con `actualizarEstado`; la cancelación usa `cancelar`. */
 export type EstadoActualizable = Exclude<EstadoPedido, 'cancelado'>;
 
+export type ResumenPedido = Pick<Pedido, 'id' | 'estado' | 'totalCentavos' | 'creadoEn' | 'actualizadoEn'> & {
+  cantidadLineas: number;
+};
+
 /** Acceso a los pedidos. Cada operación de escritura es atómica: se aplica completa o no se aplica. */
 export interface PedidosRepository {
   /**
@@ -48,8 +53,10 @@ export interface PedidosRepository {
    */
   crear(solicitud: SolicitudCreacion, construir: ConstruirPedido): Promise<ResultadoCrearPedido>;
 
-  /** Devuelve el pedido con sus líneas, en su orden, y los datos del comprador (uso interno), o `null`. */
-  buscarPorId(id: string): Promise<Pedido | null>;
+  listar(cooperativaId: string, filtro: FiltroPedidos): Promise<ResumenPedido[]>;
+
+  /** Devuelve el pedido con sus líneas, en su orden, y los datos del comprador (detalle propio), o `null`. */
+  buscarPorId(id: string, cooperativaId: string): Promise<Pedido | null>;
 
   /**
    * Cambia el estado solo si el actual sigue siendo `estadoEsperado`.
@@ -60,11 +67,12 @@ export interface PedidosRepository {
     estadoEsperado: EstadoPedido,
     estadoNuevo: EstadoActualizable,
     actualizadoEn: Date,
+    cooperativaId: string,
   ): Promise<ResultadoCambioEstado>;
 
   /**
    * Pasa el pedido a `cancelado` y repone el stock de sus líneas, solo si el estado actual
    * sigue siendo `estadoEsperado`. Si cambió de forma concurrente, devuelve `estadoCambiado`.
    */
-  cancelar(id: string, estadoEsperado: EstadoPedido, actualizadoEn: Date): Promise<ResultadoCambioEstado>;
+  cancelar(id: string, estadoEsperado: EstadoPedido, actualizadoEn: Date, cooperativaId: string): Promise<ResultadoCambioEstado>;
 }

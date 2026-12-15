@@ -2,6 +2,14 @@
 
 Registro de las decisiones de implementación que modifican o amplían el diseño aprobado en `docs/modulo2/api-pedidos.md` (M2). Ese documento no se modifica: sigue siendo la referencia para el modelo, los contratos, las validaciones y los errores, salvo en los puntos de esta tabla.
 
+## Actualización del MVP — RF3, RF4 y RF5
+
+Las secciones siguientes conservan el registro de M2–M5. Para el contrato vigente consultar [OpenAPI](openapi.yaml). La creación permanece pública, transaccional y sin datos del comprador en la respuesta. Cada descuento y reposición de stock incrementa la versión. El límite de edición de 1 000 000 000 se aplica al valor ingresado, sin recortar las reposiciones.
+
+Las consultas y los cambios de estado requieren sesión. El repositorio limita consultas y escrituras por `cooperativa_id`. Solo el detalle de la cooperativa dueña devuelve el comprador (D-05). El listado omite tanto líneas como datos personales. El índice compuesto permite ordenar por fecha descendente e ID dentro de una cooperativa y estado. Se conserva el índice anterior para consultas sin estado. Una cooperativa inactiva mantiene acceso a sus pedidos existentes (D-02).
+
+La cancelación condiciona la actualización al estado leído y a la cooperativa, bloquea los productos en orden de ID y revierte si la cantidad de reposiciones no coincide con las líneas. Una edición posterior del producto conserva los valores históricos de las líneas.
+
 ## Cambios respecto de M2
 
 | # | Tema | Diseño de M2 | Implementación | Motivo |
@@ -86,7 +94,9 @@ Alcance de esta verificación:
 * En M4 se agregaron pruebas automatizadas del control de stock (unitarias y de integración con PostgreSQL), registradas en `docs/modulo4/bitacora-m4.md`. Cubren casos seleccionados de rollback (F1) y concurrencia (G1, G4); el resto de los escenarios de atomicidad y concurrencia descritos en «Transacciones y bloqueos» sigue sin pruebas automatizadas.
 * Durante la implementación, sin acceso a la base, solo se comprobaron `npm run check` y los fallos controlados al iniciar sin `DATABASE_URL` o con el servidor inaccesible.
 
-## Limitaciones
+## Limitaciones registradas antes del MVP
+
+El control de acceso y la gestión del catálogo se actualizaron en el MVP según la primera sección. El POST continúa sin idempotencia.
 
 * Las pruebas automatizadas cubren solo los casos aprobados en M4 (ver `docs/modulo4/bitacora-m4.md`).
 * Siguen pendientes de M2 la idempotencia de `POST` y el control de acceso: la API debe mantenerse en el entorno local. La validación de `Host` (cambio 12) solo impide que un sitio externo use la API mediante DNS rebinding; cualquier proceso o usuario de la máquina local sigue pudiendo consultar y modificar pedidos.

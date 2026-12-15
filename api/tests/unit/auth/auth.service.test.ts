@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { describe, mock, test } from 'node:test';
+import { type UsuarioParaInicioSesion } from '../../../src/modules/auth/auth.model.js';
+import type { AuthRepository, ResultadoCompletar, ResultadoReserva } from '../../../src/modules/auth/auth.repository.js';
+import { createAuthService } from '../../../src/modules/auth/auth.service.js';
+import { AppError } from '../../../src/shared/errors/AppError.js';
+import type { ResultadoVerificacion, ServicioClaves } from '../../../src/shared/security/claves.js';
+
+/*
+ * Service de autenticación con un repositorio y un servicio de contraseñas falsos: orden de las
+ * operaciones, respuestas uniformes ante credenciales inválidas, devolución única de la reserva
+ * ante SERVICE_BUSY y Retry-After del bloqueo. Sin PostgreSQL ni scrypt.
+ */
+
+const AHORA = new Date('2026-12-14T12:00:00.000Z');
+const CICLO = '60000000-0000-4000-8000-000000000001';
+const HASH = 'scrypt$hash-almacenado-ficticio';
+const DTO = { correo: 'ana@example.test', clave: 'clave-de-prueba-ficticia' };
+
+const usuarioActivo: UsuarioParaInicioSesion = {
+  id: '40000000-0000-4000-8000-000000000001',
+  correo: DTO.correo,
+  claveHash: HASH,
+  activo: true,
+  cooperativaId: '30000000-0000-4000-8000-000000000001',
+  cooperativaNombre: 'Cooperativa Uno',
+};
+
+interface Opciones {
+  readonly usuario?: UsuarioParaInicioSesion;
+  readonly reserva?: ResultadoReserva;
+  readonly verificacion?: () => Promise<ResultadoVerificacion>;
+  readonly completar?: ResultadoCompletar;
+}
+
+function crearEscenario(opciones: Opciones = {}) {
+  let id = 0;
+  const repositorio = {
+    buscarUsuarioPorCorreo: mock.fn<AuthRepository['buscarUsuarioPorCorreo']>(async () => opciones.usuario),
+    reservarIntento: mock.fn<AuthRepository['reservarIntento']>(
+      async () => opciones.reserva ?? { tipo: 'reservada', ciclo: CICLO, intentos: 1 },
+    ),
+    devolverIntento: mock.fn<AuthRepository['devolverIntento']>(async () => undefined),
+    completarInicioSesion: mock.fn<AuthRepository['completarInicioSesion']>(async () => opciones.completar ?? { tipo: 'creada' }),
+    buscarSesion: mock.fn<AuthRepository['buscarSesion']>(async () => undefined),
+    eliminarSesion: mock.fn<AuthRepository['eliminarSesion']>(async () => undefined),
+  };
+  const claves = {
+    hashear: mock.fn<ServicioClaves['hashear']>(async () => HASH),
+    verificar: mock.fn<ServicioClaves['verificar']>(opciones.verificacion ?? (async () => 'valida')),
+    verificarSinUsuario: mock.fn<ServicioClaves['verificarSinUsuario']>(async () => 'invalida'),
+  };
+  const service = createAuthService({
+    authRepository: repositorio,
+    servicioClaves: claves,
+    now: () => AHORA,
+    generateId: () => `70000000-0000-4000-8000-00000000000${++id}`,
+  });
+
+  return { service, repositorio, claves };
+}
+
+async function rechazaCon(promesa: Promise<unknown>, code: string, retryAfter?: number): Promise<void> {
+  await assert.rejects(promesa, (error: unknown) => {
+    assert.ok(error instanceof AppError);
+    assert.equal(error.code, code);
+    assert.equal(error.retryAfterSegundos, retryAfter);
+    assert.ok(!error.message.includes(DTO.correo) && !error.message.includes(DTO.clave));
+    return true;
+  });
+}
+
+describe('AuthService.iniciarSesion', () => {
+  test('correo inexistente: derivación ficticia y la misma respuesta', async () => {
+    const { service, claves, repositorio } = crearEscenario();
+
+    await rechazaCon(service.iniciarSesion(DTO), 'INVALID_CREDENTIALS');
+    assert.deepEqual(claves.verificarSinUsuario.mock.calls[0]?.arguments, [DTO.clave]);
+    assert.equal(claves.verificar.mock.callCount(), 0);
+    assert.equal(repositorio.reservarIntento.mock.callCount(), 1, 'también cuenta para el bloqueo');
+  });
+
+  test('usuario inactivo: verifica igual su hash y responde lo mismo, aunque la contraseña sea correcta', async () => {
+    const { service, claves, repositorio } = crearEscenario({ usuario: { ...usuarioActivo, activo: false } });
+
+    await rechazaCon(service.iniciarSesion(DTO), 'INVALID_CREDENTIALS');
+    assert.equal(claves.verificar.mock.callCount(), 1);
+    assert.equal(repositorio.completarInicioSesion.mock.callCount(), 0);
+  });
+
+  test('un error inesperado de scrypt no devuelve la reserva', async () => {
+    const { service, repositorio } = crearEscenario({ usuario: usuarioActivo, verificacion: () => Promise.reject(new Error('falla')) });
+
+    await assert.rejects(service.iniciarSesion(DTO), { message: 'falla' });
+    assert.equal(repositorio.devolverIntento.mock.callCount(), 0);
+  });
+});

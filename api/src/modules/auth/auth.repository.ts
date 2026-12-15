@@ -1,0 +1,61 @@
+import type { SesionAutenticada, UsuarioParaInicioSesion } from './auth.model.js';
+
+/** Resultado de reservar un intento de inicio de sesión para un correo. */
+export type ResultadoReserva =
+  | { readonly tipo: 'reservada'; readonly ciclo: string; readonly intentos: number }
+  | { readonly tipo: 'bloqueado'; readonly hasta: Date };
+
+/** Datos para completar un inicio de sesión correcto. */
+export interface CompletarInicioSesion {
+  readonly correo: string;
+  /** Ciclo de la reserva con la que se verificó la contraseña. */
+  readonly ciclo: string;
+  /** Ciclo nuevo si hay que reiniciar el contador. */
+  readonly cicloNuevo: string;
+  readonly ahora: Date;
+  readonly usuarioId: string;
+  /** Hash con el que se verificó la contraseña: si cambió durante scrypt, no se crea la sesión. */
+  readonly claveHash: string;
+  readonly sesionId: string;
+  /** SHA-256 del token: el token nunca llega a la base. */
+  readonly tokenHash: Buffer;
+  readonly expiraEn: Date;
+  /** Hash del token de la cookie que traía la petición, para descartar esa sesión (fijación de sesión). */
+  readonly tokenHashAnterior?: Buffer;
+}
+
+export type ResultadoCompletar =
+  | { readonly tipo: 'creada' }
+  | { readonly tipo: 'bloqueado'; readonly hasta: Date }
+  /** El usuario se eliminó, se desactivó o cambió su correo o contraseña mientras se verificaba. */
+  | { readonly tipo: 'usuario_no_vigente' };
+
+/**
+ * Persistencia de la autenticación: usuarios, sesiones e `intentos_login`. Cada método es una
+ * sentencia atómica o una transacción corta; ninguno se ejecuta durante scrypt.
+ */
+export interface AuthRepository {
+  buscarUsuarioPorCorreo(correo: string): Promise<UsuarioParaInicioSesion | undefined>;
+  /**
+   * Reserva atómicamente un intento antes de verificar la contraseña. Con un bloqueo vigente no
+   * reserva. Con el bloqueo vencido empieza un ciclo nuevo (`cicloNuevo`). La reserva número
+   * `MAXIMO_INTENTOS` del ciclo fija el bloqueo provisional.
+   */
+  reservarIntento(correo: string, ahora: Date, cicloNuevo: string): Promise<ResultadoReserva>;
+  /**
+   * Devuelve una reserva cuya verificación no se ejecutó (`SERVICE_BUSY`), solo dentro de su ciclo y
+   * sin dejar el contador negativo. Si quedan menos de `MAXIMO_INTENTOS`, levanta el bloqueo provisional.
+   */
+  devolverIntento(correo: string, ciclo: string, ahora: Date): Promise<void>;
+  /**
+   * En una transacción con la fila de intentos bloqueada: mismo ciclo, reinicia contador y bloqueo;
+   * otro ciclo con bloqueo vigente, no crea la sesión; otro ciclo sin bloqueo, crea la sesión sin
+   * tocar el contador. Antes de escribir, vuelve a leer el usuario (`FOR SHARE`): si ya no existe,
+   * está inactivo o cambió el correo o el hash, no escribe nada. Además borra las sesiones vencidas
+   * del usuario y la de la cookie anterior.
+   */
+  completarInicioSesion(datos: CompletarInicioSesion): Promise<ResultadoCompletar>;
+  /** Sesión vigente de un usuario activo. Una sesión vencida o de un usuario inactivo se borra. */
+  buscarSesion(tokenHash: Buffer, ahora: Date): Promise<SesionAutenticada | undefined>;
+  eliminarSesion(sesionId: string): Promise<void>;
+}

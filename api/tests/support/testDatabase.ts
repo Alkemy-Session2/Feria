@@ -92,7 +92,9 @@ export class BaseDePruebas {
 
     try {
       await comprobarIdentidad(cliente);
-      await cliente.query('TRUNCATE lineas_pedido, pedidos, productos, cooperativas');
+      await cliente.query(
+        'TRUNCATE sesiones, usuarios, intentos_login, lineas_pedido, pedidos, productos, cooperativas',
+      );
     } finally {
       cliente.release();
     }
@@ -111,6 +113,40 @@ export class BaseDePruebas {
     } finally {
       cliente.release();
     }
+  }
+
+  /**
+   * Aplica o revierte migraciones dentro de un esquema propio (no en `public`), en una conexión en la
+   * que se acaba de verificar la identidad de la base. node-pg-migrate fija el `search_path` de esa
+   * conexión, así que se descarta al terminar en lugar de devolverla al pool.
+   */
+  async migrarEnEsquema(esquema: string, direccion: 'up' | 'down', cantidad?: number): Promise<void> {
+    const cliente = await this.pool.connect();
+
+    try {
+      await comprobarIdentidad(cliente);
+      await runner({
+        dbClient: cliente,
+        dir: DIRECTORIO_MIGRACIONES,
+        direction: direccion,
+        ...(cantidad === undefined ? {} : { count: cantidad }),
+        schema: esquema,
+        createSchema: true,
+        migrationsTable: 'pgmigrations',
+        log: () => {},
+      });
+    } finally {
+      cliente.release(true);
+    }
+  }
+
+  /** Tablas existentes en el esquema indicado, ordenadas por nombre. */
+  async tablasDe(esquema: string): Promise<string[]> {
+    const { rows } = await this.pool.query<{ nombre: string }>(
+      'SELECT table_name AS nombre FROM information_schema.tables WHERE table_schema = $1 ORDER BY table_name',
+      [esquema],
+    );
+    return rows.map((fila) => fila.nombre);
   }
 
   /** Cantidad de triggers con ese nombre en la base de pruebas. */
