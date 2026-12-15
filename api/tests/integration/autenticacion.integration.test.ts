@@ -4,6 +4,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
+import { createAdminPostgresRepository } from '../../src/infrastructure/persistence/postgres/admin.postgres.repository.js';
 import { createAuthPostgresRepository } from '../../src/infrastructure/persistence/postgres/auth.postgres.repository.js';
 import { createPedidosPostgresRepository } from '../../src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
@@ -178,6 +179,7 @@ function crearAplicacion(opciones: { servicioClaves?: ServicioClaves; now?: () =
   return createApp({
     pedidosRepository: createPedidosPostgresRepository(base.pool),
     productosRepository: createProductosPostgresRepository(base.pool),
+    adminRepository: createAdminPostgresRepository(base.pool),
     now: opciones.now ?? (() => T0),
     generateId: randomUUID,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,

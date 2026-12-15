@@ -13,6 +13,7 @@ import { AppError } from '../../src/shared/errors/AppError.js';
 import { crearServicioClaves, type ServicioClaves } from '../../src/shared/security/claves.js';
 import type { OpcionesLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
 import { conSesionDeRol, cookiePrueba } from '../support/autenticacion.js';
+import { adminSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 import { cambiarNodeEnv } from '../support/nodeEnv.js';
 
@@ -178,6 +179,7 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
   const app = createApp({
     pedidosRepository,
     productosRepository,
+    adminRepository: adminSinUso,
     now: () => AHORA,
     generateId: () => `70000000-0000-4000-8000-${String(++id).padStart(12, '0')}`,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,

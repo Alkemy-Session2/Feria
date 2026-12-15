@@ -7,6 +7,7 @@ import { BaseDePruebas } from '../api/tests/support/testDatabase.js';
 import { crearLimitadoresDePrueba } from '../api/tests/support/limitadores.js';
 import { createApp } from '../api/src/app.js';
 import { crearServicioClaves } from '../api/src/shared/security/claves.js';
+import { createAdminPostgresRepository } from '../api/src/infrastructure/persistence/postgres/admin.postgres.repository.js';
 import { createAuthPostgresRepository } from '../api/src/infrastructure/persistence/postgres/auth.postgres.repository.js';
 import { createProductosPostgresRepository } from '../api/src/infrastructure/persistence/postgres/productos.postgres.repository.js';
 import { createPedidosPostgresRepository } from '../api/src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
@@ -140,6 +141,7 @@ async function ejecutar() {
   const app = createApp({
     pedidosRepository: createPedidosPostgresRepository(base.pool),
     productosRepository: createProductosPostgresRepository(base.pool),
+    adminRepository: createAdminPostgresRepository(base.pool),
     authRepository: createAuthPostgresRepository(base.pool),
     now: () => new Date(), generateId: randomUUID, servicioClaves: claves,
     origenesPermitidos: [origen],

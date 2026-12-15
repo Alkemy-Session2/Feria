@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
 import { loadConfig, type Config } from './infrastructure/config.js';
+import { createAuthPostgresRepository } from './infrastructure/persistence/postgres/auth.postgres.repository.js';
 import { createPedidosPostgresRepository } from './infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createPool } from './infrastructure/persistence/postgres/pool.js';
 import { createProductosPostgresRepository } from './infrastructure/persistence/postgres/productos.postgres.repository.js';
-import { createAuthPostgresRepository } from './infrastructure/persistence/postgres/auth.postgres.repository.js';
+import { createAdminPostgresRepository } from './infrastructure/persistence/postgres/admin.postgres.repository.js';
 import { crearServicioClaves, LIMITES_SCRYPT } from './shared/security/claves.js';
 import { crearLimitadorConcurrencia } from './shared/security/limitadorConcurrencia.js';
 import { crearLimitadorPeticiones } from './shared/security/limitadorPeticiones.js';
@@ -38,6 +39,7 @@ const servicioClaves = crearServicioClaves({ limitador: crearLimitadorConcurrenc
 const app = createApp({
   pedidosRepository: createPedidosPostgresRepository(pool),
   productosRepository: createProductosPostgresRepository(pool),
+  adminRepository: createAdminPostgresRepository(pool),
   now: () => new Date(),
   generateId: randomUUID,
   origenesPermitidos: config.origenesPermitidos,
