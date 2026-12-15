@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { sesionDe } from '../support/sesionPostgres.js';
+import { sesionDe, sesionDeRol } from '../support/sesionPostgres.js';
 import { createAuthPostgresRepository } from '../../src/infrastructure/persistence/postgres/auth.postgres.repository.js';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
@@ -183,7 +183,8 @@ test('GET /api/cooperativas publica solo ID y nombre de las activas, incluso sin
 test('la venta invalida una edición anterior y conserva el snapshot pese a una baja posterior', async () => {
   const app = crearAplicacion();
   const cookie = await sesionDe(base, C1, AHORA);
-  const pedido = await request(app).post('/api/pedidos').send({
+  const comprador = await sesionDeRol(base, 'comprador', AHORA);
+  const pedido = await request(app).post('/api/pedidos').set('Cookie', comprador).send({
     cooperativaId: C1, comprador: { nombre: 'Prueba', contacto: 'prueba@example.test' },
     lineas: [{ productoId: ARROZ, cantidad: 2 }],
   }).expect(201);
@@ -201,9 +202,10 @@ test('la venta invalida una edición anterior y conserva el snapshot pese a una 
 test('una edición y una venta simultáneas conservan el descuento de stock', async () => {
   const app = crearAplicacion();
   const cookie = await sesionDe(base, C1, AHORA);
+  const comprador = await sesionDeRol(base, 'comprador', AHORA);
   const [edicion, venta] = await Promise.all([
     request(app).patch(`${PROPIOS}/${ARROZ}`).set('Cookie', cookie).send({ version: 1, stock: 15 }),
-    request(app).post('/api/pedidos').send({
+    request(app).post('/api/pedidos').set('Cookie', comprador).send({
       cooperativaId: C1, comprador: { nombre: 'Prueba', contacto: 'prueba@example.test' },
       lineas: [{ productoId: ARROZ, cantidad: 2 }],
     }),

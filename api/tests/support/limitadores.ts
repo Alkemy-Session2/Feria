@@ -18,10 +18,12 @@ export const OPCIONES_LIMITE_PREDETERMINADAS: OpcionesLimitadorPeticiones = Obje
  */
 export function crearLimitadoresDePrueba(pedidos: Partial<OpcionesLimitadorPeticiones> = {}): {
   readonly sesion: LimitadorPeticiones;
+  readonly registro: LimitadorPeticiones;
   readonly pedidos: LimitadorPeticiones;
 } {
   return {
     sesion: crearLimitadorPeticiones(OPCIONES_LIMITE_PREDETERMINADAS),
+    registro: crearLimitadorPeticiones(OPCIONES_LIMITE_PREDETERMINADAS),
     pedidos: crearLimitadorPeticiones({ ...OPCIONES_LIMITE_PREDETERMINADAS, ...pedidos }),
   };
 }

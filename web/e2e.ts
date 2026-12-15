@@ -55,6 +55,16 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await capturar('carrito');
   await escribir('Nombre y apellido', 'Cliente ficticio');
   await escribir('Teléfono o correo', 'contacto@example.test');
+  // Hasta incorporar el flujo web de registro en #/registro, autentica un comprador para POST /api/pedidos.
+  const registro = await page.evaluate(async (c) => {
+    const res = await fetch('/api/auth/registro', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nombre: 'Cliente', apellido: 'Ficticio', correo: 'comprador@example.test', clave: c }),
+    });
+    return res.status;
+  }, clave);
+  assert.equal(registro, 201);
   await page.getByLabel('Aumentar Miel').click();
   await pulsar('Confirmar pedido');
   await ver('No hay stock suficiente para uno o más productos.');
@@ -64,6 +74,7 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await ver('¡Pedido recibido!');
   await ver('Carrito · 0');
   assert.ok(await page.evaluate(() => !JSON.stringify(localStorage).includes('example.test')));
+  await page.context().clearCookies();
   await pulsar('Acceso cooperativas');
   await escribir('Correo electrónico', correo);
   await escribir('Contraseña', randomUUID());

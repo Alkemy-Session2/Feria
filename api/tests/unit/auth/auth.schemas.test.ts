@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { validarInicioSesion } from '../../../src/modules/auth/auth.schemas.js';
+import { validarInicioSesion, validarRegistro } from '../../../src/modules/auth/auth.schemas.js';
 import { AppError } from '../../../src/shared/errors/AppError.js';
 
 /*
@@ -58,5 +58,36 @@ describe('validarInicioSesion', () => {
     for (const cuerpo of [null, [], 'texto', 1]) {
       assert.deepEqual(detallesDe(cuerpo), [{ field: 'body', message: 'Debe ser un objeto JSON.' }]);
     }
+  });
+});
+
+describe('validarRegistro', () => {
+  test('acepta datos válidos con y sin teléfono y recorta textos del perfil', () => {
+    const sinTelefono = validarRegistro({
+      nombre: ' Ana ', apellido: ' Pérez ', correo: 'ANA@Example.test', clave: CLAVE,
+    });
+    assert.deepEqual(sinTelefono, {
+      nombre: 'Ana', apellido: 'Pérez', correo: 'ana@example.test', clave: CLAVE,
+    });
+
+    const conTelefono = validarRegistro({
+      nombre: 'Ana', apellido: 'Pérez', telefono: ' +54 9 11 5555-1234 ', correo: 'ana@example.test', clave: CLAVE,
+    });
+    assert.equal(conTelefono.telefono, '+54 9 11 5555-1234');
+  });
+
+  test('rechaza rol o cooperativaId y valida longitudes de nombre, apellido y teléfono', () => {
+    assert.throws(
+      () => validarRegistro({ nombre: 'Ana', apellido: 'Pérez', correo: 'ana@example.test', clave: CLAVE, rol: 'admin' }),
+      (err: unknown) => err instanceof AppError && err.code === 'VALIDATION_ERROR'
+        && err.details?.[0]?.field === 'rol' && err.details?.[0]?.message === 'Campo no permitido.',
+    );
+
+    assert.throws(
+      () => validarRegistro({ nombre: '', apellido: 'Pérez', telefono: '1'.repeat(31), correo: 'ana@example.test', clave: CLAVE }),
+      (err: unknown) => err instanceof AppError && err.code === 'VALIDATION_ERROR'
+        && err.details?.some((d) => d.field === 'nombre' && d.message === 'Debe tener entre 1 y 100 caracteres.')
+        && err.details?.some((d) => d.field === 'telefono' && d.message === 'Debe tener entre 1 y 30 caracteres.'),
+    );
   });
 });

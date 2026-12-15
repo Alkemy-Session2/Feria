@@ -10,6 +10,7 @@ export interface Config {
   /** Límites de peticiones por origen de conexión (D-08 y D-15). */
   readonly limitesPeticiones: {
     readonly sesion: LimitePeticiones;
+    readonly registro: LimitePeticiones;
     readonly pedidos: LimitePeticiones;
   };
 }
@@ -61,7 +62,7 @@ function leerEnteroEnRango(env: NodeJS.ProcessEnv, nombre: string, rango: RangoE
 }
 
 /** Lee `LIMITE_<prefijo>_MAXIMO`, `_VENTANA_MINUTOS` y `_CAPACIDAD`. */
-export function leerLimitePeticiones(env: NodeJS.ProcessEnv, prefijo: 'SESION' | 'PEDIDOS'): LimitePeticiones {
+export function leerLimitePeticiones(env: NodeJS.ProcessEnv, prefijo: 'SESION' | 'REGISTRO' | 'PEDIDOS'): LimitePeticiones {
   return {
     maximo: leerEnteroEnRango(env, `LIMITE_${prefijo}_MAXIMO`, RANGOS_LIMITE_PETICIONES.maximo),
     ventanaMinutos: leerEnteroEnRango(env, `LIMITE_${prefijo}_VENTANA_MINUTOS`, RANGOS_LIMITE_PETICIONES.ventanaMinutos),
@@ -183,6 +184,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const sesionCookieSegura = leerSesionCookieSegura(env);
   const limitesPeticiones = {
     sesion: leerLimitePeticiones(env, 'SESION'),
+    registro: leerLimitePeticiones(env, 'REGISTRO'),
     pedidos: leerLimitePeticiones(env, 'PEDIDOS'),
   };
 

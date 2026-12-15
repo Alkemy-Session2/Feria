@@ -3,7 +3,7 @@ import type { ServicioClaves } from '../../shared/security/claves.js';
 import { generarTokenSesion, hashTokenSesion } from '../../shared/security/tokenSesion.js';
 import { DURACION_SESION_MS, sesionARespuesta, type SesionRespuesta } from './auth.model.js';
 import type { AuthRepository } from './auth.repository.js';
-import type { InicioSesionDto } from './auth.schemas.js';
+import type { InicioSesionDto, RegistroDto } from './auth.schemas.js';
 
 export interface AuthServiceDependencies {
   readonly authRepository: AuthRepository;
@@ -21,6 +21,8 @@ export interface SesionCreada {
 export interface AuthService {
   /** `tokenHashAnterior`: hash del token de la cookie que traía la petición, si era válido. */
   iniciarSesion(dto: InicioSesionDto, tokenHashAnterior?: Buffer): Promise<SesionCreada>;
+  /** Registra un usuario `comprador` y crea su sesión inicial. */
+  registrarComprador(dto: RegistroDto, tokenHashAnterior?: Buffer): Promise<SesionCreada>;
   cerrarSesion(sesionId: string): Promise<void>;
 }
 
@@ -124,9 +126,53 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
         token,
         respuesta: sesionARespuesta({
           usuarioId: usuario.id,
+          rol: usuario.rol,
           correo: usuario.correo,
+          nombre: usuario.nombre,
+          apellido: usuario.apellido,
+          telefono: usuario.telefono,
           cooperativaId: usuario.cooperativaId,
           cooperativaNombre: usuario.cooperativaNombre,
+        }),
+      };
+    },
+
+    async registrarComprador(dto, tokenHashAnterior) {
+      const claveHash = await servicioClaves.hashear(dto.clave);
+      const token = generarTokenSesion();
+      const ahora = now();
+      const usuarioId = generateId();
+      const telefono = dto.telefono ?? null;
+
+      const resultado = await authRepository.registrarComprador({
+        usuarioId,
+        correo: dto.correo,
+        nombre: dto.nombre,
+        apellido: dto.apellido,
+        telefono,
+        claveHash,
+        ahora,
+        sesionId: generateId(),
+        tokenHash: hashTokenSesion(token),
+        expiraEn: new Date(ahora.getTime() + DURACION_SESION_MS),
+        ...(tokenHashAnterior === undefined ? {} : { tokenHashAnterior }),
+      });
+
+      if (resultado.tipo === 'correo_duplicado') {
+        throw new AppError('EMAIL_ALREADY_EXISTS');
+      }
+
+      return {
+        token,
+        respuesta: sesionARespuesta({
+          usuarioId,
+          rol: 'comprador',
+          correo: dto.correo,
+          nombre: dto.nombre,
+          apellido: dto.apellido,
+          telefono,
+          cooperativaId: null,
+          cooperativaNombre: null,
         }),
       };
     },

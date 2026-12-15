@@ -6,8 +6,14 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ## [Unreleased]
 
+### Changed
+
+- **Cambio incompatible.** `POST /api/pedidos` exige sesión vigente (`401 AUTHENTICATION_REQUIRED`).
+- `POST /api/auth/sesion` y `GET /api/auth/sesion` devuelven `usuario.rol` (`comprador`, `cooperativa` o `admin`), `nombre`, `apellido`, `telefono` y `cooperativa` (`null` para `comprador` y `admin`). Las rutas privadas de cooperativas responden `403 FORBIDDEN` ante otros roles.
+
 ### Added
 
+- Endpoint público `POST /api/auth/registro` para crear cuentas de rol `comprador` (por defecto) con `nombre`, `apellido`, `telefono` opcional, `correo` y `clave`, límite propio `LIMITE_REGISTRO_*` y código `409 EMAIL_ALREADY_EXISTS`.
 - Migración `1796860800006_usuarios_roles_y_perfil`: agrega `rol` (`comprador` por defecto, `cooperativa` y `admin`), `nombre`, `apellido` y `telefono` opcional en `usuarios`, y permite `cooperativa_id` nulo para `comprador` y `admin`.
 - `npm run db:seed --workspace api` crea también el usuario administrador `admin@example.test` cuando `SEED_USUARIOS_CLAVE` está definida.
 

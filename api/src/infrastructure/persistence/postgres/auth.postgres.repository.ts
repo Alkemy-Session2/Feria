@@ -1,10 +1,12 @@
 import { enTransaccion } from './transaccion.js';
 import type pg from 'pg';
-import { DURACION_BLOQUEO_MS, MAXIMO_INTENTOS, type SesionAutenticada, type UsuarioParaInicioSesion } from '../../../modules/auth/auth.model.js';
+import { DURACION_BLOQUEO_MS, MAXIMO_INTENTOS, type RolUsuario, type SesionAutenticada, type UsuarioParaInicioSesion } from '../../../modules/auth/auth.model.js';
 import type {
   AuthRepository,
   CompletarInicioSesion,
+  RegistrarComprador,
   ResultadoCompletar,
+  ResultadoRegistro,
   ResultadoReserva,
 } from '../../../modules/auth/auth.repository.js';
 
@@ -50,21 +52,25 @@ const SQL_DEVOLVER = `
     AND (bloqueado_hasta IS NULL OR bloqueado_hasta > $3)`;
 
 const SQL_SESION = `
-  SELECT s.id AS sesion_id, s.expira_en, u.id AS usuario_id, u.correo, u.activo,
-         c.id AS cooperativa_id, c.nombre AS cooperativa_nombre
+  SELECT s.id AS sesion_id, s.expira_en, u.id AS usuario_id, u.rol, u.correo, u.nombre, u.apellido,
+         u.telefono, u.activo, c.id AS cooperativa_id, c.nombre AS cooperativa_nombre
   FROM sesiones s
   JOIN usuarios u ON u.id = s.usuario_id
-  JOIN cooperativas c ON c.id = u.cooperativa_id
+  LEFT JOIN cooperativas c ON c.id = u.cooperativa_id
   WHERE s.token_hash = $1`;
 
 interface FilaSesion {
   readonly sesion_id: string;
   readonly expira_en: Date;
   readonly usuario_id: string;
+  readonly rol: RolUsuario;
   readonly correo: string;
+  readonly nombre: string | null;
+  readonly apellido: string | null;
+  readonly telefono: string | null;
   readonly activo: boolean;
-  readonly cooperativa_id: string;
-  readonly cooperativa_nombre: string;
+  readonly cooperativa_id: string | null;
+  readonly cooperativa_nombre: string | null;
 }
 
 /** Repositorio de autenticación sobre PostgreSQL, con SQL parametrizado. */
@@ -76,10 +82,20 @@ export function createAuthPostgresRepository(pool: pg.Pool): AuthRepository {
   return {
     async buscarUsuarioPorCorreo(correo) {
       const { rows } = await pool.query<{
-        id: string; correo: string; clave_hash: string; activo: boolean; cooperativa_id: string; cooperativa_nombre: string;
+        id: string;
+        rol: RolUsuario;
+        correo: string;
+        nombre: string | null;
+        apellido: string | null;
+        telefono: string | null;
+        clave_hash: string;
+        activo: boolean;
+        cooperativa_id: string | null;
+        cooperativa_nombre: string | null;
       }>(
-        `SELECT u.id, u.correo, u.clave_hash, u.activo, c.id AS cooperativa_id, c.nombre AS cooperativa_nombre
-         FROM usuarios u JOIN cooperativas c ON c.id = u.cooperativa_id
+        `SELECT u.id, u.rol, u.correo, u.nombre, u.apellido, u.telefono, u.clave_hash, u.activo,
+                c.id AS cooperativa_id, c.nombre AS cooperativa_nombre
+         FROM usuarios u LEFT JOIN cooperativas c ON c.id = u.cooperativa_id
          WHERE u.correo = $1`,
         [correo],
       );
@@ -91,7 +107,11 @@ export function createAuthPostgresRepository(pool: pg.Pool): AuthRepository {
 
       const usuario: UsuarioParaInicioSesion = {
         id: fila.id,
+        rol: fila.rol,
         correo: fila.correo,
+        nombre: fila.nombre,
+        apellido: fila.apellido,
+        telefono: fila.telefono,
         claveHash: fila.clave_hash,
         activo: fila.activo,
         cooperativaId: fila.cooperativa_id,
@@ -188,6 +208,36 @@ export function createAuthPostgresRepository(pool: pg.Pool): AuthRepository {
       });
     },
 
+    async registrarComprador(datos: RegistrarComprador): Promise<ResultadoRegistro> {
+      try {
+        return await enTransaccion(pool, async (cliente) => {
+          await cliente.query(
+            `INSERT INTO usuarios (id, rol, cooperativa_id, correo, nombre, apellido, telefono, clave_hash, activo, creado_en, actualizado_en)
+             VALUES ($1, 'comprador', NULL, $2, $3, $4, $5, $6, true, $7, $7)`,
+            [datos.usuarioId, datos.correo, datos.nombre, datos.apellido, datos.telefono, datos.claveHash, datos.ahora],
+          );
+
+          if (datos.tokenHashAnterior !== undefined) {
+            await cliente.query('DELETE FROM sesiones WHERE token_hash = $1', [datos.tokenHashAnterior]);
+          }
+
+          await cliente.query(
+            `INSERT INTO sesiones (id, usuario_id, token_hash, creada_en, expira_en)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [datos.sesionId, datos.usuarioId, datos.tokenHash, datos.ahora, datos.expiraEn],
+          );
+
+          return { tipo: 'creado' } as const;
+        });
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === '23505'
+          && 'constraint' in error && error.constraint === 'usuarios_correo_unico') {
+          return { tipo: 'correo_duplicado' };
+        }
+        throw error;
+      }
+    },
+
     async buscarSesion(tokenHash, ahora): Promise<SesionAutenticada | undefined> {
       const { rows } = await pool.query<FilaSesion>(SQL_SESION, [tokenHash]);
       const fila = rows[0];
@@ -205,7 +255,11 @@ export function createAuthPostgresRepository(pool: pg.Pool): AuthRepository {
       return {
         sesionId: fila.sesion_id,
         usuarioId: fila.usuario_id,
+        rol: fila.rol,
         correo: fila.correo,
+        nombre: fila.nombre,
+        apellido: fila.apellido,
+        telefono: fila.telefono,
         cooperativaId: fila.cooperativa_id,
         cooperativaNombre: fila.cooperativa_nombre,
       };

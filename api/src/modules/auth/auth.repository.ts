@@ -30,6 +30,25 @@ export type ResultadoCompletar =
   /** El usuario se eliminó, se desactivó o cambió su correo o contraseña mientras se verificaba. */
   | { readonly tipo: 'usuario_no_vigente' };
 
+/** Datos para registrar un usuario con rol `comprador` y abrir su sesión inicial. */
+export interface RegistrarComprador {
+  readonly usuarioId: string;
+  readonly correo: string;
+  readonly nombre: string;
+  readonly apellido: string;
+  readonly telefono: string | null;
+  readonly claveHash: string;
+  readonly ahora: Date;
+  readonly sesionId: string;
+  readonly tokenHash: Buffer;
+  readonly expiraEn: Date;
+  readonly tokenHashAnterior?: Buffer;
+}
+
+export type ResultadoRegistro =
+  | { readonly tipo: 'creado' }
+  | { readonly tipo: 'correo_duplicado' };
+
 /**
  * Persistencia de la autenticación: usuarios, sesiones e `intentos_login`. Cada método es una
  * sentencia atómica o una transacción corta; ninguno se ejecuta durante scrypt.
@@ -55,6 +74,8 @@ export interface AuthRepository {
    * del usuario y la de la cookie anterior.
    */
   completarInicioSesion(datos: CompletarInicioSesion): Promise<ResultadoCompletar>;
+  /** Crea un usuario `comprador` y su sesión inicial en una transacción. */
+  registrarComprador(datos: RegistrarComprador): Promise<ResultadoRegistro>;
   /** Sesión vigente de un usuario activo. Una sesión vencida o de un usuario inactivo se borra. */
   buscarSesion(tokenHash: Buffer, ahora: Date): Promise<SesionAutenticada | undefined>;
   eliminarSesion(sesionId: string): Promise<void>;

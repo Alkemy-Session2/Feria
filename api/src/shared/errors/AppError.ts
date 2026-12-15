@@ -17,6 +17,8 @@ export type ErrorCode =
   | 'UNSUPPORTED_MEDIA_TYPE'
   | 'AUTHENTICATION_REQUIRED'
   | 'INVALID_CREDENTIALS'
+  | 'FORBIDDEN'
+  | 'EMAIL_ALREADY_EXISTS'
   | 'HOST_NOT_ALLOWED'
   | 'ORIGIN_NOT_ALLOWED'
   | 'COOPERATIVE_UNAVAILABLE'
@@ -49,6 +51,8 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   UNSUPPORTED_MEDIA_TYPE: 'El cuerpo debe enviarse como application/json en UTF-8 y sin compresión.',
   AUTHENTICATION_REQUIRED: 'Se requiere iniciar sesión.',
   INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
+  FORBIDDEN: 'No tenés permiso para realizar esta operación.',
+  EMAIL_ALREADY_EXISTS: 'Ya existe una cuenta con ese correo.',
   HOST_NOT_ALLOWED: 'El host de la petición no está permitido.',
   ORIGIN_NOT_ALLOWED: 'El origen de la petición no está permitido.',
   COOPERATIVE_UNAVAILABLE: 'La cooperativa no existe o no está activa.',

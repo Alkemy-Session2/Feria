@@ -3,7 +3,7 @@ import { createAuthController } from './modules/auth/auth.controller.js';
 import type { AuthRepository } from './modules/auth/auth.repository.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
-import { crearCargarSesion, requireSesion } from './modules/auth/sesion.middleware.js';
+import { crearCargarSesion, requireCooperativa, requireSesion } from './modules/auth/sesion.middleware.js';
 import { createPedidosController } from './modules/pedidos/pedidos.controller.js';
 import type { PedidosRepository } from './modules/pedidos/pedidos.repository.js';
 import { createPedidosRouter } from './modules/pedidos/pedidos.routes.js';
@@ -30,10 +30,11 @@ export interface AppDependencies {
   readonly origenesPermitidos: readonly string[];
   /**
    * Limitadores por origen de conexión, uno por ruta y con estado propio: `sesion` en
-   * `POST /api/auth/sesion` y `pedidos` en `POST /api/pedidos`.
+   * `POST /api/auth/sesion`, `registro` en `POST /api/auth/registro` y `pedidos` en `POST /api/pedidos`.
    */
   readonly limitadores: {
     readonly sesion: LimitadorPeticiones;
+    readonly registro: LimitadorPeticiones;
     readonly pedidos: LimitadorPeticiones;
   };
   readonly authRepository: AuthRepository;
@@ -51,8 +52,8 @@ export function createApp(dependencies: AppDependencies): Express {
   const authService = createAuthService(dependencies);
   const { limitadores } = dependencies;
 
-  if (limitadores.sesion === limitadores.pedidos) {
-    throw new Error('Los limitadores de sesión y de pedidos deben ser instancias distintas.');
+  if (new Set([limitadores.sesion, limitadores.registro, limitadores.pedidos]).size !== 3) {
+    throw new Error('Los limitadores de sesión, registro y pedidos deben ser instancias distintas.');
   }
 
   app.disable('x-powered-by');
@@ -61,13 +62,15 @@ export function createApp(dependencies: AppDependencies): Express {
   // Inmediatamente después: un `Origin` no permitido no llega a los parsers ni a las rutas (D-11, CSRF).
   app.use(origenPermitido(dependencies.origenesPermitidos));
   const cargarSesion = crearCargarSesion(dependencies);
-  const privada = [cargarSesion, requireSesion];
+  const autenticado = [cargarSesion, requireSesion];
+  const privadaCooperativa = [cargarSesion, requireSesion, requireCooperativa];
   app.use(createAuthRouter(createAuthController(authService, dependencies.sesionCookieSegura), {
     limiteInicioSesion: limitePeticiones(limitadores.sesion),
+    limiteRegistro: limitePeticiones(limitadores.registro),
     cargarSesion,
   }));
-  app.use(createPedidosRouter(createPedidosController(pedidosService), limitePeticiones(limitadores.pedidos), privada));
-  app.use(createProductosRouter(createProductosController(productosService), privada));
+  app.use(createPedidosRouter(createPedidosController(pedidosService), limitePeticiones(limitadores.pedidos), autenticado, privadaCooperativa));
+  app.use(createProductosRouter(createProductosController(productosService), privadaCooperativa));
   app.use(notFound);
   app.use(errorHandler);
 

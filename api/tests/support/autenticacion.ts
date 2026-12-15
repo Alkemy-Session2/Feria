@@ -1,4 +1,5 @@
 import { generarTokenSesion, hashTokenSesion } from '../../src/shared/security/tokenSesion.js';
+import type { RolUsuario } from '../../src/modules/auth/auth.model.js';
 import type { AuthRepository } from '../../src/modules/auth/auth.repository.js';
 import type { ServicioClaves } from '../../src/shared/security/claves.js';
 
@@ -21,6 +22,7 @@ export function dependenciasAuthSinUso(): {
       reservarIntento: sinUso,
       devolverIntento: sinUso,
       completarInicioSesion: sinUso,
+      registrarComprador: sinUso,
       buscarSesion: sinUso,
       eliminarSesion: sinUso,
     },
@@ -34,9 +36,24 @@ export const cookiePrueba = `__Host-feria_sesion=${token}`;
 
 /** Aísla los controles HTTP de Host, Origin y límites sin omitir la autenticación de la ruta. */
 export function conSesionDePrueba(cooperativaId: string) {
+  return conSesionDeRol('cooperativa', cooperativaId);
+}
+
+/** Sesión de prueba con el rol indicado. */
+export function conSesionDeRol(rol: RolUsuario, cooperativaId: string | null = null) {
   const dependencias = dependenciasAuthSinUso();
   dependencias.authRepository.buscarSesion = async (hash) => hash.equals(hashTokenSesion(token))
-    ? { cooperativaId, cooperativaNombre: 'Prueba', sesionId: 'sesion', usuarioId: 'usuario', correo: 'a@example.test' }
+    ? {
+      rol,
+      cooperativaId,
+      cooperativaNombre: cooperativaId === null ? null : 'Prueba',
+      sesionId: 'sesion',
+      usuarioId: 'usuario',
+      correo: 'a@example.test',
+      nombre: rol === 'comprador' ? 'Ana' : null,
+      apellido: rol === 'comprador' ? 'Prueba' : null,
+      telefono: null,
+    }
     : undefined;
   return dependencias;
 }

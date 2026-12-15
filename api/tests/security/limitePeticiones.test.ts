@@ -9,7 +9,7 @@ import type { ProductosRepository } from '../../src/modules/productos/productos.
 import type { OpcionesLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
 import { gestionSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
-import { conSesionDePrueba } from '../support/autenticacion.js';
+import { conSesionDePrueba, cookiePrueba } from '../support/autenticacion.js';
 
 /*
  * Límite por origen de conexión en POST /api/pedidos (D-15): 20 peticiones cada 15 minutos por
@@ -96,7 +96,7 @@ function crearEscenario(opciones: Partial<OpcionesLimitadorPeticiones> = {}) {
 type Escenario = ReturnType<typeof crearEscenario>;
 
 function crearPedido(app: Escenario['app']) {
-  return request(app).post('/api/pedidos').set('Content-Type', 'application/json');
+  return request(app).post('/api/pedidos').set('Cookie', cookiePrueba).set('Content-Type', 'application/json');
 }
 
 /** Agota el límite con creaciones válidas y comprueba que todas pasaron. */

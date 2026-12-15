@@ -3,7 +3,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { leerTokenDeSesion } from '../../shared/security/cookieSesion.js';
 import { hashTokenSesion } from '../../shared/security/tokenSesion.js';
 import { nombreCookieSesion } from './auth.cookie.js';
-import type { SesionAutenticada } from './auth.model.js';
+import type { SesionAutenticada, SesionCooperativa } from './auth.model.js';
 import type { AuthRepository } from './auth.repository.js';
 
 /** Clave en `res.locals`. Solo `cargarSesion` la escribe y solo `obtenerSesion` la lee. */
@@ -51,6 +51,40 @@ export function requireSesion(_req: Request, res: Response, next: NextFunction):
   next(sesionOpcional(res) === undefined ? new AppError('AUTHENTICATION_REQUIRED') : undefined);
 }
 
+/** Exige rol `cooperativa` con cooperativa asociada: si no, `403 FORBIDDEN`. Va tras `requireSesion`. */
+export function requireCooperativa(_req: Request, res: Response, next: NextFunction): void {
+  const sesion = sesionOpcional(res);
+
+  if (sesion === undefined) {
+    next(new AppError('AUTHENTICATION_REQUIRED'));
+    return;
+  }
+
+  if (sesion.rol !== 'cooperativa' || sesion.cooperativaId === null || sesion.cooperativaNombre === null) {
+    next(new AppError('FORBIDDEN', { message: 'Esta operación requiere una cuenta de cooperativa.' }));
+    return;
+  }
+
+  next();
+}
+
+/** Exige rol `admin`: si no, `403 FORBIDDEN`. Va tras `requireSesion`. */
+export function requireAdmin(_req: Request, res: Response, next: NextFunction): void {
+  const sesion = sesionOpcional(res);
+
+  if (sesion === undefined) {
+    next(new AppError('AUTHENTICATION_REQUIRED'));
+    return;
+  }
+
+  if (sesion.rol !== 'admin') {
+    next(new AppError('FORBIDDEN', { message: 'Esta operación requiere una cuenta de administrador.' }));
+    return;
+  }
+
+  next();
+}
+
 /** Sesión tipada en un handler protegido por `requireSesion`. */
 export function obtenerSesion(res: Response): SesionAutenticada {
   const sesion = sesionOpcional(res);
@@ -60,4 +94,15 @@ export function obtenerSesion(res: Response): SesionAutenticada {
   }
 
   return sesion;
+}
+
+/** Sesión tipada en un handler protegido por `requireCooperativa`. */
+export function obtenerSesionCooperativa(res: Response): SesionCooperativa {
+  const sesion = obtenerSesion(res);
+
+  if (sesion.rol !== 'cooperativa' || sesion.cooperativaId === null || sesion.cooperativaNombre === null) {
+    throw new AppError('FORBIDDEN', { message: 'Esta operación requiere una cuenta de cooperativa.' });
+  }
+
+  return sesion as SesionCooperativa;
 }

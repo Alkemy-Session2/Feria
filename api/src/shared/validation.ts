@@ -10,6 +10,7 @@ const MENSAJES_CONTROLADOS: ReadonlySet<string> = new Set([
   'Debe ser un texto.',
   'Debe ser un UUID válido.',
   'Debe tener entre 1 y 100 caracteres.',
+  'Debe tener entre 1 y 30 caracteres.',
   'No puede contener caracteres de control.',
   'Debe ser una lista con al menos un elemento.',
   'Debe ser un entero mayor que 0.',

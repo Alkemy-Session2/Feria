@@ -43,6 +43,7 @@ const app = createApp({
   origenesPermitidos: config.origenesPermitidos,
   limitadores: {
     sesion: crearLimitador(config.limitesPeticiones.sesion),
+    registro: crearLimitador(config.limitesPeticiones.registro),
     pedidos: crearLimitador(config.limitesPeticiones.pedidos),
   },
   authRepository: createAuthPostgresRepository(pool),

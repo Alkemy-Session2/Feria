@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { pedidoARespuesta } from './pedido.mapper.js';
-import { obtenerSesion } from '../auth/sesion.middleware.js';
+import { obtenerSesionCooperativa } from '../auth/sesion.middleware.js';
 import { validarFiltroPedidos, validarCambioEstado, validarCrearPedido, validarIdPedido } from './pedidos.schemas.js';
 import type { PedidosService } from './pedidos.service.js';
 
@@ -30,7 +30,7 @@ export function createPedidosController(service: PedidosService): PedidosControl
     },
 
     async listar(req, res) {
-      const { data, paginacion } = await service.listar(obtenerSesion(res).cooperativaId, validarFiltroPedidos(req.query));
+      const { data, paginacion } = await service.listar(obtenerSesionCooperativa(res).cooperativaId, validarFiltroPedidos(req.query));
       res.json({
         data: data.map(({ id, estado, totalCentavos, cantidadLineas, creadoEn, actualizadoEn }) => ({
           id, estado, totalCentavos, moneda: 'ARS', cantidadLineas, creadoEn, actualizadoEn,
@@ -41,7 +41,7 @@ export function createPedidosController(service: PedidosService): PedidosControl
 
     async obtener(req, res) {
       const id = validarIdPedido(req.params);
-      const pedido = await service.obtenerPedido(id, obtenerSesion(res).cooperativaId);
+      const pedido = await service.obtenerPedido(id, obtenerSesionCooperativa(res).cooperativaId);
 
       res.json({
         data: {
@@ -54,7 +54,7 @@ export function createPedidosController(service: PedidosService): PedidosControl
     async cambiarEstado(req, res) {
       const id = validarIdPedido(req.params);
       const { estado } = validarCambioEstado(req.body);
-      const pedido = await service.cambiarEstado(id, estado, obtenerSesion(res).cooperativaId);
+      const pedido = await service.cambiarEstado(id, estado, obtenerSesionCooperativa(res).cooperativaId);
 
       res.status(200).json({ data: pedidoARespuesta(pedido) });
     },
