@@ -7,8 +7,8 @@ export async function sesionDe(base: BaseDePruebas, cooperativaId: string, ahora
   const usuario = randomUUID();
   const token = generarTokenSesion();
   await base.pool.query(
-    `INSERT INTO usuarios (id, cooperativa_id, correo, clave_hash, creado_en, actualizado_en)
-     VALUES ($1, $2, $3, $4, $5, $5)`,
+    `INSERT INTO usuarios (id, rol, cooperativa_id, correo, clave_hash, creado_en, actualizado_en)
+     VALUES ($1, 'cooperativa', $2, $3, $4, $5, $5)`,
     [usuario, cooperativaId, `${usuario}@example.test`, 'sin acceso por contraseña', ahora],
   );
   await base.pool.query(

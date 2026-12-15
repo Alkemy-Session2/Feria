@@ -6,6 +6,11 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ## [Unreleased]
 
+### Added
+
+- Migración `1796860800006_usuarios_roles_y_perfil`: agrega `rol` (`comprador` por defecto, `cooperativa` y `admin`), `nombre`, `apellido` y `telefono` opcional en `usuarios`, y permite `cooperativa_id` nulo para `comprador` y `admin`.
+- `npm run db:seed --workspace api` crea también el usuario administrador `admin@example.test` cuando `SEED_USUARIOS_CLAVE` está definida.
+
 ## [0.2.0] - 2026-12-15
 
 ### Changed
