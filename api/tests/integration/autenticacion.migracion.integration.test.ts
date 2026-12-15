@@ -251,8 +251,10 @@ describe('borrados en cascada y restringidos', () => {
   test('no se puede borrar una cooperativa con usuarios (ON DELETE RESTRICT)', async () => {
     await crearUsuario(U1, C1, 'ana@example.test');
 
+    // Desde PostgreSQL 18, RESTRICT informa restrict_violation en lugar de foreign_key_violation.
+    const { rows } = await base.pool.query<{ server_version_num: string }>('SHOW server_version_num');
     await rechaza(base.pool.query('DELETE FROM cooperativas WHERE id = $1', [C1]), {
-      code: '23503',
+      code: Number(rows[0].server_version_num) >= 180000 ? '23001' : '23503',
       constraint: 'usuarios_cooperativa_id_fkey',
     });
     assert.equal(await contar('SELECT count(*) AS total FROM cooperativas WHERE id = $1', [C1]), 1);

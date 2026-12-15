@@ -60,3 +60,13 @@ Se aplicó `debug-error`. Con Node 22.23.5 y npm 10.9.9, npm ci instaló el lock
 Fallo independiente reproducido en E2E al iniciar Vite en web/e2e.ts. El puerto 5173 estaba ocupado. Se reservó el origen exacto http://127.0.0.1:15173 solo para la aplicación de pruebas, sin ampliar orígenes en desarrollo ni detener servicios. El mismo comando pasó a 360, 768 y 1440 px. Pasó npm run check tras el ajuste. npm audit informó cero vulnerabilidades.
 
 E2E no forma parte de Verificar. Para incorporarlo en un cambio separado se recomienda ejecutar después de integración, con la misma TEST_DATABASE_URL, instalar Chromium explícitamente mediante `npx playwright install --with-deps --only-shell chromium` y usar `chromium.launch()` en el runner en lugar del canal local de Chrome. Se comprobó el comando con --dry-run. La consulta de main devolvió protected=false, exigencia de checks desactivada y ninguna regla efectiva de checks obligatorios. La consulta administrativa específica devolvió 401. No se cambiaron reglas remotas.
+
+## 2026-12-15 UTC · CI-02 · SQLSTATE de ON DELETE RESTRICT en PostgreSQL 18
+
+El log del [job 152275536452 del PR #2](https://github.com/Alkemy-Session2/Feria/actions/runs/49466320897/job/152275536452?pr=2) permitió resolver la hipótesis de CI-01 para esta ejecución. Pasaron 269 de 270 pruebas de integración. Falló «no se puede borrar una cooperativa con usuarios (ON DELETE RESTRICT)» en `api/tests/integration/autenticacion.migracion.integration.test.ts:251`. La aserción de la línea 41 recibió `23001` y esperaba `23503`. La marca de fallo de la suite contenedora corresponde al mismo caso.
+
+Con la skill `debug-error` se reprodujo la misma diferencia antes del cambio en PostgreSQL 18.7 Alpine aislado, sin red y mediante socket privado. Las [notas de PostgreSQL 18](https://www.postgresql.org/docs/18/release-18.html) documentan el cambio de `foreign_key_violation` a `restrict_violation` para RESTRICT. El servidor rechazó correctamente el borrado. Solo la expectativa de esta prueba necesitaba adaptación.
+
+La prueba consulta `SHOW server_version_num` y exige exactamente `23001` desde la versión 18 y `23503` en versiones anteriores. Conserva la comprobación de `usuarios_cooperativa_id_fkey`, ambas filas protegidas y el borrado de la cooperativa sin usuarios. Las inserciones con clave foránea inexistente siguen exigiendo `23503`.
+
+El caso aislado pasó tras la corrección. La suite completa pasó 270/270 en cada servidor, PostgreSQL 16.16 y 18.7 Alpine, exclusivamente sobre `feria_andina_test`. Se retiró el contenedor temporal. Pasaron `npm run check` (18 web, 377 API, lint, tipos, build y OpenAPI), `npm audit` (0 vulnerabilidades) y `git diff --check`. Falta una ejecución remota del cambio.

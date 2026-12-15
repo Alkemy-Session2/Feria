@@ -302,6 +302,12 @@ Con debug-error se aisló el fallo del job 152254213658 en integración y contra
 
 Retrabajo local separado del fallo remoto. E2E falló por el puerto 5173 ocupado. Al aislar el servidor de prueba y su origen en 15173, los tres recorridos pasaron sin cambiar aserciones. Pasaron npm ci, check, audit y diff --check. Evidencia y evaluación de E2E para CI en la bitácora.
 
+## CI-02 · Compatibilidad de la prueba de borrado con PostgreSQL 18
+
+2026-12-15 UTC, 05:29:55 a 05:33:12. Tiempo transcurrido de 3 min 17 s hasta registrar la medición, incluidas esperas, descarga y retirada del contenedor. Se excluyen la revisión final del diff y la entrega. Tiempo humano y retrabajo por separado sin medir.
+
+La skill `debug-error` permitió contrastar el log del job 152275536452 (269/270) con PostgreSQL 18.7 Alpine. Se reprodujo el fallo de SQLSTATE (0/1) y se corrigió la expectativa por versión en una sola prueba (1/1). Se simplificó la consulta a SHOW server_version_num antes de repetir la integración completa. Sin cambios de aplicación, migraciones o workflow. Resultado local de 665 pruebas distintas, incluidas 270 de integración verificadas tanto en 16.16 como en 18.7. Auditoría sin vulnerabilidades. CI remoto pendiente.
+
 ## Conclusión
 
 Pendiente: se redacta cuando haya al menos cinco tareas completas, a partir de los datos registrados.
