@@ -52,20 +52,24 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await pulsar('＋ Agregar al carrito');
   await pulsar('Ver carrito');
   await page.reload();
-  await ver('Confirmar pedido');
+  await ver('Iniciá sesión o creá tu cuenta para confirmar el pedido.');
   await capturar('carrito');
-  await escribir('Nombre y apellido', 'Cliente ficticio');
-  await escribir('Teléfono o correo', 'contacto@example.test');
-  // Hasta incorporar el flujo web de registro en #/registro, autentica un comprador para POST /api/pedidos.
-  const registro = await page.evaluate(async (c) => {
-    const res = await fetch('/api/auth/registro', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nombre: 'Cliente', apellido: 'Ficticio', correo: 'comprador@example.test', clave: c }),
-    });
-    return res.status;
-  }, clave);
-  assert.equal(registro, 201);
+  await page.locator('.avisoAcceso').getByText('Registrarse', { exact: true }).click();
+  await ver('Crear cuenta');
+  // Validación react-hook-form + zod al pulsar Registrarse con datos inválidos: muestra errores bajo los inputs.
+  await page.getByRole('button', { name: 'Registrarse' }).click();
+  await ver('El nombre es obligatorio.');
+  await ver('El apellido es obligatorio.');
+  await ver('Ingresá un correo electrónico válido.');
+  await ver('La contraseña debe tener entre 12 y 128 caracteres.');
+  await escribir('Nombre', 'Cliente');
+  await escribir('Apellido', 'Ficticio');
+  await escribir('Teléfono (opcional)', '+54 9 11 5555-0000');
+  await escribir('Correo electrónico', 'comprador@example.test');
+  await escribir('Contraseña', clave);
+  await escribir('Confirmar contraseña', clave);
+  await page.getByRole('button', { name: 'Registrarse' }).click();
+  await ver('Confirmar pedido');
   await page.getByLabel('Aumentar Miel').click();
   await pulsar('Confirmar pedido');
   await ver('No hay stock suficiente para uno o más productos.');
@@ -75,8 +79,12 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await ver('¡Pedido recibido!');
   await ver('Carrito · 0');
   assert.ok(await page.evaluate(() => !JSON.stringify(localStorage).includes('example.test')));
-  await page.context().clearCookies();
-  await pulsar('Acceso cooperativas');
+  // Comprador no accede al panel de cooperativa.
+  await page.goto(origen + '/#/panel');
+  assert.equal(await page.locator('.panel').count(), 0);
+  await pulsar('Cerrar sesión');
+  await ver('Ingresar');
+  await pulsar('Ingresar');
   await escribir('Correo electrónico', correo);
   await escribir('Contraseña', randomUUID());
   await pulsar('Ingresar');
@@ -107,7 +115,7 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await page.locator('a.caja').waitFor();
   await capturar('pedidos');
   await page.locator('a.caja').click();
-  await ver('Cliente ficticio · contacto@example.test');
+  await ver('Cliente Ficticio · +54 9 11 5555-0000');
   await ancho();
   await pulsar('Confirmar pedido');
   await ver('Pedido confirmado.');

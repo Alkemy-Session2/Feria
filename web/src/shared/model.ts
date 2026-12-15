@@ -1,5 +1,14 @@
 export interface Cooperativa { id: string; nombre: string }
-export interface Sesion { usuario: { id: string; correo: string }; cooperativa: Cooperativa }
+export type Rol = 'comprador' | 'cooperativa' | 'admin';
+export interface UsuarioSesion {
+  id: string;
+  correo: string;
+  rol: Rol;
+  nombre: string | null;
+  apellido: string | null;
+  telefono: string | null;
+}
+export interface Sesion { usuario: UsuarioSesion; cooperativa: Cooperativa | null }
 export interface Producto {
   id: string;
   nombre: string;

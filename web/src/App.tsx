@@ -1,6 +1,7 @@
 import { Icono } from './shared/Icono';
 import { useSesion } from './auth/useSesion';
 import { useEffect, useState } from 'react';
+import { Registro } from './auth/Registro';
 import { Login, Salir } from './auth/Sesion';
 import { agregar, clave, recuperar, type Item } from './carrito/carrito';
 import { Carrito } from './carrito/VistaCarrito';
@@ -12,6 +13,7 @@ import type { Pedido, Sesion } from './shared/model';
 
 function Panel({ ruta, sesion, salir }: { ruta: string; sesion: Sesion; salir: () => void }) {
   const { cooperativa } = sesion;
+  if (!cooperativa) return null;
   return <>
     <nav className="panel caja" aria-label="Panel">
       <a href="#/panel"><Icono tipo="feria"/>{cooperativa.nombre}</a>
@@ -43,7 +45,9 @@ export function App() {
   const [enviando, bloquear] = useState(false);
   const [pedido, recibir] = useState<Pedido>();
   const { sesion, cambiar, error, reintentar } = useSesion();
-  const privada = ruta.startsWith('/panel');
+  const privadaPanel = ruta.startsWith('/panel');
+  const privadaAdmin = ruta.startsWith('/admin');
+  const rutaAcceso = ruta === '/ingresar' || ruta === '/registro';
   useEffect(() => {
     function navegar() {
       ir(rutaActual());
@@ -53,9 +57,19 @@ export function App() {
     return () => window.removeEventListener('hashchange', navegar);
   }, []);
   useEffect(() => {
-    if (privada && sesion === null) location.replace('#/ingresar');
-    if (ruta === '/ingresar' && sesion) location.replace('#/panel');
-  }, [privada, ruta, sesion]);
+    if (sesion === undefined) return;
+    if (privadaPanel && sesion?.usuario.rol !== 'cooperativa') {
+      location.replace(sesion?.usuario.rol === 'admin' ? '#/admin' : sesion ? '#/' : '#/ingresar');
+    } else if (privadaAdmin && sesion?.usuario.rol !== 'admin') {
+      location.replace(sesion?.usuario.rol === 'cooperativa' ? '#/panel' : sesion ? '#/' : '#/ingresar');
+    } else if (rutaAcceso && sesion) {
+      location.replace(
+        sesion.usuario.rol === 'cooperativa' ? '#/panel'
+          : sesion.usuario.rol === 'admin' ? '#/admin'
+          : items.length > 0 ? '#/carrito' : '#/',
+      );
+    }
+  }, [privadaPanel, privadaAdmin, rutaAcceso, sesion, items.length]);
   function cambiarItems(nuevos: Item[]) {
     guardar(nuevos);
     try {
@@ -66,15 +80,22 @@ export function App() {
   // Mantener montado el formulario si se navega durante el POST.
   const visible = enviando ? '/carrito' : ruta;
   function pagina() {
-    if (visible === '/carrito') return <Carrito items={items} cambiar={cambiarItems} bloquear={bloquear} confirmar={p => {
+    if (visible === '/carrito') return <Carrito items={items} sesion={sesion} cambiar={cambiarItems} bloquear={bloquear} confirmar={p => {
       recibir(p);
       cambiarItems([]);
       location.hash = '/confirmacion';
     }}/>;
-    if (privada || ruta === '/ingresar') {
+    if (privadaPanel || privadaAdmin || rutaAcceso) {
       if (sesion === undefined) return error ? <button onClick={reintentar}>Reintentar conexión</button> : <p>Verificando sesión…</p>;
-      if (!sesion) return <Login entrar={cambiar}/>;
-      return <Panel key={sesion.usuario.id} ruta={ruta} sesion={sesion} salir={() => cambiar(null)}/>;
+      if (!sesion) return ruta === '/registro' ? <Registro entrar={s => cambiar(s)}/> : <Login entrar={s => cambiar(s)}/>;
+      if (sesion.usuario.rol === 'cooperativa') return <Panel key={sesion.usuario.id} ruta={ruta} sesion={sesion} salir={() => cambiar(null)}/>;
+      if (sesion.usuario.rol === 'admin') {
+        return <section className="caja">
+          <div className="fila"><h2>Administración</h2><Salir salir={() => cambiar(null)}/></div>
+          <p>Sesión iniciada como administrador ({sesion.usuario.correo}).</p>
+        </section>;
+      }
+      return null;
     }
     if (ruta === '/confirmacion') return <section className="estrecha caja">
       {pedido ? <><h2>¡Pedido recibido!</h2><Recibo pedido={pedido}/></> :
@@ -92,18 +113,30 @@ export function App() {
       <a href="#/"><Icono tipo="feria"/>Catálogo</a>
       <a href="#/carrito"><Icono tipo="bolsa"/>Carrito · {items.reduce((s, i) => s + i.cantidad, 0)}</a>
       <strong className="marca">Feria Andina</strong>
-      <a href={sesion ? '#/panel' : '#/ingresar'}><Icono tipo="persona"/>{sesion ? 'Mi panel' : 'Acceso cooperativas'}</a>
+      {sesion ? (
+        sesion.usuario.rol === 'cooperativa' ? <a href="#/panel"><Icono tipo="persona"/>Mi panel</a>
+          : sesion.usuario.rol === 'admin' ? <a href="#/admin"><Icono tipo="persona"/>Administración</a>
+          : <span className="cuentaNav">
+            <span>{sesion.usuario.nombre || sesion.usuario.correo}</span>
+            <Salir salir={() => cambiar(null, '/')}/>
+          </span>
+      ) : <>
+        <a href="#/ingresar"><Icono tipo="persona"/>Ingresar</a>
+        <a href="#/registro">Registrarse</a>
+      </>}
     </nav></header>
     <main key={visible}>
       {sinGuardar && <p role="alert">No se pudo guardar el carrito en este navegador.</p>}
-      {error && (privada || ruta === '/ingresar') && <p role="alert">{error}</p>}
+      {error && (privadaPanel || privadaAdmin || rutaAcceso) && <p role="alert">{error}</p>}
       {pagina()}
     </main>
     <footer>
       <div className="pie">
         <section><h3>Feria Andina</h3>Mercado de cooperativas locales</section>
         <section><h3>Compras</h3><a href="#/">Explorar catálogo</a><a href="#/carrito">Mi carrito</a></section>
-        <section><h3>Cooperativas</h3><a href={sesion ? '#/panel' : '#/ingresar'}>{sesion ? 'Ir al panel' : 'Iniciar sesión de cooperativa'}</a></section>
+        <section><h3>Cuentas</h3><a href={sesion?.usuario.rol === 'cooperativa' ? '#/panel' : sesion?.usuario.rol === 'admin' ? '#/admin' : '#/ingresar'}>
+          {sesion?.usuario.rol === 'cooperativa' ? 'Ir al panel' : sesion?.usuario.rol === 'admin' ? 'Administración' : 'Iniciar sesión'}
+        </a>{!sesion && <a href="#/registro">Crear cuenta</a>}</section>
       </div>
       <p>© 2026 Feria Andina · Precios en pesos argentinos</p>
     </footer>

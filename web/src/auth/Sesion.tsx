@@ -20,12 +20,13 @@ export function Login({ entrar }: { entrar: (s: Sesion) => void }) {
     <div className="encabezado">
       <Icono tipo="persona"/>
       <h2>Iniciar sesión</h2>
-      <p>Accedé al panel de tu cooperativa.</p>
+      <p>Ingresá con tu cuenta.</p>
     </div>
     <label>Correo electrónico<input required type="email" name="correo" autoComplete="username" maxLength={254}/></label>
     <label>Contraseña<input required type="password" name="clave" autoComplete="current-password"/></label>
     {alerta}
     <button disabled={ocupado}>{ocupado ? 'Ingresando…' : 'Ingresar'}</button>
+    <p className="pieAcceso">¿No tenés cuenta? <a href="#/registro">Registrarse</a></p>
   </form>;
 }
 
