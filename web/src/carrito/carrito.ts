@@ -20,16 +20,16 @@ export function cantidadValida(n: number) {
   return Number.isInteger(n) && n > 0 && n <= 1_000_000_000;
 }
 
-export function agregar(items: Item[], producto: Publico, reemplazar: () => boolean) {
-  if (!producto.disponible) return items;
+export function agregar(items: Item[], producto: Publico, reemplazar: () => boolean, cantidad = 1) {
+  if (!producto.disponible || !cantidadValida(cantidad)) return items;
   if (items.length && items[0].cooperativaId !== producto.cooperativaId) {
     if (!reemplazar()) return items;
-    return [{ ...producto, cantidad: 1 }];
+    return [{ ...producto, cantidad }];
   }
   const previo = items.find(i => i.id === producto.id);
-  if (!previo) return [...items, { ...producto, cantidad: 1 }];
-  if (!cantidadValida(previo.cantidad + 1)) return items;
-  return items.map(i => i === previo ? { ...producto, cantidad: i.cantidad + 1 } : i);
+  if (!previo) return [...items, { ...producto, cantidad }];
+  if (!cantidadValida(previo.cantidad + cantidad)) return items;
+  return items.map(i => i === previo ? { ...producto, cantidad: i.cantidad + cantidad } : i);
 }
 
 // R4/R5 del servidor. calcularTotal de M1 redondea en coma flotante.

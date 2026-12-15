@@ -31,7 +31,7 @@ svg { flex-shrink: 0; }
 .fila, nav, .compra, .articulo { flex-wrap: wrap; justify-content: space-between; gap: 16px; }
 .fila h2 { margin: 0; }
 main > .fila { margin-bottom: 24px; }
-button, input, select, header a {
+button, input, select, textarea, header a {
   font: inherit;
   color: inherit;
   background: white;
@@ -54,7 +54,8 @@ button:disabled { background: #eee9e0; color: var(--muted); cursor: default; }
 .peligro { color: #a42929; }
 :is(.simple,.secundario,.peligro,.contador button):enabled:hover, header a:hover { background: var(--suave); text-decoration: none; }
 label { display: block; margin: 16px 0; font-size: 13px; font-weight: 600; }
-input:not([type=checkbox]), label select, .campo select { display: block; width: 100%; margin-top: 6px; font-weight: 400; font-size: 14px; }
+input:not([type=checkbox]), label select, .campo select, .campo textarea { display: block; width: 100%; margin-top: 6px; font-weight: 400; font-size: 14px; }
+.campo textarea { resize: vertical; }
 input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primario); vertical-align: middle; }
 label select { max-width: 260px; }
 form button:not(.simple,.contador button,.carrito button) { width: 100%; padding: 12px; }
@@ -232,4 +233,52 @@ th[scope=row] { max-width: 300px; }
   .adminBloque { background: white; border: 1px solid var(--borde); padding: 16px; }
   .adminAcciones { flex: 1; }
   .adminBloque td .adminAcciones button { width: auto; }
+}
+
+/* Imágenes, logo y detalle de producto */
+.miniaturaFoto { overflow: hidden; padding: 0; }
+.miniaturaFoto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.logoCooperativa { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; flex-shrink: 0; }
+.logoFallback { display: inline-grid; place-items: center; background: var(--suave); color: var(--verde); }
+.panel .logoCooperativa { width: 64px; height: 64px; border-radius: 16px; }
+.logoPanel { margin-top: 24px; }
+.logoPanel h3 { margin-bottom: 12px; }
+.logoPanelFila { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.logoPanelControles { flex: 1; min-width: 220px; }
+.logoPanelControles .campo { margin-top: 0; }
+.coopCabecera { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+.enlaceTarjeta { display: block; color: inherit; }
+.tituloProducto { color: var(--texto); font-weight: 700; }
+.metaProducto { font-size: 12px; margin: 2px 0 8px; }
+.unidadTabla { font-weight: 400; color: var(--muted); }
+.editorImagen { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 8px; }
+.editorImagen .miniatura { width: 88px; flex-shrink: 0; }
+.editorImagenControles { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.editorImagenControles button { width: auto; align-self: flex-start; padding: 8px 12px; }
+.volverCatalogo { margin-bottom: 16px; }
+.detalleProducto { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 32px; align-items: start; }
+.detalleMedia { position: relative; }
+.detalleInfo h2 { margin: 12px 0 6px; }
+.detalleEtiquetas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.coopChip { display: inline-flex; align-items: center; gap: 8px; color: var(--texto); font-weight: 600; }
+.coopChip .logoCooperativa { width: 32px; height: 32px; border-radius: 8px; }
+.etiquetaRubro { background: var(--suave); color: var(--texto); padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+.unidadProducto { margin: 4px 0 16px; }
+.detallePrecio { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 20px; }
+.detallePrecio .precio { font-size: 26px; }
+.detalleCompra { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 24px; }
+.detalleDescripcion { border-top: 1px solid var(--borde); padding-top: 16px; }
+.detalleDescripcion p { white-space: pre-line; color: var(--texto); }
+.relacionados { margin-top: 32px; }
+.relacionados h3 { margin-bottom: 16px; font-size: 20px; }
+.relacionadosGrilla { grid-template-columns: repeat(4, 1fr); }
+.enlaceDetalle { padding: 8px 12px; border-radius: 12px; font-size: 13px; text-align: center; }
+@media (max-width: 1023px) {
+  .relacionadosGrilla { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 767px) {
+  .detalleProducto { grid-template-columns: 1fr; gap: 20px; }
+}
+@media (max-width: 639px) {
+  .relacionadosGrilla { grid-template-columns: 1fr; }
 }

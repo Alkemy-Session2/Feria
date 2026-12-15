@@ -18,6 +18,7 @@ const origen = `http://127.0.0.1:${puertoWeb}`;
 const clave = randomUUID();
 const correo = 'feria@example.test';
 const claves = crearServicioClaves();
+const WEBP_1X1 = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=', 'base64');
 
 async function recorrido(page: Page, base: BaseDePruebas) {
   const id = randomUUID();
@@ -34,6 +35,9 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await base.pool.query(
     'INSERT INTO usuarios (id, rol, cooperativa_id, correo, clave_hash, creado_en, actualizado_en) VALUES ($1,$2,$3,$4,$5,now(),now())',
     [randomUUID(), 'admin', null, correoAdmin, claveHash],
+  );
+  await page.route('https://res.cloudinary.com/**', (ruta) =>
+    ruta.fulfill({ status: 200, contentType: 'image/webp', body: WEBP_1X1 }),
   );
   page.setDefaultTimeout(6000);
   const ver = (s: string) => page.getByText(s, { exact: true }).first().waitFor();
@@ -99,6 +103,10 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await ver('Panel de la cooperativa');
   await capturar('panel');
+  await page.locator('#coop-logo-archivo').setInputFiles({ name: 'logo.webp', mimeType: 'image/webp', buffer: WEBP_1X1 });
+  await ver('Logo actualizado.');
+  await page.locator('.panel img').waitFor();
+  await ancho();
   await page.reload();
   await pulsar('Productos');
   await pulsar('Editar');
@@ -110,8 +118,17 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await pulsar('Guardar producto');
   await ver('Cambios guardados.');
   await pulsar('Nuevo producto');
+  await pulsar('Guardar producto');
+  await ver('El nombre es obligatorio.');
+  await ver('Ingresá un precio mayor a cero (hasta dos decimales).');
   await escribir('Nombre', 'Quinua');
+  await page.getByLabel('Rubro', { exact: true }).selectOption('alimentos');
+  await escribir('Unidad / presentación', '1 kg');
+  await escribir('Descripción (opcional)', 'Quinua real de altura.');
   await escribir('Precio en pesos', '24.50');
+  await escribir('Stock', '5');
+  await page.locator('#prod-imagen-archivo').setInputFiles({ name: 'quinua.webp', mimeType: 'image/webp', buffer: WEBP_1X1 });
+  await page.locator('.editorImagen img').waitFor();
   await pulsar('Guardar producto');
   await ver('Quinua');
   await capturar('productos');
@@ -206,6 +223,23 @@ async function recorrido(page: Page, base: BaseDePruebas) {
 
   await pulsar('Cerrar sesión');
   await ver('Iniciar sesión');
+
+  // Catálogo por rubro, ficha de detalle (#/producto/:id) y productos relacionados.
+  await pulsar('Catálogo');
+  await page.getByLabel('Rubro', { exact: true }).selectOption('bebidas');
+  await ver('No hay productos en esta selección.');
+  await page.getByLabel('Rubro', { exact: true }).selectOption('alimentos');
+  await ver('Quinua');
+  await pulsar('Quinua');
+  await ver('Quinua real de altura.');
+  await ver('Presentación: 1 kg');
+  await ver('Más productos de Altiplano');
+  await page.locator('.detalleMedia img').waitFor();
+  await page.locator('.coopChip img').waitFor();
+  await page.getByLabel('Aumentar cantidad', { exact: true }).click();
+  await pulsar('Agregar al carrito');
+  await ver('2 × Quinua en el carrito');
+  await ancho();
 }
 
 async function ejecutar() {
@@ -216,7 +250,12 @@ async function ejecutar() {
     adminRepository: createAdminPostgresRepository(base.pool),
     authRepository: createAuthPostgresRepository(base.pool),
     now: () => new Date(), generateId: randomUUID, servicioClaves: claves,
-    servicioImagenes: { subirImagenCooperativa: async () => 'https://res.cloudinary.com/feria-e2e/image/upload/v1/demo.webp' },
+    servicioImagenes: {
+      subirImagenCooperativa: async ({ buffer }) => {
+        assert.ok(buffer.length > 0);
+        return `https://res.cloudinary.com/feria-e2e/image/upload/v1/${randomUUID()}.webp`;
+      },
+    },
     origenesPermitidos: [origen],
     sesionCookieSegura: true, limitadores: crearLimitadoresDePrueba(),
   });

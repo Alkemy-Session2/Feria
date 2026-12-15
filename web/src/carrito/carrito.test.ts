@@ -14,6 +14,7 @@ test('agrupa productos repetidos y requiere permiso para vaciar al cambiar de co
   expect(agregar(items, otro, preguntar)).toBe(items);
   expect(preguntar).toHaveBeenCalledOnce();
   expect(agregar(items, otro, () => true)).toEqual([{ ...otro, cantidad: 1 }]);
+  expect(agregar([], miel, preguntar, 3)).toEqual([{ ...miel, cantidad: 3 }]);
 });
 
 test('rechaza cantidades inválidas y un carrito persistido con productos mezclados', () => {

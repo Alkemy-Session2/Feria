@@ -1,4 +1,28 @@
-export interface Cooperativa { id: string; nombre: string }
+export const RUBROS_PRODUCTO = [
+  'alimentos',
+  'bebidas',
+  'artesanias',
+  'textiles',
+  'cosmetica_natural',
+  'otros',
+] as const;
+
+export type RubroProducto = typeof RUBROS_PRODUCTO[number];
+
+export const ETIQUETAS_RUBRO: Readonly<Record<RubroProducto, string>> = {
+  alimentos: 'Alimentos',
+  bebidas: 'Bebidas',
+  artesanias: 'Artesanías',
+  textiles: 'Textiles',
+  cosmetica_natural: 'Cosmética natural',
+  otros: 'Otros',
+};
+
+export interface Cooperativa {
+  id: string;
+  nombre: string;
+  logoUrl?: string | null;
+}
 export interface CooperativaAdmin extends Cooperativa {
   activa: boolean;
   creadaEn: string;
@@ -26,10 +50,15 @@ export interface Sesion { usuario: UsuarioSesion; cooperativa: Cooperativa | nul
 export interface Producto {
   id: string;
   nombre: string;
+  descripcion?: string | null;
+  rubro?: RubroProducto;
+  unidad?: string;
+  imagenUrl?: string | null;
   precioCentavos: number;
   descuentoPb: number;
 }
 export interface Publico extends Producto { cooperativaId: string; disponible: boolean }
+export interface ProductoDetalle extends Publico { cooperativa: Cooperativa }
 export interface Propio extends Producto { activo: boolean; stock: number; version: number }
 export const acciones = {
   pendiente: ['confirmado', 'cancelado'],
