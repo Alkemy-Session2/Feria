@@ -22,12 +22,18 @@ const claves = crearServicioClaves();
 async function recorrido(page: Page, base: BaseDePruebas) {
   const id = randomUUID();
   const producto = randomUUID();
+  const correoAdmin = 'admin@example.test';
   await base.limpiar();
   await base.crearCooperativa({ id, nombre: 'Altiplano' });
   await base.crearProducto({ id: producto, nombre: 'Miel', cooperativaId: id, precioCentavos: 375, stock: 1 });
+  const claveHash = await claves.hashear(clave);
   await base.pool.query(
-    'INSERT INTO usuarios (id, rol, cooperativa_id, correo, clave_hash, creado_en, actualizado_en) VALUES ($1,\'cooperativa\',$2,$3,$4,now(),now())',
-    [randomUUID(), id, correo, await claves.hashear(clave)],
+    'INSERT INTO usuarios (id, rol, cooperativa_id, correo, clave_hash, creado_en, actualizado_en) VALUES ($1,$2,$3,$4,$5,now(),now())',
+    [randomUUID(), 'cooperativa', id, correo, claveHash],
+  );
+  await base.pool.query(
+    'INSERT INTO usuarios (id, rol, cooperativa_id, correo, clave_hash, creado_en, actualizado_en) VALUES ($1,$2,$3,$4,$5,now(),now())',
+    [randomUUID(), 'admin', null, correoAdmin, claveHash],
   );
   page.setDefaultTimeout(6000);
   const ver = (s: string) => page.getByText(s, { exact: true }).first().waitFor();
@@ -142,6 +148,64 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await page.reload();
   await ver('Iniciar sesión');
   assert.equal(await page.locator('.panel').count(), 0);
+
+  // Acceso como administrador, validación y gestión de cooperativas y usuarios.
+  await escribir('Correo electrónico', correoAdmin);
+  await escribir('Contraseña', clave);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await ver('Panel de administración');
+  await ver('Altiplano');
+  await ancho();
+
+  await page.goto(origen + '/#/panel');
+  await ver('Panel de administración');
+  assert.equal(await page.locator('.panel a', { hasText: 'Productos' }).count(), 0);
+
+  await page.getByRole('button', { name: 'Crear cooperativa' }).click();
+  await ver('El nombre de la cooperativa es obligatorio.');
+  await page.getByRole('button', { name: 'Crear usuario' }).click();
+  await ver('Seleccioná una cooperativa.');
+  await ver('Ingresá un correo electrónico válido.');
+  await ver('La contraseña debe tener entre 12 y 128 caracteres.');
+
+  await escribir('Nombre de la cooperativa', 'Valle Verde');
+  await page.getByRole('button', { name: 'Crear cooperativa' }).click();
+  await ver('Cooperativa Valle Verde creada.');
+  await ver('Valle Verde');
+
+  await page.getByLabel('Cooperativa', { exact: true }).selectOption({ label: 'Valle Verde' });
+  await escribir('Correo electrónico', 'valleverde@example.test');
+  await escribir('Contraseña', clave);
+  await page.getByRole('button', { name: 'Crear usuario' }).click();
+  await ver('Usuario valleverde@example.test creado.');
+
+  await page.locator('tr', { hasText: 'Valle Verde' }).getByRole('button', { name: 'Renombrar' }).click();
+  await escribir('Nombre', 'Valle Sur');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await ver('Cooperativa renombrada a Valle Sur.');
+
+  await page.locator('tr', { hasText: 'Valle Sur' }).getByRole('button', { name: 'Desactivar' }).click();
+  await ver('Cooperativa Valle Sur desactivada.');
+  await page.locator('tr', { hasText: 'Valle Sur' }).getByRole('button', { name: 'Activar' }).click();
+  await ver('Cooperativa Valle Sur activada.');
+  await ancho();
+
+  await pulsar('Cerrar sesión');
+  await ver('Iniciar sesión');
+
+  // El nuevo usuario de cooperativa solo ve su propia cooperativa.
+  await escribir('Correo electrónico', 'valleverde@example.test');
+  await escribir('Contraseña', clave);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await ver('Valle Sur');
+  await ver('Panel de la cooperativa');
+  await pulsar('Productos');
+  await page.waitForLoadState('networkidle');
+  assert.equal(await page.getByText('Miel', { exact: true }).count(), 0);
+  await ancho();
+
+  await pulsar('Cerrar sesión');
+  await ver('Iniciar sesión');
 }
 
 async function ejecutar() {

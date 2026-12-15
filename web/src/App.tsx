@@ -1,6 +1,7 @@
 import { Icono } from './shared/Icono';
 import { useSesion } from './auth/useSesion';
 import { useEffect, useState } from 'react';
+import { Admin } from './admin/Admin';
 import { Registro } from './auth/Registro';
 import { Login, Salir } from './auth/Sesion';
 import { agregar, clave, recuperar, type Item } from './carrito/carrito';
@@ -90,10 +91,7 @@ export function App() {
       if (!sesion) return ruta === '/registro' ? <Registro entrar={s => cambiar(s)}/> : <Login entrar={s => cambiar(s)}/>;
       if (sesion.usuario.rol === 'cooperativa') return <Panel key={sesion.usuario.id} ruta={ruta} sesion={sesion} salir={() => cambiar(null)}/>;
       if (sesion.usuario.rol === 'admin') {
-        return <section className="caja">
-          <div className="fila"><h2>Administración</h2><Salir salir={() => cambiar(null)}/></div>
-          <p>Sesión iniciada como administrador ({sesion.usuario.correo}).</p>
-        </section>;
+        return <Admin key={sesion.usuario.id} sesion={sesion} salir={() => cambiar(null)}/>;
       }
       return null;
     }
