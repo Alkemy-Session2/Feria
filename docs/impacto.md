@@ -279,6 +279,21 @@ Mediciones de módulos anteriores. No cuentan como tareas medidas del MVP porque
 | `GET /api/productos` y skill `describir-pr` (M5) | Uso real de `nuevo-endpoint` y `describir-pr`; el humano cambió el título propuesto y omitió una sección. | Sin tiempos; los motivos de los cambios no se registraron. | `docs/modulo5/bitacora-m5.md`, Pasos 3 y 11 |
 | Ejecuciones del CI (M5) | 29 s a 47 s por ejecución (GREEN, RED y GREEN). | Miden el pipeline, no una tarea de desarrollo. | `docs/modulo5/bitacora-m5.md`, Pasos 12 a 15 |
 
+## WEB-01 · Implementación web del MVP con Codex
+
+Medición UTC del 2026-12-14 desde la primera inspección a las 23:37:18 hasta las 23:46:02. Transcurrieron 8 min 44 s de reloj, incluidas las esperas. Se excluyen la revisión final del diff y la entrega en conversación. Sin medición humana, estimación contrafáctica ni tiempo individual por RF porque comparten cliente, componentes y recorridos.
+
+- Línea base y dependencias hasta las 23:38:01. Se verificaron las 12 pruebas previas y se revisó D-16.
+- Implementación hasta las 23:42:17. Cliente, pantallas públicas y privadas, estimación exacta, formularios, estilos y recursos locales. Se aplicó refactor-seguro para conservar la función y pruebas de M1.
+- Retrabajo y verificación desde las 23:42:17. Con debug-error se separaron hooks y utilidades tras cinco errores de Fast Refresh y se retiró una importación sin uso detectada por TypeScript. Se reforzó el bloqueo durante la compra y se amplió el recorrido a entrega y expiración. Un comando se relanzó desde la raíz y el sandbox requirió autorización para npm y tsx. Retrabajo incluido sin cronometraje separado.
+- Resultado local detallado en bitacora.md. Pasaron 665 pruebas y tres recorridos de navegador. Sin resultados de CI.
+
+## WEB-02 · Rediseño visual con Codex
+
+El 15 de diciembre de 2026 se midieron dos intervalos UTC desde el pedido con ambas rutas. De 00:01:09 a 00:03:43 se compararon las referencias, se adaptó la presentación y se inició la prueba de capturas. De 01:18:10 a 01:19:07 se registraron verificaciones y documentación. Suman 3 min 31 s observados dentro de 1 h 17 min 58 s de reloj. Entre mediciones hubo un salto de 1 h 14 min 27 s alrededor de la consulta de puertos y el ajuste del servidor de prueba. No se puede atribuir ese intervalo a trabajo activo ni medir el retrabajo por separado. No incluye el cierre del informe. Tiempo humano y CI sin registrar.
+
+Se aplicó refactor-seguro para conservar los flujos y las aserciones. Retrabajo por puerto ocupado y permisos de tsx. El servidor de pruebas pasó a usar puerto dinámico y se repitieron las verificaciones. Pasaron 18 pruebas de Vitest, 377 de API sin base, compilación, lint, tipos y OpenAPI. Los tres recorridos RF1–RF5 pasaron con y sin captura. Se generaron 18 PNG enlazados en la bitácora. Auditoría sin vulnerabilidades. No se volvió a ejecutar la suite independiente de integración de la API.
+
 ## Conclusión
 
 Pendiente: se redacta cuando haya al menos cinco tareas completas, a partir de los datos registrados.

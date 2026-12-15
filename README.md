@@ -3,7 +3,7 @@
 Monorepo con npm workspaces: una web en React (`web/`) y una API REST en Express con PostgreSQL (`api/`).
 
 * La API implementa el catálogo de productos y la creación, consulta y cambio de estado de pedidos, con control de stock.
-* La web solo muestra el nombre del proyecto y todavía no consume la API.
+* La web integra el catálogo, la compra y el panel privado de cooperativas.
 * La gestión de productos y pedidos usa sesiones de cooperativa. El catálogo y la creación de pedidos son públicos. El servidor escucha solo en `127.0.0.1`.
 
 Referencia de la API: `docs/openapi.yaml` (OpenAPI 3.1).
@@ -51,7 +51,7 @@ Typecheck, `npm test` y la compilación no requieren PostgreSQL. El servidor, la
    npm run dev:web
    ```
 
-   La API queda en `http://127.0.0.1:3000` y la web en `http://127.0.0.1:5173` (Vite elige otro puerto si ese está ocupado).
+   La API queda en `http://127.0.0.1:3000` y la web en `http://127.0.0.1:5173` (puerto fijo para conservar el origen permitido).
 
 6. Verificar:
 
@@ -59,6 +59,24 @@ Typecheck, `npm test` y la compilación no requieren PostgreSQL. El servidor, la
    npm run check
    npm run test:integration --workspace api
    ```
+
+### Usar la web
+
+Para ingresar al panel con las cuentas ficticias, definir `SEED_USUARIOS_CLAVE` antes del seed inicial (ver Usuarios de desarrollo más abajo). Abrir `http://127.0.0.1:5173/`. Vite reenvía `/api` a `http://127.0.0.1:3000` sin cambiar Host ni Origin. Mantener ambos puertos libres y usar el mismo host durante toda la sesión. El origen de preview en 4173 queda fuera de la lista predeterminada para escrituras.
+
+| Ruta | Función |
+| --- | --- |
+| `#/`, `#/catalogo/:id` | Catálogo paginado y filtro por cooperativa |
+| `#/carrito`, `#/confirmacion` | Cantidades, compra y comprobante temporal. Guardar el número antes de recargar |
+| `#/ingresar` | Acceso de cooperativas |
+| `#/panel`, `#/panel/productos` | Inicio privado y catálogo propio. El filtro de estado opera sobre la página visible |
+| `#/panel/pedidos`, `#/panel/pedidos/:id` | Filtro de estado en el servidor, detalle autorizado y acciones |
+
+`web/src/App.tsx` compone rutas por fragmento y layouts. `shared/` reúne tipos, cliente HTTP, errores, formatos y paginación. `auth/` restaura la sesión HttpOnly y avisa de cambios entre pestañas. `productos/`, `carrito/` y `pedidos/` implementan los flujos. Solo se guarda el carrito público en localStorage. El total se redondea una vez en centavos y el servidor fija el importe definitivo. Las ilustraciones son locales y orientativas.
+
+### Recorridos en Chrome
+
+Ejecutar `npm test --workspace web` para Vitest. Para la prueba completa, instalar Google Chrome estable, configurar `TEST_DATABASE_URL` según la sección de integración y **dejar libre el puerto 5173**. Desde la raíz ejecutar `npm run test:e2e --workspace web` por separado de integración. El recorrido inicia Vite en 5173 y Express en un puerto local asignado por el sistema. Playwright usa el Chrome instalado. Para regenerar las capturas de las seis vistas en `docs/mvp/capturas/`, ejecutar `npm run test:e2e --workspace web -- --capturas`. El helper comprueba la identidad de `feria_andina_test`, migra y vacía sus tablas para cada recorrido. Es una prueba destructiva solo para esa base. No se ejecuta en `check` ni en CI.
 
 ### Entornos verificados
 
@@ -419,6 +437,6 @@ La skill lee la rama, los commits y el diff con comandos de Git de solo lectura,
 * La validación del `Host` mitiga el DNS rebinding, pero no reemplaza la autenticación.
 * `POST /api/pedidos` tiene límite de peticiones, pero no idempotencia: un reenvío puede crear pedidos duplicados.
 * No hay mediciones que demuestren que los tiempos de respuesta del inicio de sesión no distinguen un correo existente de uno inexistente.
-* La web todavía no consume la API.
+* El carrito guarda precios de referencia. Si se corta la conexión al confirmar, verificar con la cooperativa antes de reenviar.
 
 Consultar `AGENTS.md` para las convenciones, las reglas de seguridad y las autorizaciones necesarias.

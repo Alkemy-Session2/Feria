@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { chromium, type Page } from 'playwright';
+import { createServer } from 'vite';
+import { BaseDePruebas } from '../api/tests/support/testDatabase.js';
+import { crearLimitadoresDePrueba } from '../api/tests/support/limitadores.js';
+import { createApp } from '../api/src/app.js';
+import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../api/src/infrastructure/config.js';
+import { crearServicioClaves } from '../api/src/shared/security/claves.js';
+import { createAuthPostgresRepository } from '../api/src/infrastructure/persistence/postgres/auth.postgres.repository.js';
+import { createProductosPostgresRepository } from '../api/src/infrastructure/persistence/postgres/productos.postgres.repository.js';
+import { createPedidosPostgresRepository } from '../api/src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
+
+const origen = 'http://127.0.0.1:5173';
+const clave = randomUUID();
+const correo = 'feria@example.test';
+const claves = crearServicioClaves();
+
+async function recorrido(page: Page, base: BaseDePruebas) {
+  const id = randomUUID();
+  const producto = randomUUID();
+  await base.limpiar();
+  await base.crearCooperativa({ id, nombre: 'Altiplano' });
+  await base.crearProducto({ id: producto, nombre: 'Miel', cooperativaId: id, precioCentavos: 375, stock: 1 });
+  await base.pool.query(
+    'INSERT INTO usuarios (id, cooperativa_id, correo, clave_hash, creado_en, actualizado_en) VALUES ($1,$2,$3,$4,now(),now())',
+    [randomUUID(), id, correo, await claves.hashear(clave)],
+  );
+  page.setDefaultTimeout(6000);
+  const ver = (s: string) => page.getByText(s, { exact: true }).first().waitFor();
+  const pulsar = (s: string) => page.getByText(s, { exact: true }).first().click();
+  const escribir = (s: string, valor: string) => page.getByLabel(s).fill(valor);
+  const ancho = async () => assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  async function capturar(vista: string) {
+    await ancho();
+    if (!process.argv.includes('--capturas')) return;
+    const px = page.viewportSize()?.width;
+    await page.screenshot({ path: '../docs/mvp/capturas/' + px + '/' + vista + '.png', fullPage: true });
+  }
+  await page.goto(origen + '/#/panel');
+  await ver('Iniciar sesión');
+  await capturar('login');
+  await pulsar('Catálogo');
+  await ver('Miel');
+  await capturar('catalogo');
+  await ancho();
+  await page.getByLabel('Cooperativa', { exact: true }).selectOption(id);
+  await page.waitForURL('**/catalogo/' + id);
+  await pulsar('＋ Agregar al carrito');
+  await pulsar('Ver carrito');
+  await page.reload();
+  await ver('Confirmar pedido');
+  await capturar('carrito');
+  await escribir('Nombre y apellido', 'Cliente ficticio');
+  await escribir('Teléfono o correo', 'contacto@example.test');
+  await page.getByLabel('Aumentar Miel').click();
+  await pulsar('Confirmar pedido');
+  await ver('No hay stock suficiente para uno o más productos.');
+  await page.getByLabel('Disminuir Miel').click();
+  await ancho();
+  await pulsar('Confirmar pedido');
+  await ver('¡Pedido recibido!');
+  await ver('Carrito · 0');
+  assert.ok(await page.evaluate(() => !JSON.stringify(localStorage).includes('example.test')));
+  await pulsar('Acceso cooperativas');
+  await escribir('Correo electrónico', correo);
+  await escribir('Contraseña', randomUUID());
+  await pulsar('Ingresar');
+  await ver('El correo o la contraseña no son correctos.');
+  await escribir('Contraseña', clave);
+  await pulsar('Ingresar');
+  await ver('Panel de la cooperativa');
+  await capturar('panel');
+  await page.reload();
+  await pulsar('Productos');
+  await pulsar('Editar');
+  await base.pool.query('UPDATE productos SET version=version+1 WHERE id=$1', [producto]);
+  await pulsar('Guardar producto');
+  await pulsar('Actualizar productos');
+  await pulsar('Editar');
+  await escribir('Precio en pesos', '10,25');
+  await pulsar('Guardar producto');
+  await ver('Cambios guardados.');
+  await pulsar('Nuevo producto');
+  await escribir('Nombre', 'Quinua');
+  await escribir('Precio en pesos', '24.50');
+  await pulsar('Guardar producto');
+  await ver('Quinua');
+  await capturar('productos');
+  await ancho();
+  await pulsar('Pedidos');
+  await page.getByLabel('Estado').selectOption('pendiente');
+  await page.locator('a.caja').waitFor();
+  await capturar('pedidos');
+  await page.locator('a.caja').click();
+  await ver('Cliente ficticio · contacto@example.test');
+  await ancho();
+  await pulsar('Confirmar pedido');
+  await ver('Pedido confirmado.');
+  await ver('Marcar entregado');
+  if (page.viewportSize()?.width === 768) {
+    await pulsar('Marcar entregado');
+    await ver('Pedido entregado.');
+    assert.equal(await base.stockDe(producto), 0);
+    await page.context().clearCookies();
+    await pulsar('Pedidos');
+    await ver('Tu sesión venció. Volvé a ingresar.');
+    await ver('Iniciar sesión');
+    return;
+  }
+  page.once('dialog', d => d.dismiss());
+  await pulsar('Cancelar pedido');
+  await ver('Marcar entregado');
+  page.once('dialog', d => d.accept());
+  await pulsar('Cancelar pedido');
+  await ver('Pedido cancelado.');
+  assert.equal(await base.stockDe(producto), 1);
+  await pulsar('Cerrar sesión');
+  await ver('Iniciar sesión');
+  await page.reload();
+  await ver('Iniciar sesión');
+  assert.equal(await page.locator('.panel').count(), 0);
+}
+
+async function ejecutar() {
+  const base = await BaseDePruebas.abrir();
+  const app = createApp({
+    pedidosRepository: createPedidosPostgresRepository(base.pool),
+    productosRepository: createProductosPostgresRepository(base.pool),
+    authRepository: createAuthPostgresRepository(base.pool),
+    now: () => new Date(), generateId: randomUUID, servicioClaves: claves,
+    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    sesionCookieSegura: true, limitadores: crearLimitadoresDePrueba(),
+  });
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const direccion = server.address();
+    assert.ok(direccion && typeof direccion !== 'string');
+    const vite = await createServer({
+      server: { host: '127.0.0.1', strictPort: true, proxy: { '/api': 'http://127.0.0.1:' + direccion.port } },
+    });
+    try {
+      await vite.listen();
+      const browser = await chromium.launch({ channel: 'chrome' });
+      try {
+        for (const width of [360, 768, 1440]) {
+          const page = await browser.newPage({ viewport: { width, height: 900 } });
+          await recorrido(page, base);
+          await page.close();
+          console.log('RF1–RF5 OK', width);
+        }
+      } finally { await browser.close(); }
+    } finally { await vite.close(); }
+  } finally {
+    server.close();
+    await base.cerrar();
+  }
+}
+
+ejecutar().catch(e => {
+  console.error('Error E2E', e.name, e.code, e.stack?.split('\n').find((l: string) => l.includes('e2e.ts:')));
+  process.exitCode = 1;
+});

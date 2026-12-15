@@ -25,3 +25,28 @@ El [contrato OpenAPI 3.1](openapi.yaml) abarca ocho patrones de ruta y 131 combi
 - Segunda integración y verificación final con `npm run test:integration --workspace api`: 270/270 en ambas, sin omisiones, exclusivamente en `feria_andina_test`. Las repeticiones no se suman al total.
 - `npm run check` pasó lint, tipos, 12 pruebas web, 377 de API, compilación y OpenAPI. Total local de 659 pruebas distintas. `npm audit` informó cero vulnerabilidades y `git diff --check` pasó.
 - Sin evidencia del CI ni de pruebas del frontend integrado. La interfaz, la versión 0.2.0 y las operaciones de Git quedan fuera de este trabajo.
+
+## 2026-12-14 · WEB-01 · RF1–RF5 sobre eb5c075
+
+- RF3. Catálogo, filtro y paginación, ilustraciones SVG locales, carrito de una cooperativa con reemplazo confirmado, compra y comprobante temporal. Se conservan el cálculo y las pruebas de M1. La estimación nueva evita el error de medio centavo mediante BigInt y redondeo único.
+- RF1. Fragmentos nativos y proxy sin reescritura de Host u Origin. Sesión en memoria restaurada por cookie, limpieza ante 401 y aviso entre pestañas. Nunca se persisten datos del comprador.
+- RF2. La sesión no indica actividad. Se contrasta la cooperativa con la lista pública para habilitar el editor y el servidor valida la escritura. El listado privado solo admite límite y desplazamiento. El filtro local indica su alcance. Un conflicto obliga a recuperar los datos antes de editar.
+- RF4 y RF5. Resúmenes filtrados, detalle autorizado y acciones por estado. Se vuelve a consultar el detalle después del PATCH porque su respuesta omite comprador. La cancelación requiere confirmación y la API repone el stock.
+- D-16. Se consultó npm antes de instalar. Playwright 1.66.0, Apache-2.0, Node ≥20, paquete principal de 5 110 162 bytes descomprimido, registro actualizado el 14/12, con playwright-core. Solo desarrollo, Chrome del sistema sin descarga ni cambio del CI. React Router 8.5.4 requiere Node ≥22.22 frente al mínimo 22.13 del proyecto. Bastaron enlaces y hashchange. Se probó la interfaz directamente con Playwright, sin agregar Testing Library.
+- Verificación local. Vitest pasó de 12 a 18 casos. Check completó lint, tipos, pruebas, build y OpenAPI. API 377 sin base y 270 de integración sin omisiones. Auditoría sin vulnerabilidades. Chrome recorrió compra, error de stock, login inválido y válido, restauración, conflicto y edición, alta, filtro y detalle. A 360 y 1440 px se probó cancelar y cerrar sesión. A 768 px se probó entregar y perder la sesión. Se comprobó el ancho del documento en catálogo, carrito, productos y detalle. No equivale a validación manual en dispositivos físicos.
+- Ejecución según README. Usar la base de prueba en exclusiva. La integración y los recorridos limpian sus tablas. Quedan pendientes la revisión humana y el CI remoto. Versión conservada en 0.1.0.
+
+## 2026-12-15 UTC · WEB-02 · Presentación de Feria Andina
+
+Se compararon en lectura las dos interfaces Qatu. DS4/new/frontend incluyó login, paginación e historial ausentes de DS4/QAtu/frontend y una hoja de estilos más reciente. Se conservó el sistema tipográfico nativo y se aplicaron sus colores terracota, crema, arena y verde mediante CSS. Se adaptaron navegación y pie, filtro lateral, tarjetas con miniatura cuadrada, carrito, formularios centrados, ficha de cooperativa y tabla de inventario que pasa a tarjetas en pantallas estrechas. Se conservaron las acciones y rutas de Feria Andina. Los iconos SVG son propios y sustituyen las fotografías que la API no provee. El paisaje dejó de mostrarse.
+
+El recorrido estándar y el de capturas utilizaron Chrome y exclusivamente feria_andina_test. El puerto 3000 estaba ocupado, por lo que Express de prueba usa un puerto dinámico en loopback y Vite conserva el origen 5173. El cambio es exclusivo de la prueba. Para regenerar los PNG usar `npm run test:e2e --workspace web -- --capturas`. Se capturaron formularios antes de escribir y el listado de pedidos sin detalles personales. El catálogo refleja el único producto inicial de la prueba. Se revisaron los anchos del documento y las imágenes, sin verificación física de dispositivos.
+
+| Vista | 360 px | 768 px | 1440 px |
+|---|---|---|---|
+| Catalogo | [360](mvp/capturas/360/catalogo.png) | [768](mvp/capturas/768/catalogo.png) | [1440](mvp/capturas/1440/catalogo.png) |
+| Carrito | [360](mvp/capturas/360/carrito.png) | [768](mvp/capturas/768/carrito.png) | [1440](mvp/capturas/1440/carrito.png) |
+| Login | [360](mvp/capturas/360/login.png) | [768](mvp/capturas/768/login.png) | [1440](mvp/capturas/1440/login.png) |
+| Panel | [360](mvp/capturas/360/panel.png) | [768](mvp/capturas/768/panel.png) | [1440](mvp/capturas/1440/panel.png) |
+| Productos | [360](mvp/capturas/360/productos.png) | [768](mvp/capturas/768/productos.png) | [1440](mvp/capturas/1440/productos.png) |
+| Pedidos | [360](mvp/capturas/360/pedidos.png) | [768](mvp/capturas/768/pedidos.png) | [1440](mvp/capturas/1440/pedidos.png) |

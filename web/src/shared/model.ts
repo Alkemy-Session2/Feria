@@ -1,0 +1,37 @@
+export interface Cooperativa { id: string; nombre: string }
+export interface Sesion { usuario: { id: string; correo: string }; cooperativa: Cooperativa }
+export interface Producto {
+  id: string;
+  nombre: string;
+  precioCentavos: number;
+  descuentoPb: number;
+}
+export interface Publico extends Producto { cooperativaId: string; disponible: boolean }
+export interface Propio extends Producto { activo: boolean; stock: number; version: number }
+export const acciones = {
+  pendiente: ['confirmado', 'cancelado'],
+  confirmado: ['entregado', 'cancelado'],
+  entregado: [],
+  cancelado: [],
+} as const;
+export type Estado = keyof typeof acciones;
+export interface Resumen {
+  id: string;
+  totalCentavos: number;
+  estado: Estado;
+  creadoEn: string;
+}
+export interface Pedido extends Resumen {
+  lineas: {
+    productoId: string;
+    nombreProducto: string;
+    cantidad: number;
+    precioUnitarioCentavos: number;
+    descuentoPb: number;
+  }[];
+}
+export interface Detalle extends Pedido { comprador: { nombre: string; contacto: string } }
+export interface Pagina<T> {
+  data: T[];
+  paginacion: { limite: number; desplazamiento: number; siguienteDesplazamiento: number | null };
+}

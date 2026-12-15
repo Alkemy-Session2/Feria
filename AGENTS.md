@@ -4,6 +4,8 @@
 
 - Node.js `^22.13.0 || ^24.0.0 || >=26.0.0` y npm >=10; monorepo con npm workspaces y un único `package-lock.json` raíz.
 - `web/`: React, TypeScript estricto, Vite y Vitest; entrada `index.html`, código y pruebas en `src/`, configuración en `tsconfig.json` y `vite.config.ts`.
+- Web RF1–RF5 en `web/src/`. Rutas por fragmento en App, módulos auth, carrito, productos y pedidos, cliente HTTP y componentes en shared. Usar solo rutas relativas `/api` con cookies, proxy Vite 5173 → 3000 sin cambiar Host ni Origin. Persistir solo el carrito público. La vista previa usa BigInt y un redondeo final.
+- `npm run test:e2e --workspace web` requiere Chrome local, Playwright y TEST_DATABASE_URL. Levanta ambos servidores y limpia exclusivamente feria_andina_test. Ejecutar en serie, separado de integración, con puertos libres. `web/e2e.ts` se verifica con TypeScript y queda fuera de la aplicación compilada.
 - `api/`: Node.js, Express 5, TypeScript estricto y ESM, Zod 4 y PostgreSQL con `pg` (SQL parametrizado, sin ORM). `tsx` para desarrollo y pruebas; `node:test` y `node:assert/strict` para probar.
 - Estructura de `api/src/` (monolito modular por funcionalidades y capas):
   - `app.ts`: `createApp(dependencies)` recibe `pedidosRepository`, `productosRepository`, `authRepository`, `servicioClaves`, `sesionCookieSegura`, `now`, `generateId`, `origenesPermitidos` y `limitadores` (`sesion` y `pedidos`, instancias distintas), y registra `hostPermitido`, `origenPermitido`, rutas (`POST /api/auth/sesion` y `POST /api/pedidos` con `limitePeticiones`), `notFound` y `errorHandler`. `server.ts`: punto de composición (configuración, pool, repositorios de PostgreSQL, una única instancia del limitador de scrypt, apagado ordenado).

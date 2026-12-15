@@ -13,6 +13,9 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ### Added
 
+- Web adaptable con catálogo por cooperativa, carrito persistente, compra y comprobante. Panel con acceso por cookie, gestión de productos con versión y pedidos con detalle y transiciones.
+- Proxy local de Vite en 5173 fijo hacia 3000. Recorridos de Playwright con Chrome y PostgreSQL de pruebas mediante `npm run test:e2e --workspace web`.
+
 - `GET /api/cooperativas` lista cooperativas activas. `GET /api/pedidos` lista resúmenes propios paginados con filtro por estado.
 - Gestión privada mediante `GET` y `POST /api/cooperativa/productos` y `PATCH /api/cooperativa/productos/{id}`, incluida baja lógica. Las cooperativas inactivas conservan lectura de productos y gestión de pedidos existentes.
 - Aplicar `npm run db:migrate --workspace api` antes de arrancar. Las migraciones 1796860800004 y 1796860800005 agregan el índice de pedidos y la versión de productos, inicialmente 1.

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280">
+<defs>
+ <linearGradient id="niebla"><stop stop-color="#faebd0"/><stop offset=".32" stop-color="#faebd0" stop-opacity="0"/></linearGradient>
+ <pattern id="campo" width="29" height="30" patternUnits="userSpaceOnUse" patternTransform="rotate(54)"><rect width="29" height="30" fill="#82915a"/><path stroke="#abb272" stroke-width="7" d="M0 0v30"/></pattern>
+</defs>
+<circle cx="440" cy="99" r="71" fill="#ed994e"/>
+<path fill="#dc9765" d="M0 205 196 96 256 131 345 58 520 175 665 36 760 94V280H0"/>
+<path fill="#b66345" d="M0 212 217 124 338 166 450 137 590 46 760 155V280H0"/>
+<path fill="#fff5dc" d="M278 113 345 58 400 95 345 79 337 99 324 89ZM507 100 590 46 680 104 604 77 595 93 575 77Z"/>
+<path fill="#864637" d="M590 46 760 155V197L503 174 624 122Z"/>
+<path fill="#d78344" d="M0 196Q225 137 490 190T760 174V280H0"/>
+<path fill="#eaba65" d="M0 228Q345 164 760 261V280H0"/>
+<path fill="url(#campo)" d="M0 280Q143 117 636 280"/>
+<path fill="#50705a" d="M334 280Q600 186 760 159V280"/>
+<path fill="#244f44" d="M501 280Q698 213 760 220V280"/>
+<g fill="none" stroke="#224b3d" stroke-linecap="round" stroke-width="14">
+<path d="M668 249V113M667 181Q641 181 641 161V139M667 163Q698 163 698 140V123M301 262V184M301 232Q278 232 278 210M301 218Q320 218 320 201" />
+</g>
+<path fill="none" stroke="#754530" stroke-width="3" d="M209 56q11-3 17 7 4-13 16-14M255 32q9-3 14 5 3-8 12-10"/>
+<path fill="url(#niebla)" d="M0 0h760v280H0z"/>
+</svg>
