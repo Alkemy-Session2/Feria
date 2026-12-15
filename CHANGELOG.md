@@ -13,6 +13,7 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ### Added
 
+- Endpoints de administración global (`/api/admin/cooperativas`, `/api/admin/cooperativas/{id}` y `/api/admin/usuarios`) exclusivos para rol `admin`, junto con los códigos `COOPERATIVE_NOT_FOUND` (`404`) y `COOPERATIVE_NAME_CONFLICT` (`409`).
 - Endpoint público `POST /api/auth/registro` para crear cuentas de rol `comprador` (por defecto) con `nombre`, `apellido`, `telefono` opcional, `correo` y `clave`, límite propio `LIMITE_REGISTRO_*` y código `409 EMAIL_ALREADY_EXISTS`.
 - Migración `1796860800006_usuarios_roles_y_perfil`: agrega `rol` (`comprador` por defecto, `cooperativa` y `admin`), `nombre`, `apellido` y `telefono` opcional en `usuarios`, y permite `cooperativa_id` nulo para `comprador` y `admin`.
 - `npm run db:seed --workspace api` crea también el usuario administrador `admin@example.test` cuando `SEED_USUARIOS_CLAVE` está definida.

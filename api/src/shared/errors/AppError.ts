@@ -19,6 +19,8 @@ export type ErrorCode =
   | 'INVALID_CREDENTIALS'
   | 'FORBIDDEN'
   | 'EMAIL_ALREADY_EXISTS'
+  | 'COOPERATIVE_NOT_FOUND'
+  | 'COOPERATIVE_NAME_CONFLICT'
   | 'HOST_NOT_ALLOWED'
   | 'ORIGIN_NOT_ALLOWED'
   | 'COOPERATIVE_UNAVAILABLE'
@@ -53,6 +55,8 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   INVALID_CREDENTIALS: 'El correo o la contraseña no son correctos.',
   FORBIDDEN: 'No tenés permiso para realizar esta operación.',
   EMAIL_ALREADY_EXISTS: 'Ya existe una cuenta con ese correo.',
+  COOPERATIVE_NOT_FOUND: 'No existe una cooperativa con ese identificador.',
+  COOPERATIVE_NAME_CONFLICT: 'Ya existe una cooperativa con ese nombre.',
   HOST_NOT_ALLOWED: 'El host de la petición no está permitido.',
   ORIGIN_NOT_ALLOWED: 'El origen de la petición no está permitido.',
   COOPERATIVE_UNAVAILABLE: 'La cooperativa no existe o no está activa.',

@@ -11,6 +11,7 @@ import { createApp } from '../../src/app.js';
 import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import { createPedidosPostgresRepository } from '../../src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 import { createProductosPostgresRepository } from '../../src/infrastructure/persistence/postgres/productos.postgres.repository.js';
+import { createAdminPostgresRepository } from '../../src/infrastructure/persistence/postgres/admin.postgres.repository.js';
 import { createAuthPostgresRepository } from '../../src/infrastructure/persistence/postgres/auth.postgres.repository.js';
 import { crearServicioClaves, type ServicioClaves } from '../../src/shared/security/claves.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
@@ -142,6 +143,7 @@ const CAFE = 'b2c3d4e5-0001-4000-8000-000000000001';
 let base: BaseDePruebas;
 let cookiePropia: string;
 let cookieComprador: string;
+let cookieAdmin: string;
 
 // --- Autenticación: repositorio real, scrypt con parámetros reducidos (NODE_ENV=test en `before`) ---
 const U_ALTIPLANO = 'c0a8e1f2-0001-4000-8000-000000000001';
@@ -153,6 +155,7 @@ function crearAplicacion() {
   return createApp({
     pedidosRepository: createPedidosPostgresRepository(base.pool),
     productosRepository: createProductosPostgresRepository(base.pool),
+    adminRepository: createAdminPostgresRepository(base.pool),
     now: () => new Date(),
     generateId: randomUUID,
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
@@ -213,6 +216,9 @@ const PI = '/api/pedidos/{id}';
 const PE = '/api/pedidos/{id}/estado';
 const PS = '/api/auth/sesion';
 const PREG = '/api/auth/registro';
+const PAC = '/api/admin/cooperativas';
+const PACI = '/api/admin/cooperativas/{id}';
+const PAU = '/api/admin/usuarios';
 
 const PC = '/api/cooperativas';
 const PR = '/api/cooperativa/productos';
@@ -259,6 +265,14 @@ const casos: readonly Caso[] = [
   { ruta: PS, metodo: 'delete', estado: 204, descripcion: 'cierra la sesión', enviar: async () => request(crearAplicacion()).delete(PS).set('Cookie', await cookieDeSesion()) },
   { ruta: PREG, metodo: 'post', estado: 201, descripcion: 'registro de comprador', enviar: () => request(crearAplicacion()).post(PREG).set('Content-Type', 'application/json').send({ nombre: 'Ana', apellido: 'Pérez', correo: 'nuevo@example.test', clave: CLAVE_SEED }) },
   { ruta: PREG, metodo: 'post', estado: 409, descripcion: 'correo duplicado', enviar: () => request(crearAplicacion()).post(PREG).set('Content-Type', 'application/json').send({ nombre: 'Ana', apellido: 'Pérez', correo: CORREO_SEED, clave: CLAVE_SEED }) },
+  { ruta: PAC, metodo: 'get', estado: 200, descripcion: 'admin lista cooperativas', enviar: () => request(crearAplicacion()).get(PAC).set('Cookie', cookieAdmin) },
+  { ruta: PAC, metodo: 'get', estado: 403, descripcion: 'cooperativa no es admin', enviar: () => request(crearAplicacion()).get(PAC).set('Cookie', cookiePropia) },
+  { ruta: PAC, metodo: 'post', estado: 201, descripcion: 'admin crea cooperativa', enviar: () => request(crearAplicacion()).post(PAC).set('Cookie', cookieAdmin).send({ nombre: 'Cooperativa Sur' }) },
+  { ruta: PAC, metodo: 'post', estado: 409, descripcion: 'nombre de cooperativa repetido', enviar: () => request(crearAplicacion()).post(PAC).set('Cookie', cookieAdmin).send({ nombre: 'Cooperativa Altiplano' }) },
+  { ruta: PACI, metodo: 'patch', estado: 200, descripcion: 'admin edita cooperativa', enviar: () => request(crearAplicacion()).patch(`${PAC}/${ALTIPLANO}`).set('Cookie', cookieAdmin).send({ activa: false }) },
+  { ruta: PACI, metodo: 'patch', estado: 404, descripcion: 'cooperativa inexistente', enviar: () => request(crearAplicacion()).patch(`${PAC}/${randomUUID()}`).set('Cookie', cookieAdmin).send({ activa: false }) },
+  { ruta: PAU, metodo: 'post', estado: 201, descripcion: 'admin crea usuario de cooperativa', enviar: () => request(crearAplicacion()).post(PAU).set('Cookie', cookieAdmin).send({ cooperativaId: ALTIPLANO, correo: 'otro@example.test', clave: CLAVE_SEED }) },
+  { ruta: PAU, metodo: 'post', estado: 404, descripcion: 'cooperativa inexistente', enviar: () => request(crearAplicacion()).post(PAU).set('Cookie', cookieAdmin).send({ cooperativaId: randomUUID(), correo: 'otro@example.test', clave: CLAVE_SEED }) },
 ];
 
 let restaurarNodeEnv: () => void;
@@ -293,6 +307,7 @@ beforeEach(async () => {
   );
   cookiePropia = await sesionDe(base, ALTIPLANO, new Date());
   cookieComprador = await sesionDeRol(base, 'comprador', new Date());
+  cookieAdmin = await sesionDeRol(base, 'admin', new Date());
 });
 
 describe('OpenAPI: el documento', () => {

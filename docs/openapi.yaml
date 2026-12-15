@@ -70,6 +70,8 @@ tags:
     description: Creación, consulta y cambio de estado de pedidos.
   - name: productos
     description: Catálogo, cooperativas y gestión de productos.
+  - name: admin
+    description: Administración global de cooperativas y alta de usuarios de cooperativa.
 paths:
   /api/productos:
     get:
@@ -1044,6 +1046,229 @@ paths:
                 const: POST
         '421':
           $ref: '#/components/responses/HostNoPermitidoSesion'
+  /api/admin/cooperativas:
+    get:
+      tags: [admin]
+      operationId: adminListarCooperativas
+      summary: Lista todas las cooperativas (activas e inactivas).
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          description: Cooperativas registradas, ordenadas por nombre e ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CooperativasAdmin'
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    head:
+      tags: [admin]
+      operationId: adminEncabezadosCooperativas
+      summary: Igual que GET /api/admin/cooperativas, sin cuerpo.
+      security:
+        - cookieSesion: []
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpo'
+        '400':
+          $ref: '#/components/responses/SinCuerpo'
+        '401':
+          $ref: '#/components/responses/SinCuerpo'
+        '403':
+          $ref: '#/components/responses/SinCuerpo'
+        '421':
+          $ref: '#/components/responses/SinCuerpo'
+        '500':
+          $ref: '#/components/responses/SinCuerpo'
+    post:
+      tags: [admin]
+      operationId: adminCrearCooperativa
+      summary: Crea una nueva cooperativa.
+      security:
+        - cookieSesion: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearCooperativa'
+      responses:
+        '201':
+          description: Cooperativa creada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaCooperativaAdmin'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenOProhibido'
+        '409':
+          $ref: '#/components/responses/NombreCooperativaRepetido'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    options:
+      tags: [admin]
+      operationId: adminOpcionesCooperativas
+      summary: Métodos admitidos por /api/admin/cooperativas.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: GET, HEAD, POST
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: GET, HEAD, POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/admin/cooperativas/{id}:
+    patch:
+      tags: [admin]
+      operationId: adminEditarCooperativa
+      summary: Edita el nombre o estado activo de una cooperativa.
+      security:
+        - cookieSesion: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditarCooperativa'
+      responses:
+        '200':
+          description: Cooperativa actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaCooperativaAdmin'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenOProhibido'
+        '404':
+          $ref: '#/components/responses/CooperativaNoEncontrada'
+        '409':
+          $ref: '#/components/responses/NombreCooperativaRepetido'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    options:
+      tags: [admin]
+      operationId: adminOpcionesCooperativa
+      summary: Métodos admitidos por /api/admin/cooperativas/{id}.
+      parameters:
+        - $ref: '#/components/parameters/IdSinValidar'
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: PATCH
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: PATCH
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/admin/usuarios:
+    post:
+      tags: [admin]
+      operationId: adminCrearUsuarioCooperativa
+      summary: Crea un usuario con rol cooperativa asociado a una cooperativa existente.
+      security:
+        - cookieSesion: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearUsuarioCooperativa'
+      responses:
+        '201':
+          description: Usuario de cooperativa creado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaUsuarioCooperativaAdmin'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenOProhibido'
+        '404':
+          $ref: '#/components/responses/CooperativaNoEncontrada'
+        '409':
+          $ref: '#/components/responses/CorreoYaRegistrado'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/ServicioOcupado'
+    options:
+      tags: [admin]
+      operationId: adminOpcionesUsuarios
+      summary: Métodos admitidos por /api/admin/usuarios.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: POST
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
 components:
   securitySchemes:
     cookieSesion:
@@ -1510,6 +1735,8 @@ components:
         - INVALID_CREDENTIALS
         - FORBIDDEN
         - EMAIL_ALREADY_EXISTS
+        - COOPERATIVE_NOT_FOUND
+        - COOPERATIVE_NAME_CONFLICT
         - HOST_NOT_ALLOWED
         - ORIGIN_NOT_ALLOWED
         - COOPERATIVE_UNAVAILABLE
@@ -1523,6 +1750,113 @@ components:
     RolUsuario:
       type: string
       enum: [comprador, cooperativa, admin]
+    CooperativaAdmin:
+      type: object
+      additionalProperties: false
+      required: [id, nombre, activa, creadaEn]
+      properties:
+        id:
+          $ref: '#/components/schemas/UuidRespuesta'
+        nombre:
+          type: string
+        activa:
+          type: boolean
+        creadaEn:
+          type: string
+          format: date-time
+    CooperativasAdmin:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CooperativaAdmin'
+    RespuestaCooperativaAdmin:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/CooperativaAdmin'
+    CrearCooperativa:
+      type: object
+      additionalProperties: false
+      required: [nombre]
+      properties:
+        nombre:
+          $ref: '#/components/schemas/Texto'
+        activa:
+          type: boolean
+          default: true
+    EditarCooperativa:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        nombre:
+          $ref: '#/components/schemas/Texto'
+        activa:
+          type: boolean
+    CrearUsuarioCooperativa:
+      type: object
+      additionalProperties: false
+      required: [cooperativaId, correo, clave]
+      properties:
+        cooperativaId:
+          $ref: '#/components/schemas/Uuid'
+        correo:
+          $ref: '#/components/schemas/InicioSesion/properties/correo'
+        clave:
+          $ref: '#/components/schemas/InicioSesion/properties/clave'
+        nombre:
+          $ref: '#/components/schemas/Texto'
+        apellido:
+          $ref: '#/components/schemas/Texto'
+        telefono:
+          type: string
+          minLength: 1
+          maxLength: 30
+          pattern: '^[^\u0000-\u001F\u007F-\u009F]*$'
+    UsuarioCooperativaAdmin:
+      type: object
+      additionalProperties: false
+      required: [id, correo, rol, cooperativaId, nombre, apellido, telefono, activo, creadoEn]
+      properties:
+        id:
+          $ref: '#/components/schemas/UuidRespuesta'
+        correo:
+          type: string
+        rol:
+          type: string
+          const: cooperativa
+        cooperativaId:
+          $ref: '#/components/schemas/UuidRespuesta'
+        nombre:
+          oneOf:
+            - type: string
+            - type: 'null'
+        apellido:
+          oneOf:
+            - type: string
+            - type: 'null'
+        telefono:
+          oneOf:
+            - type: string
+            - type: 'null'
+        activo:
+          type: boolean
+        creadoEn:
+          type: string
+          format: date-time
+    RespuestaUsuarioCooperativaAdmin:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/UsuarioCooperativaAdmin'
     RegistroComprador:
       type: object
       additionalProperties: false
@@ -2139,6 +2473,38 @@ components:
           example:
             code: EMAIL_ALREADY_EXISTS
             message: Ya existe una cuenta con ese correo.
+    OrigenOProhibido:
+      description: '`ORIGIN_NOT_ALLOWED` o `FORBIDDEN` por rol no autorizado.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    enum:
+                      - ORIGIN_NOT_ALLOWED
+                      - FORBIDDEN
+    CooperativaNoEncontrada:
+      description: '`COOPERATIVE_NOT_FOUND`: no existe una cooperativa con ese identificador.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: COOPERATIVE_NOT_FOUND
+    NombreCooperativaRepetido:
+      description: '`COOPERATIVE_NAME_CONFLICT`: ya existe una cooperativa con ese nombre.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: COOPERATIVE_NAME_CONFLICT
   examples:
     SesionAltiplano:
       summary: Sesión del usuario de desarrollo de la Cooperativa Altiplano (datos del seed).

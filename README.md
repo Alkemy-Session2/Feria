@@ -206,6 +206,10 @@ Los ejemplos de cuerpos, parámetros, errores y respuestas para integrar la web 
 | `POST /api/auth/sesion` | Inicia la sesión de un usuario (`comprador`, `cooperativa` o `admin`); el token viaja solo en la cookie | `201`, con `Set-Cookie` |
 | `GET /api/auth/sesion` | Usuario y cooperativa de la sesión actual | `200` |
 | `DELETE /api/auth/sesion` | Cierra la sesión actual | `204`, con la cookie vencida |
+| `GET /api/admin/cooperativas` | Lista todas las cooperativas (solo `admin`) | `200` |
+| `POST /api/admin/cooperativas` | Crea una cooperativa (solo `admin`) | `201` |
+| `PATCH /api/admin/cooperativas/{id}` | Edita nombre o estado de cooperativa (solo `admin`) | `200` |
+| `POST /api/admin/usuarios` | Crea usuario de rol `cooperativa` (solo `admin`) | `201` |
 
 * Salvo el cierre de sesión sin cuerpo (204), las respuestas exitosas tienen la forma `{ "data": ... }`; los listados de productos y pedidos agregan `paginacion`.
 * Los errores tienen la forma `{ "code", "message", "details"? }`, donde `details` solo aparece en `VALIDATION_ERROR`.

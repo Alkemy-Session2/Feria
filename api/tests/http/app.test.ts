@@ -70,6 +70,8 @@ test('las rutas privadas exigen sesión antes de validar entradas o consultar el
     cliente.get('/api/pedidos?estado=otro'), cliente.get('/api/pedidos/invalido'),
     cliente.patch('/api/pedidos/invalido/estado'), cliente.get('/api/cooperativa/productos'),
     cliente.post('/api/cooperativa/productos'), cliente.patch('/api/cooperativa/productos/invalido'),
+    cliente.get('/api/admin/cooperativas'), cliente.post('/api/admin/cooperativas'),
+    cliente.patch('/api/admin/cooperativas/invalido'), cliente.post('/api/admin/usuarios'),
   ]) {
     const respuesta = await peticion.expect(401);
     assert.equal(respuesta.body.code, 'AUTHENTICATION_REQUIRED');

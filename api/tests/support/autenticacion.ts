@@ -1,4 +1,5 @@
 import { generarTokenSesion, hashTokenSesion } from '../../src/shared/security/tokenSesion.js';
+import type { AdminRepository } from '../../src/modules/admin/admin.repository.js';
 import type { RolUsuario } from '../../src/modules/auth/auth.model.js';
 import type { AuthRepository } from '../../src/modules/auth/auth.repository.js';
 import type { ServicioClaves } from '../../src/shared/security/claves.js';
@@ -12,11 +13,18 @@ const sinUso = (): never => {
  * una prueba no puede depender de ellas sin declararlo. La cookie usa `Secure`, el valor predeterminado.
  */
 export function dependenciasAuthSinUso(): {
+  readonly adminRepository: AdminRepository;
   readonly authRepository: AuthRepository;
   readonly servicioClaves: ServicioClaves;
   readonly sesionCookieSegura: boolean;
 } {
   return {
+    adminRepository: {
+      listarCooperativas: sinUso,
+      crearCooperativa: sinUso,
+      editarCooperativa: sinUso,
+      crearUsuarioCooperativa: sinUso,
+    },
     authRepository: {
       buscarUsuarioPorCorreo: sinUso,
       reservarIntento: sinUso,

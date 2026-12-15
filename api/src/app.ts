@@ -1,9 +1,13 @@
 import express, { type Express } from 'express';
+import { createAdminController } from './modules/admin/admin.controller.js';
+import type { AdminRepository } from './modules/admin/admin.repository.js';
+import { createAdminRouter } from './modules/admin/admin.routes.js';
+import { createAdminService } from './modules/admin/admin.service.js';
 import { createAuthController } from './modules/auth/auth.controller.js';
 import type { AuthRepository } from './modules/auth/auth.repository.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
-import { crearCargarSesion, requireCooperativa, requireSesion } from './modules/auth/sesion.middleware.js';
+import { crearCargarSesion, requireAdmin, requireCooperativa, requireSesion } from './modules/auth/sesion.middleware.js';
 import { createPedidosController } from './modules/pedidos/pedidos.controller.js';
 import type { PedidosRepository } from './modules/pedidos/pedidos.repository.js';
 import { createPedidosRouter } from './modules/pedidos/pedidos.routes.js';
@@ -24,6 +28,7 @@ import type { LimitadorPeticiones } from './shared/security/limitadorPeticiones.
 export interface AppDependencies {
   readonly pedidosRepository: PedidosRepository;
   readonly productosRepository: ProductosRepository;
+  readonly adminRepository: AdminRepository;
   readonly now: () => Date;
   readonly generateId: () => string;
   /** Orígenes aceptados en `Origin`, ya validados (`leerOrigenesPermitidos` en `config.ts`). */
@@ -50,6 +55,7 @@ export function createApp(dependencies: AppDependencies): Express {
   const pedidosService = createPedidosService(dependencies);
   const productosService = createProductosService(dependencies);
   const authService = createAuthService(dependencies);
+  const adminService = createAdminService(dependencies);
   const { limitadores } = dependencies;
 
   if (new Set([limitadores.sesion, limitadores.registro, limitadores.pedidos]).size !== 3) {
@@ -64,11 +70,13 @@ export function createApp(dependencies: AppDependencies): Express {
   const cargarSesion = crearCargarSesion(dependencies);
   const autenticado = [cargarSesion, requireSesion];
   const privadaCooperativa = [cargarSesion, requireSesion, requireCooperativa];
+  const privadaAdmin = [cargarSesion, requireSesion, requireAdmin];
   app.use(createAuthRouter(createAuthController(authService, dependencies.sesionCookieSegura), {
     limiteInicioSesion: limitePeticiones(limitadores.sesion),
     limiteRegistro: limitePeticiones(limitadores.registro),
     cargarSesion,
   }));
+  app.use(createAdminRouter(createAdminController(adminService), privadaAdmin));
   app.use(createPedidosRouter(createPedidosController(pedidosService), limitePeticiones(limitadores.pedidos), autenticado, privadaCooperativa));
   app.use(createProductosRouter(createProductosController(productosService), privadaCooperativa));
   app.use(notFound);

@@ -14,7 +14,7 @@ const FORMATO_CORREO = z.email();
 const CARACTER_DE_CONTROL = /\p{Cc}/u;
 
 /** Texto con `trim`, entre 1 y `maximo` puntos de código Unicode, sin caracteres de control. */
-function textoPerfil(maximo: 30 | 100) {
+export function textoPerfil(maximo: 30 | 100) {
   const mensajeLongitud = maximo === 30
     ? 'Debe tener entre 1 y 30 caracteres.'
     : 'Debe tener entre 1 y 100 caracteres.';
@@ -32,7 +32,7 @@ function textoPerfil(maximo: 30 | 100) {
  * Correo: se pasa a minúsculas (única normalización; sin recortar espacios) y después se valida el
  * formato y la longitud de 3 a 254 caracteres, como exige la base.
  */
-const correo = z.string({ error: MENSAJE_CORREO })
+export const correoSchema = z.string({ error: MENSAJE_CORREO })
   .transform((valor) => valor.toLowerCase())
   .refine((valor) => {
     const longitud = [...valor].length;
@@ -40,17 +40,17 @@ const correo = z.string({ error: MENSAJE_CORREO })
   }, { error: MENSAJE_CORREO });
 
 /** Contraseña: el mismo criterio que `claves.ts` (12 a 128 puntos de código), sin recortar. */
-const clave = z.string({ error: MENSAJE_CLAVE })
+export const claveSchema = z.string({ error: MENSAJE_CLAVE })
   .refine((valor) => esClaveAceptable(valor), { error: MENSAJE_CLAVE });
 
-const inicioSesionSchema = z.strictObject({ correo, clave }, { error: 'Debe ser un objeto JSON.' });
+const inicioSesionSchema = z.strictObject({ correo: correoSchema, clave: claveSchema }, { error: 'Debe ser un objeto JSON.' });
 
 const registroSchema = z.strictObject({
   nombre: textoPerfil(100),
   apellido: textoPerfil(100),
   telefono: textoPerfil(30).optional(),
-  correo,
-  clave,
+  correo: correoSchema,
+  clave: claveSchema,
 }, { error: 'Debe ser un objeto JSON.' });
 
 export type InicioSesionDto = z.output<typeof inicioSesionSchema>;

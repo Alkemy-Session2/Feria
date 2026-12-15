@@ -3,3 +3,10 @@ function sinUso(): never {
 }
 
 export const gestionSinUso = { crear: sinUso, editar: sinUso, listarPropios: sinUso, listarCooperativas: sinUso };
+
+export const adminSinUso = {
+  listarCooperativas: sinUso,
+  crearCooperativa: sinUso,
+  editarCooperativa: sinUso,
+  crearUsuarioCooperativa: sinUso,
+};
