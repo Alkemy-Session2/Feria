@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { recuperar } from '../carrito/carrito';
 import { api, Fallo, mensaje, sesionUrl } from '../shared/api';
-import type { Sesion } from '../shared/model';
+import type { Cooperativa, Sesion } from '../shared/model';
 
 export function useSesion() {
   const [sesion, guardar] = useState<Sesion | null>();
@@ -51,5 +51,8 @@ export function useSesion() {
     canal.postMessage('cambio');
     canal.close();
   }
-  return { sesion, cambiar, error, reintentar() { avisar(''); repetir(intento + 1); } };
+  function actualizarCooperativa(cooperativa: Cooperativa) {
+    guardar((actual) => (actual ? { ...actual, cooperativa } : actual));
+  }
+  return { sesion, cambiar, actualizarCooperativa, error, reintentar() { avisar(''); repetir(intento + 1); } };
 }

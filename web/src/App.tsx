@@ -7,17 +7,30 @@ import { Login, Salir } from './auth/Sesion';
 import { agregar, clave, recuperar, type Item } from './carrito/carrito';
 import { Carrito } from './carrito/VistaCarrito';
 import { Catalogo } from './productos/Catalogo';
+import { DetalleProducto } from './productos/DetalleProducto';
+import { LogoCooperativa } from './productos/ImagenProducto';
+import { LogoPanel } from './productos/LogoPanel';
 import { Productos } from './productos/Productos';
 import { Pedidos, VerPedido } from './pedidos/Pedidos';
 import { Recibo } from './pedidos/Recibo';
-import type { Pedido, Sesion } from './shared/model';
+import type { Cooperativa, Pedido, Publico, Sesion } from './shared/model';
 
-function Panel({ ruta, sesion, salir }: { ruta: string; sesion: Sesion; salir: () => void }) {
+function Panel({
+  ruta,
+  sesion,
+  salir,
+  onCooperativa,
+}: {
+  ruta: string;
+  sesion: Sesion;
+  salir: () => void;
+  onCooperativa: (actualizada: Cooperativa) => void;
+}) {
   const { cooperativa } = sesion;
   if (!cooperativa) return null;
   return <>
     <nav className="panel caja" aria-label="Panel">
-      <a href="#/panel"><Icono tipo="feria"/>{cooperativa.nombre}</a>
+      <a href="#/panel"><LogoCooperativa nombre={cooperativa.nombre} logoUrl={cooperativa.logoUrl}/>{cooperativa.nombre}</a>
       <a href="#/panel/productos">Productos</a>
       <a href="#/panel/pedidos">Pedidos</a>
       <Salir salir={salir}/>
@@ -31,6 +44,7 @@ function Panel({ ruta, sesion, salir }: { ruta: string; sesion: Sesion; salir: (
           <a href="#/panel/productos" className="caja"><Icono tipo="caja"/><h3>Productos →</h3>Gestioná tu catálogo, precios y stock.</a>
           <a href="#/panel/pedidos" className="caja"><Icono tipo="pedidos"/><h3>Pedidos →</h3>Consultá compras y actualizá su estado.</a>
         </div>
+        <LogoPanel cooperativa={cooperativa} onActualizada={onCooperativa}/>
       </>}
   </>;
 }
@@ -45,7 +59,7 @@ export function App() {
   const [sinGuardar, advertir] = useState(false);
   const [enviando, bloquear] = useState(false);
   const [pedido, recibir] = useState<Pedido>();
-  const { sesion, cambiar, error, reintentar } = useSesion();
+  const { sesion, cambiar, actualizarCooperativa, error, reintentar } = useSesion();
   const privadaPanel = ruta.startsWith('/panel');
   const privadaAdmin = ruta.startsWith('/admin');
   const rutaAcceso = ruta === '/ingresar' || ruta === '/registro';
@@ -89,7 +103,15 @@ export function App() {
     if (privadaPanel || privadaAdmin || rutaAcceso) {
       if (sesion === undefined) return error ? <button onClick={reintentar}>Reintentar conexión</button> : <p>Verificando sesión…</p>;
       if (!sesion) return ruta === '/registro' ? <Registro entrar={s => cambiar(s)}/> : <Login entrar={s => cambiar(s)}/>;
-      if (sesion.usuario.rol === 'cooperativa') return <Panel key={sesion.usuario.id} ruta={ruta} sesion={sesion} salir={() => cambiar(null)}/>;
+      if (sesion.usuario.rol === 'cooperativa') {
+        return <Panel
+          key={sesion.usuario.id}
+          ruta={ruta}
+          sesion={sesion}
+          salir={() => cambiar(null)}
+          onCooperativa={actualizarCooperativa}
+        />;
+      }
       if (sesion.usuario.rol === 'admin') {
         return <Admin key={sesion.usuario.id} sesion={sesion} salir={() => cambiar(null)}/>;
       }
@@ -100,11 +122,15 @@ export function App() {
         <p>El comprobante solo está disponible durante la compra.</p>}
       <a href="#/">Volver a la feria</a>
     </section>;
-    return <Catalogo filtro={ruta.startsWith('/catalogo/') ? ruta.slice(10) : ''} sumar={p => {
-      const nuevos = agregar(items, p, () => confirm('Tu carrito contiene productos de otra cooperativa. ¿Reemplazarlo?'));
+    const sumarProducto = (p: Publico, cantidad = 1) => {
+      const nuevos = agregar(items, p, () => confirm('Tu carrito contiene productos de otra cooperativa. ¿Reemplazarlo?'), cantidad);
       if (items !== nuevos) cambiarItems(nuevos);
       return items !== nuevos;
-    }}/>;
+    };
+    if (visible.startsWith('/producto/')) {
+      return <DetalleProducto id={visible.slice('/producto/'.length)} sumar={sumarProducto}/>;
+    }
+    return <Catalogo filtro={ruta.startsWith('/catalogo/') ? ruta.slice(10) : ''} sumar={sumarProducto}/>;
   }
   return <>
     <header inert={enviando}><nav>

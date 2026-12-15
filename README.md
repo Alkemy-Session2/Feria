@@ -81,7 +81,8 @@ Para ingresar al panel con las cuentas ficticias, definir `SEED_USUARIOS_CLAVE` 
 
 | Ruta | Función |
 | --- | --- |
-| `#/`, `#/catalogo/:id` | Catálogo paginado y filtro por cooperativa |
+| `#/`, `#/catalogo/:id` | Catálogo paginado y filtro por cooperativa y rubro |
+| `#/producto/:id` | Ficha pública del producto con descripción, selector de cantidad y productos de la cooperativa |
 | `#/carrito`, `#/confirmacion` | Cantidades, compra y comprobante temporal. Guardar el número antes de recargar |
 | `#/ingresar` | Acceso de cooperativas |
 | `#/panel`, `#/panel/productos` | Inicio privado y catálogo propio. El filtro de estado opera sobre la página visible |

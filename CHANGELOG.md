@@ -14,6 +14,7 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ### Added
 
+- Página pública de detalle de producto (`#/producto/:id`) con productos relacionados de la misma cooperativa, filtro por rubro en el catálogo, subida de logo por cooperativa e imágenes y atributos (`descripcion`, `rubro`, `unidad`) en el editor de productos (`react-hook-form` + `zod`).
 - Migración `1796860800007_productos_y_cooperativas_detalle`: agrega `logo_url` en `cooperativas` y `descripcion`, `rubro`, `unidad` e `imagen_url` en `productos`, con restricciones de longitud y dominio exclusivo `https://res.cloudinary.com/...`.
 - Endpoints `POST /api/cooperativa/imagenes` (subida binaria JPEG/PNG/WebP hasta 2 MB firmada hacia Cloudinary, con `LIMITE_IMAGENES_*` y `503 IMAGE_STORAGE_UNAVAILABLE`), `PATCH /api/cooperativa/logo` (logo propio por cooperativa) y `GET /api/productos/{id}` (detalle público con filtro `?rubro=` en `GET /api/productos`).
 - Registro público de compradores (`#/registro`), checkout autenticado manteniendo el carrito local (`#/carrito`) y panel web de administración (`#/admin`) para gestionar cooperativas y crear sus cuentas con validación por campo mediante `react-hook-form` y `zod`.
