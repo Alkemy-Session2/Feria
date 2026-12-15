@@ -78,7 +78,7 @@ function CatalogoContenido({
             </div>
           </article>)}</div>
           <Paginador pagina={paginacion} ir={n => { ir(n); window.scrollTo(0, 0); }}/>
-          {aviso && <aside role="status">{aviso} · <a href="#/carrito">Ver carrito</a>
+          {aviso && <aside role="status"><span>{aviso}</span> · <a href="#/carrito">Ver carrito</a>
             <button aria-label="Cerrar aviso" onClick={() => avisar('')}>×</button></aside>}
         </>}</Consulta></div>
       </div>

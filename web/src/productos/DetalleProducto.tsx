@@ -110,7 +110,7 @@ function FichaDetalle({
       }}
     </Consulta>
 
-    {aviso && <aside role="status">{aviso} · <a href="#/carrito">Ver carrito</a>
+    {aviso && <aside role="status"><span>{aviso}</span> · <a href="#/carrito">Ver carrito</a>
       <button aria-label="Cerrar aviso" onClick={() => setAviso('')}>×</button></aside>}
   </>;
 }
