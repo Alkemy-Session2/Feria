@@ -6,13 +6,13 @@ import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import type { SesionAutenticada, UsuarioParaInicioSesion } from '../../src/modules/auth/auth.model.js';
-import type { AuthRepository, CompletarInicioSesion, ResultadoReserva } from '../../src/modules/auth/auth.repository.js';
+import type { RegistrarComprador, AuthRepository, CompletarInicioSesion, ResultadoReserva } from '../../src/modules/auth/auth.repository.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 import { AppError } from '../../src/shared/errors/AppError.js';
 import { crearServicioClaves, type ServicioClaves } from '../../src/shared/security/claves.js';
 import type { OpcionesLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
-import { gestionSinUso } from '../support/repositorios.js';
+import { conSesionDeRol, cookiePrueba } from '../support/autenticacion.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 import { cambiarNodeEnv } from '../support/nodeEnv.js';
 
@@ -44,12 +44,13 @@ after(() => {
 
 /** Repositorio en memoria con la semántica observable del de PostgreSQL (sin concurrencia). */
 function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
-  const sesiones = new Map<string, { id: string; usuarioId: string; expiraEn: Date }>();
+  const usuarios = new Map<string, UsuarioParaInicioSesion>([[usuario.correo, usuario]]);
+  const sesiones = new Map<string, { id: string; usuarioId: string; correo: string; expiraEn: Date }>();
   let bloqueadoHasta: Date | undefined;
   let fallidos = 0;
   const repositorio: AuthRepository = {
     async buscarUsuarioPorCorreo(correo) {
-      return correo === usuario.correo ? usuario : undefined;
+      return usuarios.get(correo);
     },
     async reservarIntento(_correo, ahora): Promise<ResultadoReserva> {
       if (bloqueadoHasta !== undefined && bloqueadoHasta > ahora) {
@@ -69,8 +70,33 @@ function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
         sesiones.delete(datos.tokenHashAnterior.toString('hex'));
       }
 
-      sesiones.set(datos.tokenHash.toString('hex'), { id: datos.sesionId, usuarioId: datos.usuarioId, expiraEn: datos.expiraEn });
+      sesiones.set(datos.tokenHash.toString('hex'), { id: datos.sesionId, usuarioId: datos.usuarioId, correo: datos.correo, expiraEn: datos.expiraEn });
       return { tipo: 'creada' };
+    },
+    async registrarComprador(datos: RegistrarComprador) {
+      if (usuarios.has(datos.correo)) {
+        return { tipo: 'correo_duplicado' };
+      }
+
+      usuarios.set(datos.correo, {
+        id: datos.usuarioId,
+        rol: 'comprador',
+        correo: datos.correo,
+        nombre: datos.nombre,
+        apellido: datos.apellido,
+        telefono: datos.telefono,
+        claveHash: datos.claveHash,
+        activo: true,
+        cooperativaId: null,
+        cooperativaNombre: null,
+      });
+
+      if (datos.tokenHashAnterior !== undefined) {
+        sesiones.delete(datos.tokenHashAnterior.toString('hex'));
+      }
+
+      sesiones.set(datos.tokenHash.toString('hex'), { id: datos.sesionId, usuarioId: datos.usuarioId, correo: datos.correo, expiraEn: datos.expiraEn });
+      return { tipo: 'creado' };
     },
     async buscarSesion(tokenHash, ahora): Promise<SesionAutenticada | undefined> {
       const sesion = sesiones.get(tokenHash.toString('hex'));
@@ -79,12 +105,22 @@ function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
         return undefined;
       }
 
+      const encontrado = usuarios.get(sesion.correo);
+
+      if (encontrado === undefined) {
+        return undefined;
+      }
+
       return {
         sesionId: sesion.id,
-        usuarioId: sesion.usuarioId,
-        correo: usuario.correo,
-        cooperativaId: usuario.cooperativaId,
-        cooperativaNombre: usuario.cooperativaNombre,
+        usuarioId: encontrado.id,
+        rol: encontrado.rol,
+        correo: encontrado.correo,
+        nombre: encontrado.nombre,
+        apellido: encontrado.apellido,
+        telefono: encontrado.telefono,
+        cooperativaId: encontrado.cooperativaId,
+        cooperativaNombre: encontrado.cooperativaNombre,
       };
     },
     async eliminarSesion(sesionId) {
@@ -109,7 +145,13 @@ const sinPersistencia = (): never => {
   throw new Error('La prueba no usa pedidos ni productos.');
 };
 const pedidosRepository: PedidosRepository = { crear: sinPersistencia, listar: sinPersistencia, buscarPorId: sinPersistencia, actualizarEstado: sinPersistencia, cancelar: sinPersistencia };
-const productosRepository: ProductosRepository = { ...gestionSinUso, listarCatalogo: sinPersistencia };
+const productosRepository: ProductosRepository = {
+  listarCooperativas: sinPersistencia,
+  listarPropios: sinPersistencia,
+  crear: sinPersistencia,
+  editar: sinPersistencia,
+  listarCatalogo: sinPersistencia,
+};
 
 interface OpcionesEscenario {
   readonly sesionCookieSegura?: boolean;
@@ -121,7 +163,11 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
   let id = 0;
   const usuario: UsuarioParaInicioSesion = {
     id: '40000000-0000-4000-8000-000000000001',
+    rol: 'cooperativa',
     correo: CORREO,
+    nombre: null,
+    apellido: null,
+    telefono: null,
     claveHash: hashDeClave,
     activo: true,
     cooperativaId: '30000000-0000-4000-8000-000000000001',
@@ -137,7 +183,7 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: opciones.limiteSesion === undefined
       ? limitadores
-      : { sesion: crearLimitadoresDePrueba(opciones.limiteSesion).pedidos, pedidos: limitadores.pedidos },
+      : { sesion: crearLimitadoresDePrueba(opciones.limiteSesion).pedidos, registro: limitadores.registro, pedidos: limitadores.pedidos },
     authRepository: memoria.repositorio,
     servicioClaves: opciones.servicioClaves ?? claves,
     sesionCookieSegura: opciones.sesionCookieSegura ?? true,
@@ -404,6 +450,55 @@ describe('Cache-Control: no-store en todas las respuestas de /api/auth generadas
     memoria.repositorio.reservarIntento = mock.fn(() => Promise.reject(new Error('falla')));
     const interno = await iniciarSesion(app);
     assert.deepEqual([interno.status, interno.headers['cache-control']], [500, 'no-store']);
+  });
+});
+
+describe('Registro público y autorización por roles', () => {
+  test('POST /api/auth/registro crea comprador con cookie y rechaza rol o correo duplicado', async () => {
+    const { app } = crearEscenario();
+
+    const rechazado = await request(app).post('/api/auth/registro').set('Content-Type', 'application/json')
+      .send({ nombre: 'Ana', apellido: 'Pérez', correo: 'nueva@example.test', clave: CLAVE, rol: 'admin' });
+    assertError(rechazado, 400, 'VALIDATION_ERROR');
+
+    const ok = await request(app).post('/api/auth/registro').set('Content-Type', 'application/json')
+      .send({ nombre: 'Ana', apellido: 'Pérez', correo: 'nueva@example.test', clave: CLAVE });
+    assert.equal(ok.status, 201);
+    assert.equal(ok.headers['cache-control'], 'no-store');
+    assert.equal(ok.body.data.usuario.rol, 'comprador');
+    assert.equal(ok.body.data.cooperativa, null);
+    assert.match(cookieEmitida(ok.headers['set-cookie']), /^__Host-feria_sesion=[A-Za-z0-9_-]{43}$/);
+
+    const duplicado = await request(app).post('/api/auth/registro').set('Content-Type', 'application/json')
+      .send({ nombre: 'Ana', apellido: 'Pérez', correo: 'nueva@example.test', clave: CLAVE });
+    assertError(duplicado, 409, 'EMAIL_ALREADY_EXISTS');
+  });
+
+  test('las rutas privadas de cooperativa rechazan con 403 FORBIDDEN a comprador y admin sin llegar a la persistencia', async () => {
+    for (const rol of ['comprador', 'admin'] as const) {
+      const app = createApp({
+        pedidosRepository,
+        productosRepository,
+        now: () => AHORA,
+        generateId: () => '70000000-0000-4000-8000-000000000001',
+        origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+        limitadores: crearLimitadoresDePrueba(),
+        ...conSesionDeRol(rol),
+      });
+
+      for (const peticion of [
+        request(app).get('/api/cooperativa/productos'),
+        request(app).post('/api/cooperativa/productos').set('Content-Type', 'application/json').send({}),
+        request(app).patch('/api/cooperativa/productos/invalido').set('Content-Type', 'application/json').send({}),
+        request(app).get('/api/pedidos'),
+        request(app).get('/api/pedidos/invalido'),
+        request(app).patch('/api/pedidos/invalido/estado').set('Content-Type', 'application/json').send({}),
+      ]) {
+        const res = await peticion.set('Cookie', cookiePrueba);
+        assert.equal(res.status, 403);
+        assert.equal(res.body.code, 'FORBIDDEN');
+      }
+    }
   });
 });
 

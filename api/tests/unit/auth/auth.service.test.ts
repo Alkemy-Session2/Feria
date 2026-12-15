@@ -19,7 +19,11 @@ const DTO = { correo: 'ana@example.test', clave: 'clave-de-prueba-ficticia' };
 
 const usuarioActivo: UsuarioParaInicioSesion = {
   id: '40000000-0000-4000-8000-000000000001',
+  rol: 'cooperativa',
   correo: DTO.correo,
+  nombre: null,
+  apellido: null,
+  telefono: null,
   claveHash: HASH,
   activo: true,
   cooperativaId: '30000000-0000-4000-8000-000000000001',
@@ -31,6 +35,7 @@ interface Opciones {
   readonly reserva?: ResultadoReserva;
   readonly verificacion?: () => Promise<ResultadoVerificacion>;
   readonly completar?: ResultadoCompletar;
+  readonly registro?: 'creado' | 'correo_duplicado';
 }
 
 function crearEscenario(opciones: Opciones = {}) {
@@ -42,6 +47,7 @@ function crearEscenario(opciones: Opciones = {}) {
     ),
     devolverIntento: mock.fn<AuthRepository['devolverIntento']>(async () => undefined),
     completarInicioSesion: mock.fn<AuthRepository['completarInicioSesion']>(async () => opciones.completar ?? { tipo: 'creada' }),
+    registrarComprador: mock.fn<AuthRepository['registrarComprador']>(async () => ({ tipo: opciones.registro ?? 'creado' })),
     buscarSesion: mock.fn<AuthRepository['buscarSesion']>(async () => undefined),
     eliminarSesion: mock.fn<AuthRepository['eliminarSesion']>(async () => undefined),
   };
@@ -93,5 +99,21 @@ describe('AuthService.iniciarSesion', () => {
 
     await assert.rejects(service.iniciarSesion(DTO), { message: 'falla' });
     assert.equal(repositorio.devolverIntento.mock.callCount(), 0);
+  });
+});
+
+describe('AuthService.registrarComprador', () => {
+  test('crea comprador por defecto con sesión y rechaza correo duplicado', async () => {
+    const { service, claves } = crearEscenario();
+    const res = await service.registrarComprador({ nombre: 'Ana', apellido: 'Pérez', correo: DTO.correo, clave: DTO.clave });
+    assert.equal(claves.hashear.mock.callCount(), 1);
+    assert.equal(res.respuesta.usuario.rol, 'comprador');
+    assert.equal(res.respuesta.cooperativa, null);
+
+    const duplicado = crearEscenario({ registro: 'correo_duplicado' });
+    await rechazaCon(
+      duplicado.service.registrarComprador({ nombre: 'Ana', apellido: 'Pérez', correo: DTO.correo, clave: DTO.clave }),
+      'EMAIL_ALREADY_EXISTS',
+    );
   });
 });

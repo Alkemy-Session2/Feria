@@ -2,6 +2,10 @@
 
 Registro de las decisiones de implementación que modifican o amplían el diseño aprobado en `docs/modulo2/api-pedidos.md` (M2). Ese documento no se modifica: sigue siendo la referencia para el modelo, los contratos, las validaciones y los errores, salvo en los puntos de esta tabla.
 
+## Actualización de roles y registro (después de 0.2.0)
+
+* `POST /api/pedidos` ahora requiere una sesión vigente (`401 AUTHENTICATION_REQUIRED` sin ella), manteniendo la validación por cooperativa en `GET /api/pedidos`, `GET /api/pedidos/:id` y `PATCH /api/pedidos/:id/estado` con `requireCooperativa` (`403 FORBIDDEN` para roles `comprador` y `admin`).
+
 ## Actualización del MVP — RF3, RF4 y RF5
 
 Las secciones siguientes conservan el registro de M2–M5. Para el contrato vigente consultar [OpenAPI](openapi.yaml). La creación permanece pública, transaccional y sin datos del comprador en la respuesta. Cada descuento y reposición de stock incrementa la versión. El límite de edición de 1 000 000 000 se aplica al valor ingresado, sin recortar las reposiciones.

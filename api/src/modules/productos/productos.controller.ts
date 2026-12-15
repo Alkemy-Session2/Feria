@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { productoARespuesta } from './producto.mapper.js';
-import { obtenerSesion } from '../auth/sesion.middleware.js';
+import { obtenerSesionCooperativa } from '../auth/sesion.middleware.js';
 import {
   validarAltaProducto, validarConsultaCooperativas, validarEdicionProducto, validarFiltroCatalogo,
   validarIdProducto, validarPaginaProductos,
@@ -30,17 +30,17 @@ export function createProductosController(service: ProductosService): ProductosC
     },
 
     async listarPropios(req, res) {
-      res.json(await service.listarPropios(obtenerSesion(res).cooperativaId, validarPaginaProductos(req.query)));
+      res.json(await service.listarPropios(obtenerSesionCooperativa(res).cooperativaId, validarPaginaProductos(req.query)));
     },
 
     async crear(req, res) {
-      const data = await service.crear(obtenerSesion(res).cooperativaId, validarAltaProducto(req.body));
+      const data = await service.crear(obtenerSesionCooperativa(res).cooperativaId, validarAltaProducto(req.body));
       res.status(201).json({ data });
     },
 
     async editar(req, res) {
       const id = validarIdProducto(req.params);
-      const data = await service.editar(obtenerSesion(res).cooperativaId, id, validarEdicionProducto(req.body));
+      const data = await service.editar(obtenerSesionCooperativa(res).cooperativaId, id, validarEdicionProducto(req.body));
       res.json({ data });
     },
 

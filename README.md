@@ -1,4 +1,4 @@
-﻿# Feria Andina
+# Feria Andina
 
 Monorepo con npm workspaces: una web en React (`web/`) y una API REST en Express con PostgreSQL (`api/`).
 
@@ -113,9 +113,9 @@ La API lee las variables del entorno o de `api/.env`, si existe. `api/.env` est�
 | `PORT` | No (predeterminado `3000`) | Puerto de la API, de 1 a 65535. |
 | `DATABASE_URL` | Para `dev`, `start` y `db:*` | Base de desarrollo, `postgres://USUARIO:CLAVE@HOST:PUERTO/BASE`. |
 | `ORIGENES_PERMITIDOS` | No (predeterminado `http://localhost:5173,http://127.0.0.1:5173`) | Orígenes aceptados en `Origin` para los métodos que modifican (protección contra CSRF). Lista separada por comas, sin espacios, de orígenes `http` o `https` exactos. |
-| `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_SESION_MAXIMO` | No (predeterminado `20`) | Peticiones permitidas por dirección de la conexión en cada ventana, de 1 a 100. |
-| `LIMITE_PEDIDOS_VENTANA_MINUTOS`, `LIMITE_SESION_VENTANA_MINUTOS` | No (predeterminado `15`) | Duración de la ventana en minutos, de 1 a 60. |
-| `LIMITE_PEDIDOS_CAPACIDAD`, `LIMITE_SESION_CAPACIDAD` | No (predeterminado `10000`) | Direcciones que cada limitador guarda como máximo, de 1 a 10 000. |
+| `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_SESION_MAXIMO`, `LIMITE_REGISTRO_MAXIMO` | No (predeterminado `20`) | Peticiones permitidas por dirección de la conexión en cada ventana, de 1 a 100. |
+| `LIMITE_PEDIDOS_VENTANA_MINUTOS`, `LIMITE_SESION_VENTANA_MINUTOS`, `LIMITE_REGISTRO_VENTANA_MINUTOS` | No (predeterminado `15`) | Duración de la ventana en minutos, de 1 a 60. |
+| `LIMITE_PEDIDOS_CAPACIDAD`, `LIMITE_SESION_CAPACIDAD`, `LIMITE_REGISTRO_CAPACIDAD` | No (predeterminado `10000`) | Direcciones que cada limitador guarda como máximo, de 1 a 10 000. |
 | `SESION_COOKIE_SEGURA` | No (predeterminado `true`) | `Secure` en la cookie de sesión (D-04). Solo `true` o `false`; `false` (cookie `feria_sesion` sin `Secure`, para HTTP local) solo con `NODE_ENV=development`. |
 | `NODE_ENV` | No | Solo influye en `SESION_COOKIE_SEGURA=false`, que exige exactamente `development`. |
 | `SEED_USUARIOS_CLAVE` | No | Contraseña de los usuarios de desarrollo que crea `db:seed`, de 12 a 128 caracteres. Sin la variable no se crean usuarios. Definirla solo en `api/.env`. |
@@ -198,11 +198,12 @@ Los ejemplos de cuerpos, parámetros, errores y respuestas para integrar la web 
 | `GET /api/cooperativa/productos` | Inventario privado, incluidos productos inactivos y agotados | `200` |
 | `POST /api/cooperativa/productos` | Alta en la cooperativa de la sesión | `201` |
 | `PATCH /api/cooperativa/productos/{id}` | Edición con versión, incluida la baja lógica | `200` |
-| `POST /api/pedidos` | Crea un pedido pendiente y descuenta el stock | `201`, con `Location` |
+| `POST /api/pedidos` | Crea un pedido pendiente (requiere sesión) y descuenta el stock | `201`, con `Location` |
 | `GET /api/pedidos` | Resúmenes privados por estado, sin líneas ni comprador | `200` |
 | `GET /api/pedidos/{id}` | Detalle propio con líneas históricas y comprador | `200` |
 | `PATCH /api/pedidos/{id}/estado` | Confirma, entrega o cancela un pedido; cancelar repone el stock | `200` |
-| `POST /api/auth/sesion` | Inicia la sesión de un usuario de cooperativa; el token viaja solo en la cookie | `201`, con `Set-Cookie` |
+| `POST /api/auth/registro` | Registra un usuario comprador y abre sesión | `201`, con `Set-Cookie` |
+| `POST /api/auth/sesion` | Inicia la sesión de un usuario (`comprador`, `cooperativa` o `admin`); el token viaja solo en la cookie | `201`, con `Set-Cookie` |
 | `GET /api/auth/sesion` | Usuario y cooperativa de la sesión actual | `200` |
 | `DELETE /api/auth/sesion` | Cierra la sesión actual | `204`, con la cookie vencida |
 

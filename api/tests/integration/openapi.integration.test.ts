@@ -1,4 +1,4 @@
-import { sesionDe } from '../support/sesionPostgres.js';
+import { sesionDe, sesionDeRol } from '../support/sesionPostgres.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -141,6 +141,7 @@ const CAFE = 'b2c3d4e5-0001-4000-8000-000000000001';
 
 let base: BaseDePruebas;
 let cookiePropia: string;
+let cookieComprador: string;
 
 // --- Autenticación: repositorio real, scrypt con parámetros reducidos (NODE_ENV=test en `before`) ---
 const U_ALTIPLANO = 'c0a8e1f2-0001-4000-8000-000000000001';
@@ -179,8 +180,8 @@ const ejemploDeCreacion = documento.paths['/api/pedidos']?.post?.requestBody?.co
 const cuerpoDeCreacion = ejemploDeCreacion as Record<string, unknown>;
 const cuerpoGrande = JSON.stringify({ relleno: 'x'.repeat(102400) });
 
-function crearPedido(app = crearAplicacion(), cuerpo: unknown = cuerpoDeCreacion) {
-  return request(app).post('/api/pedidos').set('Content-Type', 'application/json').send(cuerpo as object);
+function crearPedido(app = crearAplicacion(), cuerpo: unknown = cuerpoDeCreacion, cookie = cookieComprador) {
+  return request(app).post('/api/pedidos').set('Cookie', cookie).set('Content-Type', 'application/json').send(cuerpo as object);
 }
 
 function conLineas(lineas: readonly { productoId: string; cantidad: number }[]) {
@@ -211,6 +212,7 @@ const PP = '/api/pedidos';
 const PI = '/api/pedidos/{id}';
 const PE = '/api/pedidos/{id}/estado';
 const PS = '/api/auth/sesion';
+const PREG = '/api/auth/registro';
 
 const PC = '/api/cooperativas';
 const PR = '/api/cooperativa/productos';
@@ -242,16 +244,21 @@ const casos: readonly Caso[] = [
   { ruta: P, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(P) },
   { ruta: PP, metodo: 'post', estado: 201, descripcion: 'ejemplo del documento', enviar: () => crearPedido() },
   { ruta: PP, metodo: 'post', estado: 400, descripcion: 'cantidad 0', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: QUINUA, cantidad: 0 }])) },
+  { ruta: PP, metodo: 'post', estado: 401, descripcion: 'sin sesión', enviar: () => request(crearAplicacion()).post(PP).set('Content-Type', 'application/json').send(cuerpoDeCreacion) },
   { ruta: PP, metodo: 'post', estado: 413, descripcion: 'cuerpo mayor que 100 kB', enviar: () => crearPedido(crearAplicacion(), cuerpoGrande) },
-  { ruta: PP, metodo: 'post', estado: 415, descripcion: 'text/plain', enviar: () => request(crearAplicacion()).post(PP).set('Content-Type', 'text/plain').send(JSON.stringify(cuerpoDeCreacion)) },
+  { ruta: PP, metodo: 'post', estado: 415, descripcion: 'text/plain', enviar: () => request(crearAplicacion()).post(PP).set('Cookie', cookieComprador).set('Content-Type', 'text/plain').send(JSON.stringify(cuerpoDeCreacion)) },
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto inactivo', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: CHUNO, cantidad: 1 }])) },
   { ruta: PP, metodo: 'post', estado: 422, descripcion: 'producto de otra cooperativa', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: CAFE, cantidad: 1 }])) },
+  { ruta: PP, metodo: 'get', estado: 403, descripcion: 'acceso con rol comprador', enviar: () => request(crearAplicacion()).get(PP).set('Cookie', cookieComprador) },
+  { ruta: PR, metodo: 'get', estado: 403, descripcion: 'acceso con rol comprador', enviar: () => request(crearAplicacion()).get(PR).set('Cookie', cookieComprador) },
   { ruta: PI, metodo: 'get', estado: 200, descripcion: 'pedido creado', enviar: async () => request(crearAplicacion()).get(`${PP}/${await idDePedidoNuevo()}`).set('Cookie', cookiePropia) },
   { ruta: PE, metodo: 'patch', estado: 200, descripcion: 'confirmar', enviar: async () => cambiarEstado(await idDePedidoNuevo(), { estado: 'confirmado' }) },
   { ruta: PS, metodo: 'post', estado: 201, descripcion: 'ejemplo del documento', enviar: () => iniciarSesion() },
   { ruta: PS, metodo: 'post', estado: 401, descripcion: 'contraseña incorrecta', enviar: () => iniciarSesion(crearAplicacion(), { correo: CORREO_SEED, clave: 'otra-clave-ficticia' }) },
   { ruta: PS, metodo: 'get', estado: 200, descripcion: 'sesión vigente', enviar: async () => request(crearAplicacion()).get(PS).set('Cookie', await cookieDeSesion()) },
   { ruta: PS, metodo: 'delete', estado: 204, descripcion: 'cierra la sesión', enviar: async () => request(crearAplicacion()).delete(PS).set('Cookie', await cookieDeSesion()) },
+  { ruta: PREG, metodo: 'post', estado: 201, descripcion: 'registro de comprador', enviar: () => request(crearAplicacion()).post(PREG).set('Content-Type', 'application/json').send({ nombre: 'Ana', apellido: 'Pérez', correo: 'nuevo@example.test', clave: CLAVE_SEED }) },
+  { ruta: PREG, metodo: 'post', estado: 409, descripcion: 'correo duplicado', enviar: () => request(crearAplicacion()).post(PREG).set('Content-Type', 'application/json').send({ nombre: 'Ana', apellido: 'Pérez', correo: CORREO_SEED, clave: CLAVE_SEED }) },
 ];
 
 let restaurarNodeEnv: () => void;
@@ -285,6 +292,7 @@ beforeEach(async () => {
     [U_ALTIPLANO, ALTIPLANO, CORREO_SEED, hashClaveSeed],
   );
   cookiePropia = await sesionDe(base, ALTIPLANO, new Date());
+  cookieComprador = await sesionDeRol(base, 'comprador', new Date());
 });
 
 describe('OpenAPI: el documento', () => {
@@ -356,7 +364,7 @@ describe('OpenAPI: la API real cumple lo documentado', () => {
       assert.equal(respuesta.status, caso.estado);
       cumpleLoDocumentado(caso.ruta, caso.metodo, respuesta);
 
-      if (caso.ruta === PS) {
+      if (caso.ruta === PS || caso.ruta === PREG) {
         // Toda respuesta de autenticación generada por Express, incluidos los errores.
         assert.equal(respuesta.headers['cache-control'], 'no-store');
         assert.ok(respuestaDocumentada(caso.ruta, caso.metodo, String(respuesta.status)).headers?.['Cache-Control'], 'documenta Cache-Control');

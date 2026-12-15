@@ -8,10 +8,11 @@ info:
 
     Seguridad y alcance:
 
-    * Sesión en cookie para productos propios y para consultar o cambiar pedidos. La cooperativa
-      procede solo de la sesión. Una cooperativa inactiva puede leer su catálogo y gestionar pedidos,
-      pero no escribir productos. Las rutas privadas usan Cache-Control: no-store tras autenticar.
-      Catálogo, cooperativas activas y creación de pedidos son públicos. Escucha en 127.0.0.1.
+    * Sesión en cookie para productos propios, creación, consulta y cambio de estado de pedidos. La
+      cooperativa procede solo de la sesión. Una cooperativa inactiva puede leer su catálogo y
+      gestionar pedidos, pero no escribir productos. Las rutas privadas usan Cache-Control: no-store
+      tras autenticar. Catálogo, cooperativas activas y registro de compradores son públicos. Escucha
+      en 127.0.0.1.
     * Toda petición debe llevar exactamente un encabezado `Host` igual a `localhost` (sin distinguir
       mayúsculas), `127.0.0.1` o `[::1]`, con un puerto opcional de 1 a 65535 sin ceros a la izquierda.
       Si no, responde `421 HOST_NOT_ALLOWED` antes de cualquier otra validación. Mitiga el DNS
@@ -253,6 +254,8 @@ paths:
           $ref: "#/components/responses/ErrorDeValidacion"
         "401":
           $ref: "#/components/responses/AutenticacionRequerida"
+        "403":
+          $ref: "#/components/responses/Prohibido"
         "421":
           $ref: "#/components/responses/HostNoPermitido"
         "500":
@@ -484,6 +487,8 @@ paths:
           $ref: "#/components/responses/ErrorDeValidacion"
         "401":
           $ref: "#/components/responses/AutenticacionRequerida"
+        "403":
+          $ref: "#/components/responses/Prohibido"
         "421":
           $ref: "#/components/responses/HostNoPermitido"
         "500":
@@ -516,6 +521,8 @@ paths:
         "500":
           $ref: "#/components/responses/SinCuerpo"
     post:
+      security:
+        - cookieSesion: []
       tags: [pedidos]
       operationId: crearPedido
       summary: Crea un pedido pendiente y descuenta el stock.
@@ -573,6 +580,8 @@ paths:
                   $ref: '#/components/examples/PedidoPendiente'
         '400':
           $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
         '403':
           $ref: '#/components/responses/OrigenNoPermitido'
         '409':
@@ -631,6 +640,8 @@ paths:
           $ref: '#/components/responses/ErrorDeValidacion'
         '401':
           $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/Prohibido'
         '404':
           $ref: '#/components/responses/PedidoNoEncontrado'
         '421':
@@ -944,6 +955,93 @@ paths:
               schema:
                 type: string
                 const: DELETE, GET, HEAD, POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+  /api/auth/registro:
+    post:
+      tags: [autenticacion]
+      operationId: registrarComprador
+      summary: Registra un usuario comprador y abre su sesión inicial.
+      security: []
+      description: |
+        Crea una cuenta con rol `comprador` (sin aceptar `rol` ni `cooperativaId` en la entrada) y
+        emite la cookie de sesión. Si la petición traía una cookie de sesión válida, esa sesión se
+        descarta. Todas las respuestas en `/api/auth` llevan `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        description: |
+          JSON de hasta 102 400 bytes, sin compresión, con `Content-Type: application/json`.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistroComprador'
+            examples:
+              ejemplo:
+                summary: Registro de comprador de ejemplo.
+                value:
+                  nombre: Ana
+                  apellido: Pérez
+                  telefono: '+54 9 11 5555-1234'
+                  correo: ana@example.test
+                  clave: clave-de-ejemplo-ficticia
+      responses:
+        '201':
+          description: Comprador registrado y sesión creada. El token viaja solo en `Set-Cookie`.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                pattern: '^(__Host-feria_sesion=[A-Za-z0-9_-]{43}; Path=/; Max-Age=28800; HttpOnly; SameSite=Strict; Secure|feria_sesion=[A-Za-z0-9_-]{43}; Path=/; Max-Age=28800; HttpOnly; SameSite=Strict)$'
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaSesion'
+              examples:
+                comprador:
+                  $ref: '#/components/examples/SesionComprador'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpoSesion'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitidoSesion'
+        '409':
+          $ref: '#/components/responses/CorreoYaRegistrado'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrandeSesion'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitidoSesion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudesSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+        '503':
+          $ref: '#/components/responses/ServicioOcupado'
+    options:
+      tags: [autenticacion]
+      operationId: opcionesRegistro
+      summary: Métodos admitidos por /api/auth/registro.
+      responses:
+        '200':
+          description: Lista de métodos admitidos, en `Allow` y como texto plano.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: POST
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: POST
         '421':
           $ref: '#/components/responses/HostNoPermitidoSesion'
 components:
@@ -1410,6 +1508,8 @@ components:
         - UNSUPPORTED_MEDIA_TYPE
         - AUTHENTICATION_REQUIRED
         - INVALID_CREDENTIALS
+        - FORBIDDEN
+        - EMAIL_ALREADY_EXISTS
         - HOST_NOT_ALLOWED
         - ORIGIN_NOT_ALLOWED
         - COOPERATIVE_UNAVAILABLE
@@ -1420,6 +1520,27 @@ components:
         - TOO_MANY_REQUESTS
         - SERVICE_BUSY
         - INTERNAL_ERROR
+    RolUsuario:
+      type: string
+      enum: [comprador, cooperativa, admin]
+    RegistroComprador:
+      type: object
+      additionalProperties: false
+      required: [nombre, apellido, correo, clave]
+      properties:
+        nombre:
+          $ref: '#/components/schemas/Texto'
+        apellido:
+          $ref: '#/components/schemas/Texto'
+        telefono:
+          type: string
+          minLength: 1
+          maxLength: 30
+          pattern: '^[^\u0000-\u001F\u007F-\u009F]*$'
+        correo:
+          $ref: '#/components/schemas/InicioSesion/properties/correo'
+        clave:
+          $ref: '#/components/schemas/InicioSesion/properties/clave'
     InicioSesion:
       type: object
       additionalProperties: false
@@ -1450,21 +1571,37 @@ components:
             usuario:
               type: object
               additionalProperties: false
-              required: [id, correo]
+              required: [id, correo, rol, nombre, apellido, telefono]
               properties:
                 id:
                   $ref: '#/components/schemas/UuidRespuesta'
                 correo:
                   type: string
-            cooperativa:
-              type: object
-              additionalProperties: false
-              required: [id, nombre]
-              properties:
-                id:
-                  $ref: '#/components/schemas/UuidRespuesta'
+                rol:
+                  $ref: '#/components/schemas/RolUsuario'
                 nombre:
-                  type: string
+                  oneOf:
+                    - type: string
+                    - type: 'null'
+                apellido:
+                  oneOf:
+                    - type: string
+                    - type: 'null'
+                telefono:
+                  oneOf:
+                    - type: string
+                    - type: 'null'
+            cooperativa:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [id, nombre]
+                  properties:
+                    id:
+                      $ref: '#/components/schemas/UuidRespuesta'
+                    nombre:
+                      type: string
+                - type: 'null'
     DetalleError:
       type: object
       additionalProperties: false
@@ -1971,6 +2108,37 @@ components:
           example:
             code: INTERNAL_ERROR
             message: Ocurrió un error inesperado.
+    Prohibido:
+      description: '`FORBIDDEN`: el rol autenticado no tiene permiso para operar sobre este recurso.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: FORBIDDEN
+          example:
+            code: FORBIDDEN
+            message: Esta operación requiere una cuenta de cooperativa.
+    CorreoYaRegistrado:
+      description: '`EMAIL_ALREADY_EXISTS`: el correo ya se encuentra registrado.'
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: EMAIL_ALREADY_EXISTS
+          example:
+            code: EMAIL_ALREADY_EXISTS
+            message: Ya existe una cuenta con ese correo.
   examples:
     SesionAltiplano:
       summary: Sesión del usuario de desarrollo de la Cooperativa Altiplano (datos del seed).
@@ -1979,9 +2147,25 @@ components:
           usuario:
             id: c0a8e1f2-0001-4000-8000-000000000001
             correo: altiplano@example.test
+            rol: cooperativa
+            nombre: null
+            apellido: null
+            telefono: null
           cooperativa:
             id: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
             nombre: Cooperativa Altiplano
+    SesionComprador:
+      summary: Sesión de un comprador recién registrado.
+      value:
+        data:
+          usuario:
+            id: d0a8e1f2-0001-4000-8000-000000000010
+            correo: ana@example.test
+            rol: comprador
+            nombre: Ana
+            apellido: Pérez
+            telefono: null
+          cooperativa: null
     PedidoPendiente:
       summary: Pedido recién creado con los datos del seed (total 5592 centavos).
       value:

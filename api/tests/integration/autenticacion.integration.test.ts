@@ -15,9 +15,10 @@ import { crearServicioClaves, type ResultadoVerificacion, type ServicioClaves } 
 import { crearLimitadorConcurrencia } from '../../src/shared/security/limitadorConcurrencia.js';
 import { crearLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
 import { generarTokenSesion, hashTokenSesion } from '../../src/shared/security/tokenSesion.js';
+import { BaseDePruebas } from '../support/testDatabase.js';
 import { crearLimitadoresDePrueba, OPCIONES_LIMITE_PREDETERMINADAS } from '../support/limitadores.js';
 import { cambiarNodeEnv } from '../support/nodeEnv.js';
-import { BaseDePruebas } from '../support/testDatabase.js';
+import { sesionDeRol } from '../support/sesionPostgres.js';
 
 /*
  * Integración de la autenticación con PostgreSQL real (feria_andina_test): reservas de intentos,
@@ -184,6 +185,7 @@ function crearAplicacion(opciones: { servicioClaves?: ServicioClaves; now?: () =
       ? limitadores
       : {
         sesion: crearLimitadorPeticiones({ ...OPCIONES_LIMITE_PREDETERMINADAS, maximo: opciones.maximoSesion }),
+        registro: limitadores.registro,
         pedidos: limitadores.pedidos,
       },
     authRepository: createAuthPostgresRepository(base.pool),
@@ -748,5 +750,59 @@ describe('Sesiones', () => {
 
     assert.equal((await request(app).get(RUTA).set('Cookie', conCookie(token))).status, 401);
     assert.equal(await contarSesiones(), 0);
+  });
+});
+
+describe('Registro público y roles en PostgreSQL', () => {
+  test('POST /api/auth/registro crea un comprador con perfil y sesión, permite login y rechaza duplicado', async () => {
+    const app = crearAplicacion();
+    const res = await request(app).post('/api/auth/registro').set('Content-Type', 'application/json').send({
+      nombre: 'Ana',
+      apellido: 'Pérez',
+      telefono: '+54 9 11 5555-1234',
+      correo: 'Comprador@Example.test',
+      clave: CLAVE,
+    });
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.data.usuario.correo, 'comprador@example.test');
+    assert.equal(res.body.data.usuario.rol, 'comprador');
+    assert.equal(res.body.data.usuario.nombre, 'Ana');
+    assert.equal(res.body.data.usuario.apellido, 'Pérez');
+    assert.equal(res.body.data.usuario.telefono, '+54 9 11 5555-1234');
+    assert.equal(res.body.data.cooperativa, null);
+
+    const cookie = conCookie(tokenDe(res));
+    const sesion = await request(app).get(RUTA).set('Cookie', cookie).expect(200);
+    assert.equal(sesion.body.data.usuario.rol, 'comprador');
+
+    await request(app).get('/api/cooperativa/productos').set('Cookie', cookie).expect(403);
+    await request(app).get('/api/pedidos').set('Cookie', cookie).expect(403);
+
+    const duplicado = await request(app).post('/api/auth/registro').set('Content-Type', 'application/json').send({
+      nombre: 'Ana', apellido: 'Pérez', correo: 'comprador@example.test', clave: CLAVE,
+    });
+    assert.equal(duplicado.status, 409);
+    assert.equal(duplicado.body.code, 'EMAIL_ALREADY_EXISTS');
+
+    const login = await iniciarSesion(app, 'comprador@example.test', CLAVE).expect(201);
+    assert.equal(login.body.data.usuario.rol, 'comprador');
+    assert.equal(login.body.data.cooperativa, null);
+  });
+
+  test('un usuario admin inicia sesión con cooperativa null y recibe 403 en rutas de cooperativa', async () => {
+    await base.pool.query(
+      `INSERT INTO usuarios (id, rol, cooperativa_id, correo, clave_hash, creado_en, actualizado_en)
+       VALUES ($1, 'admin', NULL, 'admin@example.test', $2, $3, $3)`,
+      [U2, hashDeClave, T0],
+    );
+    const app = crearAplicacion();
+    const login = await iniciarSesion(app, 'admin@example.test', CLAVE).expect(201);
+    assert.equal(login.body.data.usuario.rol, 'admin');
+    assert.equal(login.body.data.cooperativa, null);
+
+    const cookieAdmin = await sesionDeRol(base, 'admin', T0);
+    await request(app).get('/api/cooperativa/productos').set('Cookie', cookieAdmin).expect(403);
+    await request(app).get('/api/pedidos').set('Cookie', cookieAdmin).expect(403);
   });
 });

@@ -108,7 +108,7 @@ function assertRechazoPorOrigen(status: number, texto: string, escenario: Escena
 }
 
 function crearPedido(app: Escenario['app']) {
-  return request(app).post('/api/pedidos').set('Content-Type', 'application/json');
+  return request(app).post('/api/pedidos').set('Cookie', cookiePrueba).set('Content-Type', 'application/json');
 }
 
 // --- Peticiones por TCP, para encabezados repetidos, vacíos o métodos no estándar ---

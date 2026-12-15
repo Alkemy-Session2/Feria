@@ -66,6 +66,7 @@ test('las rutas privadas exigen sesión antes de validar entradas o consultar el
   });
   const cliente = request(app);
   for (const peticion of [
+    cliente.post('/api/pedidos'),
     cliente.get('/api/pedidos?estado=otro'), cliente.get('/api/pedidos/invalido'),
     cliente.patch('/api/pedidos/invalido/estado'), cliente.get('/api/cooperativa/productos'),
     cliente.post('/api/cooperativa/productos'), cliente.patch('/api/cooperativa/productos/invalido'),

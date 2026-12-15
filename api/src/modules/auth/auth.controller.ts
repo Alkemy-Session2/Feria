@@ -3,15 +3,18 @@ import { leerTokenDeSesion } from '../../shared/security/cookieSesion.js';
 import { hashTokenSesion } from '../../shared/security/tokenSesion.js';
 import { cookieDeSesion, cookieVencida, nombreCookieSesion } from './auth.cookie.js';
 import { sesionARespuesta } from './auth.model.js';
-import { validarInicioSesion } from './auth.schemas.js';
+import { validarInicioSesion, validarRegistro } from './auth.schemas.js';
 import type { AuthService } from './auth.service.js';
 import { obtenerSesion } from './sesion.middleware.js';
 
 /** Recurso de la sesión (D-12). */
 export const RUTA_SESION = '/api/auth/sesion';
+/** Recurso de registro de compradores. */
+export const RUTA_REGISTRO = '/api/auth/registro';
 
 export interface AuthController {
   iniciar(req: Request, res: Response): Promise<void>;
+  registrar(req: Request, res: Response): Promise<void>;
   consultar(req: Request, res: Response): void;
   cerrar(req: Request, res: Response): Promise<void>;
 }
@@ -26,6 +29,17 @@ export function createAuthController(service: AuthService, sesionCookieSegura: b
       // dentro de la misma transacción y sin una consulta aparte.
       const tokenAnterior = leerTokenDeSesion(req.headers.cookie, nombre);
       const { token, respuesta } = await service.iniciarSesion(
+        dto,
+        tokenAnterior === undefined ? undefined : hashTokenSesion(tokenAnterior),
+      );
+
+      res.status(201).append('Set-Cookie', cookieDeSesion(token, sesionCookieSegura)).json({ data: respuesta });
+    },
+
+    async registrar(req, res) {
+      const dto = validarRegistro(req.body);
+      const tokenAnterior = leerTokenDeSesion(req.headers.cookie, nombre);
+      const { token, respuesta } = await service.registrarComprador(
         dto,
         tokenAnterior === undefined ? undefined : hashTokenSesion(tokenAnterior),
       );
