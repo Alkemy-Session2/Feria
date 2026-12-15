@@ -44,6 +44,7 @@ function crearAplicacion() {
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: crearLimitadoresDePrueba(),
     ...dependenciasAuthSinUso(),
+    servicioImagenes: { subirImagenCooperativa: async () => 'https://res.cloudinary.com/feria-test/image/upload/v1/demo.webp' },
     authRepository: createAuthPostgresRepository(base.pool),
   });
 }
@@ -86,20 +87,56 @@ describe('GET /api/productos con PostgreSQL', () => {
     assert.equal(respuesta.status, 200);
     assert.deepEqual(respuesta.body, {
       data: [
-        { id: ARROZ, cooperativaId: C1, nombre: 'arroz', precioCentavos: 100, descuentoPb: 1000, moneda: 'ARS', disponible: true },
-        { id: BATATA, cooperativaId: C1, nombre: 'batata', precioCentavos: 200, descuentoPb: 500, moneda: 'ARS', disponible: false },
-        { id: CEBOLLA, cooperativaId: C2, nombre: 'cebolla', precioCentavos: 300, descuentoPb: 0, moneda: 'ARS', disponible: true },
-        { id: DURAZNO, cooperativaId: C2, nombre: 'durazno', precioCentavos: 400, descuentoPb: 0, moneda: 'ARS', disponible: true },
+        { id: ARROZ, cooperativaId: C1, nombre: 'arroz', descripcion: null, rubro: 'otros', unidad: 'unidad', imagenUrl: null, precioCentavos: 100, descuentoPb: 1000, moneda: 'ARS', disponible: true },
+        { id: BATATA, cooperativaId: C1, nombre: 'batata', descripcion: null, rubro: 'otros', unidad: 'unidad', imagenUrl: null, precioCentavos: 200, descuentoPb: 500, moneda: 'ARS', disponible: false },
+        { id: CEBOLLA, cooperativaId: C2, nombre: 'cebolla', descripcion: null, rubro: 'otros', unidad: 'unidad', imagenUrl: null, precioCentavos: 300, descuentoPb: 0, moneda: 'ARS', disponible: true },
+        { id: DURAZNO, cooperativaId: C2, nombre: 'durazno', descripcion: null, rubro: 'otros', unidad: 'unidad', imagenUrl: null, precioCentavos: 400, descuentoPb: 0, moneda: 'ARS', disponible: true },
       ],
       paginacion: { limite: 20, desplazamiento: 0, siguienteDesplazamiento: null },
     });
   });
 
-  test('filtra por cooperativa, también con el UUID en mayúsculas', async () => {
-    const respuesta = await listar(`?cooperativaId=${C2.toUpperCase()}`);
+  test('filtra por cooperativa, también con el UUID en mayúsculas, y por rubro', async () => {
+    const porCoop = await listar(`?cooperativaId=${C2.toUpperCase()}`);
 
-    assert.equal(respuesta.status, 200);
-    assert.deepEqual(idsDe(respuesta), [CEBOLLA, DURAZNO]);
+    assert.equal(porCoop.status, 200);
+    assert.deepEqual(idsDe(porCoop), [CEBOLLA, DURAZNO]);
+
+    await base.pool.query('UPDATE productos SET rubro = $2 WHERE id = $1', [ARROZ, 'alimentos']);
+    const porRubro = await listar('?rubro=alimentos');
+    assert.equal(porRubro.status, 200);
+    assert.deepEqual(idsDe(porRubro), [ARROZ]);
+  });
+
+  test('GET /api/productos/:id devuelve el detalle con cooperativa y oculta inactivos', async () => {
+    const urlLogo = 'https://res.cloudinary.com/demo/image/upload/v1/logo.webp';
+    const urlImg = 'https://res.cloudinary.com/demo/image/upload/v1/arroz.webp';
+    await base.pool.query('UPDATE cooperativas SET logo_url = $2 WHERE id = $1', [C1, urlLogo]);
+    await base.pool.query(
+      'UPDATE productos SET descripcion = $2, rubro = $3, unidad = $4, imagen_url = $5 WHERE id = $1',
+      [ARROZ, 'Arroz integral andino', 'alimentos', '1 kg', urlImg],
+    );
+
+    const ok = await request(crearAplicacion()).get(`/api/productos/${ARROZ.toUpperCase()}`).expect(200);
+    assert.deepEqual(ok.body, {
+      data: {
+        id: ARROZ,
+        cooperativaId: C1,
+        nombre: 'arroz',
+        descripcion: 'Arroz integral andino',
+        rubro: 'alimentos',
+        unidad: '1 kg',
+        imagenUrl: urlImg,
+        precioCentavos: 100,
+        descuentoPb: 1000,
+        moneda: 'ARS',
+        disponible: true,
+        cooperativa: { id: C1, nombre: 'cooperativa uno', logoUrl: urlLogo },
+      },
+    });
+    assert.equal('stock' in ok.body.data, false);
+    await request(crearAplicacion()).get(`/api/productos/${INACTIVO}`).expect(404);
+    await request(crearAplicacion()).get(`/api/productos/${DE_INACTIVA}`).expect(404);
   });
 
   test('recorre el catálogo por páginas hasta que no hay siguiente', async () => {
@@ -135,17 +172,40 @@ describe('Productos propios', () => {
     const alta = { nombre: 'cebolla', stock: 3, precioCentavos: 200 };
     const crear = () => request(app).post(PROPIOS).set('Cookie', cookie).send(alta);
     const { body: { data } } = await crear().expect(201);
-    assert.deepEqual(data, { ...alta, id: data.id, descuentoPb: 0, activo: true, version: 1 });
+    assert.deepEqual(data, {
+      ...alta,
+      id: data.id,
+      descripcion: null,
+      rubro: 'otros',
+      unidad: 'unidad',
+      imagenUrl: null,
+      descuentoPb: 0,
+      activo: true,
+      version: 1,
+    });
     assert.equal((await crear().expect(409)).body.code, 'PRODUCT_NAME_CONFLICT');
     const editar = (id: string, cambios: object) => request(app).patch(`${PROPIOS}/${id}`).set('Cookie', cookie).send(cambios);
     assert.equal((await editar(CEBOLLA, { version: 1, stock: 0 }).expect(404)).body.code, 'PRODUCT_NOT_FOUND');
     assert.equal(await base.stockDe(CEBOLLA), 1);
     await editar(data.id, { version: 1, nombre: 'arroz' }).expect(409);
-    const cambios = { activo: false, nombre: 'verdeo', stock: 0, precioCentavos: 99, descuentoPb: 500 };
+    const cambios = {
+      activo: false,
+      nombre: 'verdeo',
+      descripcion: 'Atado fresco',
+      rubro: 'alimentos',
+      unidad: 'Atado 300 g',
+      imagenUrl: 'https://res.cloudinary.com/feria-test/image/upload/v1/verdeo.webp',
+      stock: 0,
+      precioCentavos: 99,
+      descuentoPb: 500,
+    };
     const baja = await editar(data.id, { version: 1, ...cambios }).expect(200);
     assert.deepEqual(baja.body.data, { id: data.id, ...cambios, version: 2 });
     assert.ok(!idsDe(await listar()).includes(data.id));
-    await editar(data.id, { version: 2, activo: true }).expect(200);
+    const limpio = await editar(data.id, { version: 2, activo: true, descripcion: null, imagenUrl: null }).expect(200);
+    assert.equal(limpio.body.data.descripcion, null);
+    assert.equal(limpio.body.data.imagenUrl, null);
+    assert.equal(limpio.body.data.nombre, 'verdeo');
     assert.ok(idsDe(await listar()).includes(data.id));
   });
 
@@ -169,15 +229,22 @@ describe('Productos propios', () => {
   });
 });
 
-test('GET /api/cooperativas publica solo ID y nombre de las activas, incluso sin productos', async () => {
+test('GET /api/cooperativas publica solo ID, nombre y logoUrl de las activas, incluso sin productos', async () => {
   const app = crearAplicacion();
+  const cookie = await sesionDe(base, C1, AHORA);
+  const logo = 'https://res.cloudinary.com/feria-test/image/upload/v1/demo.webp';
+  await request(app).patch('/api/cooperativa/logo').set('Cookie', cookie).send({ logoUrl: logo }).expect(200);
+
   const respuesta = await request(app).get('/api/cooperativas').expect(200);
   assert.deepEqual(respuesta.body.data, [
-    { id: C2, nombre: 'cooperativa dos' },
-    { id: C_SIN_PRODUCTOS, nombre: 'cooperativa sin productos' },
-    { id: C1, nombre: 'cooperativa uno' },
+    { id: C2, nombre: 'cooperativa dos', logoUrl: null },
+    { id: C_SIN_PRODUCTOS, nombre: 'cooperativa sin productos', logoUrl: null },
+    { id: C1, nombre: 'cooperativa uno', logoUrl: logo },
   ]);
   await request(app).get('/api/cooperativas?activa=false').expect(400);
+
+  const sesion = await request(app).get('/api/auth/sesion').set('Cookie', cookie).expect(200);
+  assert.deepEqual(sesion.body.data.cooperativa, { id: C1, nombre: 'cooperativa uno', logoUrl: logo });
 });
 
 test('la venta invalida una edición anterior y conserva el snapshot pese a una baja posterior', async () => {

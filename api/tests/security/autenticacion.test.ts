@@ -90,6 +90,7 @@ function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
         activo: true,
         cooperativaId: null,
         cooperativaNombre: null,
+        cooperativaLogoUrl: null,
       });
 
       if (datos.tokenHashAnterior !== undefined) {
@@ -122,6 +123,7 @@ function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
         telefono: encontrado.telefono,
         cooperativaId: encontrado.cooperativaId,
         cooperativaNombre: encontrado.cooperativaNombre,
+        cooperativaLogoUrl: encontrado.cooperativaLogoUrl,
       };
     },
     async eliminarSesion(sesionId) {
@@ -148,10 +150,13 @@ const sinPersistencia = (): never => {
 const pedidosRepository: PedidosRepository = { crear: sinPersistencia, listar: sinPersistencia, buscarPorId: sinPersistencia, actualizarEstado: sinPersistencia, cancelar: sinPersistencia };
 const productosRepository: ProductosRepository = {
   listarCooperativas: sinPersistencia,
+  verificarCooperativaActiva: sinPersistencia,
+  actualizarLogo: sinPersistencia,
   listarPropios: sinPersistencia,
   crear: sinPersistencia,
   editar: sinPersistencia,
   listarCatalogo: sinPersistencia,
+  buscarCatalogoPorId: sinPersistencia,
 };
 
 interface OpcionesEscenario {
@@ -173,6 +178,7 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
     activo: true,
     cooperativaId: '30000000-0000-4000-8000-000000000001',
     cooperativaNombre: 'Cooperativa Uno',
+    cooperativaLogoUrl: null,
   };
   const memoria = crearRepositorioEnMemoria(usuario);
   const limitadores = crearLimitadoresDePrueba();
@@ -185,9 +191,15 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
     origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
     limitadores: opciones.limiteSesion === undefined
       ? limitadores
-      : { sesion: crearLimitadoresDePrueba(opciones.limiteSesion).pedidos, registro: limitadores.registro, pedidos: limitadores.pedidos },
+      : {
+        sesion: crearLimitadoresDePrueba(opciones.limiteSesion).pedidos,
+        registro: limitadores.registro,
+        pedidos: limitadores.pedidos,
+        imagenes: limitadores.imagenes,
+      },
     authRepository: memoria.repositorio,
     servicioClaves: opciones.servicioClaves ?? claves,
+    servicioImagenes: { subirImagenCooperativa: sinPersistencia },
     sesionCookieSegura: opciones.sesionCookieSegura ?? true,
   });
 

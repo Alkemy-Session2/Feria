@@ -28,5 +28,6 @@ export const errorStatus: Readonly<Record<ErrorCode, number>> = {
   AMOUNT_OUT_OF_RANGE: 422,
   TOO_MANY_REQUESTS: 429,
   SERVICE_BUSY: 503,
+  IMAGE_STORAGE_UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,
 };

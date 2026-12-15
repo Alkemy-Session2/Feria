@@ -3,6 +3,7 @@ import type { AdminRepository } from '../../src/modules/admin/admin.repository.j
 import type { RolUsuario } from '../../src/modules/auth/auth.model.js';
 import type { AuthRepository } from '../../src/modules/auth/auth.repository.js';
 import type { ServicioClaves } from '../../src/shared/security/claves.js';
+import type { ServicioImagenes } from '../../src/infrastructure/cloudinary/cloudinary.service.js';
 
 const sinUso = (): never => {
   throw new Error('La prueba no usa la autenticación.');
@@ -16,6 +17,7 @@ export function dependenciasAuthSinUso(): {
   readonly adminRepository: AdminRepository;
   readonly authRepository: AuthRepository;
   readonly servicioClaves: ServicioClaves;
+  readonly servicioImagenes: ServicioImagenes;
   readonly sesionCookieSegura: boolean;
 } {
   return {
@@ -35,6 +37,7 @@ export function dependenciasAuthSinUso(): {
       eliminarSesion: sinUso,
     },
     servicioClaves: { hashear: sinUso, verificar: sinUso, verificarSinUsuario: sinUso },
+    servicioImagenes: { subirImagenCooperativa: sinUso },
     sesionCookieSegura: true,
   };
 }
@@ -55,6 +58,7 @@ export function conSesionDeRol(rol: RolUsuario, cooperativaId: string | null = n
       rol,
       cooperativaId,
       cooperativaNombre: cooperativaId === null ? null : 'Prueba',
+      cooperativaLogoUrl: null,
       sesionId: 'sesion',
       usuarioId: 'usuario',
       correo: 'a@example.test',

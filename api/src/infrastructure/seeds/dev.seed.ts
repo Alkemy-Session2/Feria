@@ -17,13 +17,37 @@ const COOPERATIVAS = [
 
 const PRODUCTOS = [
   // Cooperativa Altiplano.
-  { id: '0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34', cooperativaId: COOPERATIVAS[0].id, nombre: 'Quinua real 1 kg', precioCentavos: 1999, descuentoPb: 1500, stock: 50, activo: true },
-  { id: '9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45', cooperativaId: COOPERATIVAS[0].id, nombre: 'Miel de altura 500 g', precioCentavos: 550, descuentoPb: 1000, stock: 20, activo: true },
-  { id: 'a1b2c3d4-0001-4000-8000-000000000001', cooperativaId: COOPERATIVAS[0].id, nombre: 'Harina de maca 250 g', precioCentavos: 1200, descuentoPb: 0, stock: 0, activo: true },
-  { id: 'a1b2c3d4-0002-4000-8000-000000000002', cooperativaId: COOPERATIVAS[0].id, nombre: 'Chuño 1 kg', precioCentavos: 800, descuentoPb: 0, stock: 10, activo: false },
+  {
+    id: '0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34', cooperativaId: COOPERATIVAS[0].id, nombre: 'Quinua real 1 kg',
+    rubro: 'alimentos', unidad: '1 kg', descripcion: 'Quinua real andina seleccionada, lista para lavar y cocinar.',
+    precioCentavos: 1999, descuentoPb: 1500, stock: 50, activo: true,
+  },
+  {
+    id: '9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45', cooperativaId: COOPERATIVAS[0].id, nombre: 'Miel de altura 500 g',
+    rubro: 'alimentos', unidad: '500 g', descripcion: 'Miel multifloral cosechada en colmenas de altura sin aditivos.',
+    precioCentavos: 550, descuentoPb: 1000, stock: 20, activo: true,
+  },
+  {
+    id: 'a1b2c3d4-0001-4000-8000-000000000001', cooperativaId: COOPERATIVAS[0].id, nombre: 'Harina de maca 250 g',
+    rubro: 'alimentos', unidad: '250 g', descripcion: 'Raíz de maca deshidratada y molida finamente para licuados y repostería.',
+    precioCentavos: 1200, descuentoPb: 0, stock: 0, activo: true,
+  },
+  {
+    id: 'a1b2c3d4-0002-4000-8000-000000000002', cooperativaId: COOPERATIVAS[0].id, nombre: 'Chuño 1 kg',
+    rubro: 'alimentos', unidad: '1 kg', descripcion: 'Papa deshidratada tradicional de altura en bolsa de un kilo.',
+    precioCentavos: 800, descuentoPb: 0, stock: 10, activo: false,
+  },
   // Cooperativa Valle Verde.
-  { id: 'b2c3d4e5-0001-4000-8000-000000000001', cooperativaId: COOPERATIVAS[1].id, nombre: 'Café de altura 500 g', precioCentavos: 2500, descuentoPb: 0, stock: 30, activo: true },
-  { id: 'b2c3d4e5-0002-4000-8000-000000000002', cooperativaId: COOPERATIVAS[1].id, nombre: 'Tejido de alpaca', precioCentavos: 15000, descuentoPb: 500, stock: 5, activo: true },
+  {
+    id: 'b2c3d4e5-0001-4000-8000-000000000001', cooperativaId: COOPERATIVAS[1].id, nombre: 'Café de altura 500 g',
+    rubro: 'bebidas', unidad: '500 g', descripcion: 'Granos de café arábigo tostado de altura, molido medio.',
+    precioCentavos: 2500, descuentoPb: 0, stock: 30, activo: true,
+  },
+  {
+    id: 'b2c3d4e5-0002-4000-8000-000000000002', cooperativaId: COOPERATIVAS[1].id, nombre: 'Tejido de alpaca',
+    rubro: 'textiles', unidad: 'Unidad', descripcion: 'Prenda tejida artesanalmente con fibra natural de alpaca.',
+    precioCentavos: 15000, descuentoPb: 500, stock: 5, activo: true,
+  },
 ];
 
 async function aplicarSeed(cliente: pg.PoolClient): Promise<void> {
@@ -36,11 +60,11 @@ async function aplicarSeed(cliente: pg.PoolClient): Promise<void> {
 
   for (const producto of PRODUCTOS) {
     await cliente.query(
-      `INSERT INTO productos (id, cooperativa_id, nombre, precio_centavos, descuento_pb, stock, activo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO productos (id, cooperativa_id, nombre, rubro, unidad, descripcion, precio_centavos, descuento_pb, stock, activo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (id) DO NOTHING`,
-      [producto.id, producto.cooperativaId, producto.nombre, producto.precioCentavos, producto.descuentoPb,
-        producto.stock, producto.activo],
+      [producto.id, producto.cooperativaId, producto.nombre, producto.rubro, producto.unidad, producto.descripcion,
+        producto.precioCentavos, producto.descuentoPb, producto.stock, producto.activo],
     );
   }
 }

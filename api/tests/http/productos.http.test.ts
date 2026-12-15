@@ -19,6 +19,10 @@ const QUINUA: ProductoCatalogo = {
   id: '0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34',
   cooperativaId: COOPERATIVA_ID,
   nombre: 'Quinua real 1 kg',
+  descripcion: null,
+  rubro: 'alimentos',
+  unidad: '1 kg',
+  imagenUrl: null,
   precioCentavos: 1999,
   descuentoPb: 1500,
   disponible: true,
@@ -28,6 +32,10 @@ const MACA: ProductoCatalogo = {
   id: 'a1b2c3d4-0001-4000-8000-000000000001',
   cooperativaId: COOPERATIVA_ID,
   nombre: 'Harina de maca 250 g',
+  descripcion: null,
+  rubro: 'alimentos',
+  unidad: '250 g',
+  imagenUrl: null,
   precioCentavos: 1200,
   descuentoPb: 0,
   disponible: false,
@@ -45,8 +53,15 @@ const pedidosRepository: PedidosRepository = {
   cancelar: sinPersistencia,
 };
 
-function crearEscenario(listarCatalogo: ProductosRepository['listarCatalogo'] = async () => [MACA, QUINUA]) {
-  const repositorio = { ...gestionSinUso, listarCatalogo: mock.fn<ProductosRepository['listarCatalogo']>(listarCatalogo) };
+function crearEscenario(
+  listarCatalogo: ProductosRepository['listarCatalogo'] = async () => [MACA, QUINUA],
+  buscarCatalogoPorId: ProductosRepository['buscarCatalogoPorId'] = async () => undefined,
+) {
+  const repositorio = {
+    ...gestionSinUso,
+    listarCatalogo: mock.fn<ProductosRepository['listarCatalogo']>(listarCatalogo),
+    buscarCatalogoPorId: mock.fn<ProductosRepository['buscarCatalogoPorId']>(buscarCatalogoPorId),
+  };
   const app = createApp({
     pedidosRepository,
     productosRepository: repositorio,
@@ -77,7 +92,7 @@ describe('GET /api/productos', () => {
 
     const respuesta = await request(app)
       .get('/api/productos')
-      .query(`cooperativaId=${COOPERATIVA_ID.toUpperCase()}&limite=1&desplazamiento=4`);
+      .query(`cooperativaId=${COOPERATIVA_ID.toUpperCase()}&rubro=alimentos&limite=1&desplazamiento=4`);
 
     assert.equal(respuesta.status, 200);
     assert.deepEqual(respuesta.body, {
@@ -85,7 +100,7 @@ describe('GET /api/productos', () => {
       paginacion: { limite: 1, desplazamiento: 4, siguienteDesplazamiento: 5 },
     });
     assert.deepEqual(repositorio.listarCatalogo.mock.calls[0]?.arguments, [
-      { cooperativaId: COOPERATIVA_ID, limite: 2, desplazamiento: 4 },
+      { cooperativaId: COOPERATIVA_ID, rubro: 'alimentos', limite: 2, desplazamiento: 4 },
     ]);
   });
 
@@ -116,5 +131,43 @@ describe('GET /api/productos', () => {
     assert.deepEqual(registro.mock.calls.map((llamada) => llamada.arguments), [
       [{ code: 'INTERNAL_ERROR', method: 'GET', route: '/api/productos' }],
     ]);
+  });
+});
+
+describe('GET /api/productos/:id', () => {
+  test('devuelve el detalle público con cooperativa y sin exponer stock ni activo', async () => {
+    const detalle = {
+      ...QUINUA,
+      stock: 50,
+      activo: true,
+      cooperativa: { id: COOPERATIVA_ID, nombre: 'Altiplano', logoUrl: null },
+    };
+    const { app } = crearEscenario(undefined, async (id) => (id === QUINUA.id ? detalle : undefined));
+
+    const respuesta = await request(app).get(`/api/productos/${QUINUA.id.toUpperCase()}`);
+
+    assert.equal(respuesta.status, 200);
+    assert.deepEqual(respuesta.body, {
+      data: {
+        ...QUINUA,
+        moneda: 'ARS',
+        cooperativa: { id: COOPERATIVA_ID, nombre: 'Altiplano', logoUrl: null },
+      },
+    });
+    assert.equal('stock' in respuesta.body.data, false);
+    assert.equal('activo' in respuesta.body.data, false);
+  });
+
+  test('responde 400 para UUID inválido y 404 cuando el producto no existe o está inactivo', async () => {
+    const { app, repositorio } = crearEscenario();
+
+    const invalido = await request(app).get('/api/productos/no-es-uuid');
+    assert.equal(invalido.status, 400);
+    assert.equal(invalido.body.code, 'VALIDATION_ERROR');
+    assert.equal(repositorio.buscarCatalogoPorId.mock.callCount(), 0);
+
+    const ausente = await request(app).get(`/api/productos/${QUINUA.id}`);
+    assert.equal(ausente.status, 404);
+    assert.equal(ausente.body.code, 'PRODUCT_NOT_FOUND');
   });
 });

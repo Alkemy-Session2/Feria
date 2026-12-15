@@ -113,9 +113,10 @@ La API lee las variables del entorno o de `api/.env`, si existe. `api/.env` est�
 | `PORT` | No (predeterminado `3000`) | Puerto de la API, de 1 a 65535. |
 | `DATABASE_URL` | Para `dev`, `start` y `db:*` | Base de desarrollo, `postgres://USUARIO:CLAVE@HOST:PUERTO/BASE`. |
 | `ORIGENES_PERMITIDOS` | No (predeterminado `http://localhost:5173,http://127.0.0.1:5173`) | Orígenes aceptados en `Origin` para los métodos que modifican (protección contra CSRF). Lista separada por comas, sin espacios, de orígenes `http` o `https` exactos. |
-| `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_SESION_MAXIMO`, `LIMITE_REGISTRO_MAXIMO` | No (predeterminado `20`) | Peticiones permitidas por dirección de la conexión en cada ventana, de 1 a 100. |
-| `LIMITE_PEDIDOS_VENTANA_MINUTOS`, `LIMITE_SESION_VENTANA_MINUTOS`, `LIMITE_REGISTRO_VENTANA_MINUTOS` | No (predeterminado `15`) | Duración de la ventana en minutos, de 1 a 60. |
-| `LIMITE_PEDIDOS_CAPACIDAD`, `LIMITE_SESION_CAPACIDAD`, `LIMITE_REGISTRO_CAPACIDAD` | No (predeterminado `10000`) | Direcciones que cada limitador guarda como máximo, de 1 a 10 000. |
+| `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_SESION_MAXIMO`, `LIMITE_REGISTRO_MAXIMO`, `LIMITE_IMAGENES_MAXIMO` | No (predeterminado `20`) | Peticiones permitidas por dirección de la conexión en cada ventana, de 1 a 100. |
+| `LIMITE_PEDIDOS_VENTANA_MINUTOS`, `LIMITE_SESION_VENTANA_MINUTOS`, `LIMITE_REGISTRO_VENTANA_MINUTOS`, `LIMITE_IMAGENES_VENTANA_MINUTOS` | No (predeterminado `15`) | Duración de la ventana en minutos, de 1 a 60. |
+| `LIMITE_PEDIDOS_CAPACIDAD`, `LIMITE_SESION_CAPACIDAD`, `LIMITE_REGISTRO_CAPACIDAD`, `LIMITE_IMAGENES_CAPACIDAD` | No (predeterminado `10000`) | Direcciones que cada limitador guarda como máximo, de 1 a 10 000. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Para subir imágenes vía `/api/cooperativa/imagenes` | Credenciales de Cloudinary en `api/.env` (o todas ausentes para iniciar con subida deshabilitada `503`). |
 | `SESION_COOKIE_SEGURA` | No (predeterminado `true`) | `Secure` en la cookie de sesión (D-04). Solo `true` o `false`; `false` (cookie `feria_sesion` sin `Secure`, para HTTP local) solo con `NODE_ENV=development`. |
 | `NODE_ENV` | No | Solo influye en `SESION_COOKIE_SEGURA=false`, que exige exactamente `development`. |
 | `SEED_USUARIOS_CLAVE` | No | Contraseña de los usuarios de desarrollo que crea `db:seed`, de 12 a 128 caracteres. Sin la variable no se crean usuarios. Definirla solo en `api/.env`. |
@@ -193,11 +194,14 @@ Los ejemplos de cuerpos, parámetros, errores y respuestas para integrar la web 
 
 | Método y ruta | Uso | Éxito |
 | --- | --- | --- |
-| `GET /api/cooperativas` | Cooperativas activas, por nombre e ID | `200` |
-| `GET /api/productos` | Catálogo público por cooperativa, con paginación y disponibilidad | `200` |
+| `GET /api/cooperativas` | Cooperativas activas con `logoUrl`, por nombre e ID | `200` |
+| `GET /api/productos` | Catálogo público por cooperativa y rubro, con paginación y disponibilidad | `200` |
+| `GET /api/productos/{id}` | Ficha pública de un producto activo con datos de su cooperativa | `200` |
 | `GET /api/cooperativa/productos` | Inventario privado, incluidos productos inactivos y agotados | `200` |
 | `POST /api/cooperativa/productos` | Alta en la cooperativa de la sesión | `201` |
 | `PATCH /api/cooperativa/productos/{id}` | Edición con versión, incluida la baja lógica | `200` |
+| `PATCH /api/cooperativa/logo` | Actualiza o borra el logo propio de la cooperativa (URL Cloudinary) | `200` |
+| `POST /api/cooperativa/imagenes` | Sube una imagen JPEG/PNG/WebP (≤ 2 MB) a Cloudinary para la cooperativa | `201` |
 | `POST /api/pedidos` | Crea un pedido pendiente (requiere sesión) y descuenta el stock | `201`, con `Location` |
 | `GET /api/pedidos` | Resúmenes privados por estado, sin líneas ni comprador | `200` |
 | `GET /api/pedidos/{id}` | Detalle propio con líneas históricas y comprador | `200` |

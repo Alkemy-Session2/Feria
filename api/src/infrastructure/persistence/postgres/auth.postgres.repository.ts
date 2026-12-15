@@ -53,7 +53,8 @@ const SQL_DEVOLVER = `
 
 const SQL_SESION = `
   SELECT s.id AS sesion_id, s.expira_en, u.id AS usuario_id, u.rol, u.correo, u.nombre, u.apellido,
-         u.telefono, u.activo, c.id AS cooperativa_id, c.nombre AS cooperativa_nombre
+         u.telefono, u.activo, c.id AS cooperativa_id, c.nombre AS cooperativa_nombre,
+         c.logo_url AS cooperativa_logo_url
   FROM sesiones s
   JOIN usuarios u ON u.id = s.usuario_id
   LEFT JOIN cooperativas c ON c.id = u.cooperativa_id
@@ -71,6 +72,7 @@ interface FilaSesion {
   readonly activo: boolean;
   readonly cooperativa_id: string | null;
   readonly cooperativa_nombre: string | null;
+  readonly cooperativa_logo_url: string | null;
 }
 
 /** Repositorio de autenticación sobre PostgreSQL, con SQL parametrizado. */
@@ -92,9 +94,10 @@ export function createAuthPostgresRepository(pool: pg.Pool): AuthRepository {
         activo: boolean;
         cooperativa_id: string | null;
         cooperativa_nombre: string | null;
+        cooperativa_logo_url: string | null;
       }>(
         `SELECT u.id, u.rol, u.correo, u.nombre, u.apellido, u.telefono, u.clave_hash, u.activo,
-                c.id AS cooperativa_id, c.nombre AS cooperativa_nombre
+                c.id AS cooperativa_id, c.nombre AS cooperativa_nombre, c.logo_url AS cooperativa_logo_url
          FROM usuarios u LEFT JOIN cooperativas c ON c.id = u.cooperativa_id
          WHERE u.correo = $1`,
         [correo],
@@ -116,6 +119,7 @@ export function createAuthPostgresRepository(pool: pg.Pool): AuthRepository {
         activo: fila.activo,
         cooperativaId: fila.cooperativa_id,
         cooperativaNombre: fila.cooperativa_nombre,
+        cooperativaLogoUrl: fila.cooperativa_logo_url,
       };
       return usuario;
     },
@@ -262,6 +266,7 @@ export function createAuthPostgresRepository(pool: pg.Pool): AuthRepository {
         telefono: fila.telefono,
         cooperativaId: fila.cooperativa_id,
         cooperativaNombre: fila.cooperativa_nombre,
+        cooperativaLogoUrl: fila.cooperativa_logo_url,
       };
     },
 

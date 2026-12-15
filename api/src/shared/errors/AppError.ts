@@ -30,6 +30,7 @@ export type ErrorCode =
   | 'AMOUNT_OUT_OF_RANGE'
   | 'TOO_MANY_REQUESTS'
   | 'SERVICE_BUSY'
+  | 'IMAGE_STORAGE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
 /** Detalle de un error de validación. Nunca contiene el valor recibido. */
@@ -66,6 +67,7 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   AMOUNT_OUT_OF_RANGE: 'El total del pedido supera el máximo admitido.',
   TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Probá de nuevo más tarde.',
   SERVICE_BUSY: 'El servicio está ocupado. Probá de nuevo en unos segundos.',
+  IMAGE_STORAGE_UNAVAILABLE: 'El servicio de almacenamiento de imágenes no está disponible.',
   INTERNAL_ERROR: 'Ocurrió un error inesperado.',
 };
 

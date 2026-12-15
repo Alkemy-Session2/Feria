@@ -23,6 +23,7 @@ import { limitePeticiones } from './shared/middlewares/limitePeticiones.js';
 import { origenPermitido } from './shared/middlewares/origenPermitido.js';
 import type { ServicioClaves } from './shared/security/claves.js';
 import type { LimitadorPeticiones } from './shared/security/limitadorPeticiones.js';
+import type { ServicioImagenes } from './infrastructure/cloudinary/cloudinary.service.js';
 
 /** Dependencias que `server.ts` (o una prueba) inyecta en la aplicación. */
 export interface AppDependencies {
@@ -35,16 +36,20 @@ export interface AppDependencies {
   readonly origenesPermitidos: readonly string[];
   /**
    * Limitadores por origen de conexión, uno por ruta y con estado propio: `sesion` en
-   * `POST /api/auth/sesion`, `registro` en `POST /api/auth/registro` y `pedidos` en `POST /api/pedidos`.
+   * `POST /api/auth/sesion`, `registro` en `POST /api/auth/registro`, `pedidos` en `POST /api/pedidos`
+   * e `imagenes` en `POST /api/cooperativa/imagenes`.
    */
   readonly limitadores: {
     readonly sesion: LimitadorPeticiones;
     readonly registro: LimitadorPeticiones;
     readonly pedidos: LimitadorPeticiones;
+    readonly imagenes: LimitadorPeticiones;
   };
   readonly authRepository: AuthRepository;
   /** Servicio de contraseñas con la única instancia del limitador de scrypt de la composición. */
   readonly servicioClaves: ServicioClaves;
+  /** Servicio para subir imágenes de cooperativas y productos. */
+  readonly servicioImagenes: ServicioImagenes;
   /** `Secure` en la cookie de sesión (D-04); también elige su nombre. */
   readonly sesionCookieSegura: boolean;
 }
@@ -58,8 +63,8 @@ export function createApp(dependencies: AppDependencies): Express {
   const adminService = createAdminService(dependencies);
   const { limitadores } = dependencies;
 
-  if (new Set([limitadores.sesion, limitadores.registro, limitadores.pedidos]).size !== 3) {
-    throw new Error('Los limitadores de sesión, registro y pedidos deben ser instancias distintas.');
+  if (new Set([limitadores.sesion, limitadores.registro, limitadores.pedidos, limitadores.imagenes]).size !== 4) {
+    throw new Error('Los limitadores de sesión, registro, pedidos e imágenes deben ser instancias distintas.');
   }
 
   app.disable('x-powered-by');
@@ -78,7 +83,11 @@ export function createApp(dependencies: AppDependencies): Express {
   }));
   app.use(createAdminRouter(createAdminController(adminService), privadaAdmin));
   app.use(createPedidosRouter(createPedidosController(pedidosService), limitePeticiones(limitadores.pedidos), autenticado, privadaCooperativa));
-  app.use(createProductosRouter(createProductosController(productosService), privadaCooperativa));
+  app.use(createProductosRouter(
+    createProductosController(productosService),
+    privadaCooperativa,
+    limitePeticiones(limitadores.imagenes),
+  ));
   app.use(notFound);
   app.use(errorHandler);
 

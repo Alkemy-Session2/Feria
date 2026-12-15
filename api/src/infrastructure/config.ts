@@ -1,3 +1,10 @@
+/** Configuración de Cloudinary para subida de imágenes desde la API. */
+export interface CloudinaryConfig {
+  readonly cloudName: string;
+  readonly apiKey: string;
+  readonly apiSecret: string;
+}
+
 /** Configuración de la API, leída de las variables de entorno. */
 export interface Config {
   readonly port: number;
@@ -12,7 +19,10 @@ export interface Config {
     readonly sesion: LimitePeticiones;
     readonly registro: LimitePeticiones;
     readonly pedidos: LimitePeticiones;
+    readonly imagenes: LimitePeticiones;
   };
+  /** Credenciales de Cloudinary, o `null` cuando ninguna está definida. */
+  readonly cloudinary: CloudinaryConfig | null;
 }
 
 /** Límite de un limitador de peticiones, tal como se configura. */
@@ -62,7 +72,7 @@ function leerEnteroEnRango(env: NodeJS.ProcessEnv, nombre: string, rango: RangoE
 }
 
 /** Lee `LIMITE_<prefijo>_MAXIMO`, `_VENTANA_MINUTOS` y `_CAPACIDAD`. */
-export function leerLimitePeticiones(env: NodeJS.ProcessEnv, prefijo: 'SESION' | 'REGISTRO' | 'PEDIDOS'): LimitePeticiones {
+export function leerLimitePeticiones(env: NodeJS.ProcessEnv, prefijo: 'SESION' | 'REGISTRO' | 'PEDIDOS' | 'IMAGENES'): LimitePeticiones {
   return {
     maximo: leerEnteroEnRango(env, `LIMITE_${prefijo}_MAXIMO`, RANGOS_LIMITE_PETICIONES.maximo),
     ventanaMinutos: leerEnteroEnRango(env, `LIMITE_${prefijo}_VENTANA_MINUTOS`, RANGOS_LIMITE_PETICIONES.ventanaMinutos),
@@ -164,6 +174,33 @@ export function leerOrigenesPermitidos(valor: string | undefined): readonly stri
 }
 
 /**
+ * Lee las variables de Cloudinary. Si todas faltan devuelve `null` (subida deshabilitada); si
+ * falta solo alguna o contiene un valor vacío, falla nombrando la variable sin mostrar su valor.
+ */
+export function leerCloudinaryConfig(env: NodeJS.ProcessEnv): CloudinaryConfig | null {
+  const nombres = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'] as const;
+  const presentes = nombres.filter((nombre) => env[nombre] !== undefined);
+
+  if (presentes.length === 0) {
+    return null;
+  }
+
+  for (const nombre of nombres) {
+    const valor = env[nombre];
+
+    if (valor === undefined || valor.trim() === '') {
+      throw new Error(`${nombre} es obligatoria y no puede estar vacía cuando se configura Cloudinary.`);
+    }
+  }
+
+  return {
+    cloudName: env.CLOUDINARY_CLOUD_NAME!.trim(),
+    apiKey: env.CLOUDINARY_API_KEY!.trim(),
+    apiSecret: env.CLOUDINARY_API_SECRET!.trim(),
+  };
+}
+
+/**
  * Valida y devuelve la configuración. Los mensajes de error nombran la variable,
  * pero nunca incluyen su valor.
  */
@@ -186,7 +223,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     sesion: leerLimitePeticiones(env, 'SESION'),
     registro: leerLimitePeticiones(env, 'REGISTRO'),
     pedidos: leerLimitePeticiones(env, 'PEDIDOS'),
+    imagenes: leerLimitePeticiones(env, 'IMAGENES'),
   };
+  const cloudinary = leerCloudinaryConfig(env);
 
-  return { port, databaseUrl, origenesPermitidos, sesionCookieSegura, limitesPeticiones };
+  return { port, databaseUrl, origenesPermitidos, sesionCookieSegura, limitesPeticiones, cloudinary };
 }

@@ -189,9 +189,11 @@ function crearAplicacion(opciones: { servicioClaves?: ServicioClaves; now?: () =
         sesion: crearLimitadorPeticiones({ ...OPCIONES_LIMITE_PREDETERMINADAS, maximo: opciones.maximoSesion }),
         registro: limitadores.registro,
         pedidos: limitadores.pedidos,
+        imagenes: limitadores.imagenes,
       },
     authRepository: createAuthPostgresRepository(base.pool),
     servicioClaves: opciones.servicioClaves ?? claves,
+    servicioImagenes: { subirImagenCooperativa: async () => 'https://res.cloudinary.com/feria-test/image/upload/v1/demo.webp' },
     sesionCookieSegura: true,
   });
 }
@@ -301,7 +303,7 @@ describe('Inicio de sesión con PostgreSQL', () => {
     const respuesta = await iniciarSesion(crearAplicacion(), CORREO_2);
 
     assert.equal(respuesta.status, 201);
-    assert.deepEqual(respuesta.body.data.cooperativa, { id: C2, nombre: 'Cooperativa Dos' });
+    assert.deepEqual(respuesta.body.data.cooperativa, { id: C2, nombre: 'Cooperativa Dos', logoUrl: null });
   });
 
   test('hash almacenado inválido: 401 INVALID_CREDENTIALS, cuenta como fallo y solo se registra el código', async (context) => {

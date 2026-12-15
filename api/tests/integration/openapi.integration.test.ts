@@ -162,6 +162,7 @@ function crearAplicacion() {
     limitadores: crearLimitadoresDePrueba(),
     authRepository: createAuthPostgresRepository(base.pool),
     servicioClaves: clavesDePrueba,
+    servicioImagenes: { subirImagenCooperativa: async () => 'https://res.cloudinary.com/feria-test/image/upload/v1/demo.webp' },
     sesionCookieSegura: true,
   });
 }
@@ -211,6 +212,7 @@ interface Caso {
 }
 
 const P = '/api/productos';
+const PD = '/api/productos/{id}';
 const PP = '/api/pedidos';
 const PI = '/api/pedidos/{id}';
 const PE = '/api/pedidos/{id}/estado';
@@ -221,9 +223,12 @@ const PACI = '/api/admin/cooperativas/{id}';
 const PAU = '/api/admin/usuarios';
 
 const PC = '/api/cooperativas';
+const PCL = '/api/cooperativa/logo';
+const PCI = '/api/cooperativa/imagenes';
 const PR = '/api/cooperativa/productos';
 const PRI = '/api/cooperativa/productos/{id}';
 const alta = { nombre: 'Nuevo', precioCentavos: 400, stock: 2 };
+const WEBP_MINIMO = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP')]);
 
 
 function listado(ruta: string, privado: boolean): Caso {
@@ -241,6 +246,9 @@ const casos: readonly Caso[] = [
   listado(PC, false),
   listado(PR, true),
   listado(PP, true),
+  { ruta: PCL, metodo: 'patch', estado: 200, descripcion: 'actualiza logo propio', enviar: () => request(crearAplicacion()).patch(PCL).set('Cookie', cookiePropia).send({ logoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/logo.webp' }) },
+  { ruta: PCI, metodo: 'post', estado: 201, descripcion: 'sube imagen webp', enviar: () => request(crearAplicacion()).post(PCI).set('Cookie', cookiePropia).set('Content-Type', 'image/webp').send(WEBP_MINIMO) },
+  { ruta: PCI, metodo: 'post', estado: 415, descripcion: 'rechaza tipo no admitido', enviar: () => request(crearAplicacion()).post(PCI).set('Cookie', cookiePropia).set('Content-Type', 'image/svg+xml').send('<svg/>') },
   { ruta: PR, metodo: 'post', estado: 201, descripcion: 'alta', enviar: () => request(crearAplicacion()).post(PR).set('Cookie', cookiePropia).send(alta) },
   { ruta: PRI, metodo: 'patch', estado: 200, descripcion: 'edición', enviar: () => request(crearAplicacion()).patch(`${PR}/${QUINUA}`).set('Cookie', cookiePropia).send({ version: 1, stock: 0 }) },
   { ruta: PRI, metodo: 'patch', estado: 404, descripcion: 'producto ajeno', enviar: () => request(crearAplicacion()).patch(`${PR}/${CAFE}`).set('Cookie', cookiePropia).send({ version: 1, stock: 0 }) },
@@ -248,6 +256,8 @@ const casos: readonly Caso[] = [
   { ruta: P, metodo: 'get', estado: 200, descripcion: 'filtro y paginación', enviar: () => request(crearAplicacion()).get(`${P}?cooperativaId=${ALTIPLANO}&limite=2`) },
   { ruta: P, metodo: 'head', estado: 200, descripcion: 'catálogo', enviar: () => request(crearAplicacion()).head(P) },
   { ruta: P, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(P) },
+  { ruta: PD, metodo: 'get', estado: 200, descripcion: 'detalle público de producto', enviar: () => request(crearAplicacion()).get(`${P}/${QUINUA}`) },
+  { ruta: PD, metodo: 'get', estado: 404, descripcion: 'producto inactivo oculto en detalle', enviar: () => request(crearAplicacion()).get(`${P}/${CHUNO}`) },
   { ruta: PP, metodo: 'post', estado: 201, descripcion: 'ejemplo del documento', enviar: () => crearPedido() },
   { ruta: PP, metodo: 'post', estado: 400, descripcion: 'cantidad 0', enviar: () => crearPedido(crearAplicacion(), conLineas([{ productoId: QUINUA, cantidad: 0 }])) },
   { ruta: PP, metodo: 'post', estado: 401, descripcion: 'sin sesión', enviar: () => request(crearAplicacion()).post(PP).set('Content-Type', 'application/json').send(cuerpoDeCreacion) },

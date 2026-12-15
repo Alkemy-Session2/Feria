@@ -90,6 +90,7 @@ paths:
         saltearse o repetirse. El orden alfabético depende de la intercalación de la base de datos.
       parameters:
         - $ref: '#/components/parameters/CooperativaIdQuery'
+        - $ref: '#/components/parameters/RubroQuery'
         - $ref: '#/components/parameters/Limite'
         - $ref: '#/components/parameters/Desplazamiento'
       responses:
@@ -107,6 +108,10 @@ paths:
                       - id: a1b2c3d4-0001-4000-8000-000000000001
                         cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
                         nombre: Harina de maca 250 g
+                        descripcion: Raíz de maca deshidratada y molida finamente.
+                        rubro: alimentos
+                        unidad: 250 g
+                        imagenUrl: null
                         precioCentavos: 1200
                         descuentoPb: 0
                         moneda: ARS
@@ -114,6 +119,10 @@ paths:
                       - id: 9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45
                         cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
                         nombre: Miel de altura 500 g
+                        descripcion: Miel multifloral cosechada en colmenas de altura.
+                        rubro: alimentos
+                        unidad: 500 g
+                        imagenUrl: null
                         precioCentavos: 550
                         descuentoPb: 1000
                         moneda: ARS
@@ -138,6 +147,7 @@ paths:
         cuerpo.
       parameters:
         - $ref: '#/components/parameters/CooperativaIdQuery'
+        - $ref: '#/components/parameters/RubroQuery'
         - $ref: '#/components/parameters/Limite'
         - $ref: '#/components/parameters/Desplazamiento'
       responses:
@@ -153,6 +163,75 @@ paths:
       tags: [productos]
       operationId: opcionesProductos
       summary: Métodos admitidos por /api/productos.
+      responses:
+        '200':
+          $ref: '#/components/responses/OpcionesGetHead'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/productos/{id}:
+    get:
+      tags: [productos]
+      operationId: detalleProducto
+      summary: Obtiene el detalle público de un producto activo de una cooperativa activa.
+      description: No expone la cantidad exacta de stock; informa `disponible` y los datos públicos de la cooperativa.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ProductoId'
+      responses:
+        '200':
+          description: Ficha pública del producto.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaDetalleProducto'
+              example:
+                data:
+                  id: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
+                  cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+                  nombre: Quinua real 1 kg
+                  descripcion: Quinua real andina seleccionada.
+                  rubro: alimentos
+                  unidad: 1 kg
+                  imagenUrl: null
+                  precioCentavos: 1999
+                  descuentoPb: 1500
+                  moneda: ARS
+                  disponible: true
+                  cooperativa:
+                    id: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+                    nombre: Cooperativa Altiplano
+                    logoUrl: null
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '404':
+          $ref: '#/components/responses/ProductoNoEncontrado'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    head:
+      tags: [productos]
+      operationId: encabezadosDetalleProducto
+      summary: Igual que GET /api/productos/{id}, sin cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/ProductoId'
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpo'
+        '400':
+          $ref: '#/components/responses/SinCuerpo'
+        '404':
+          $ref: '#/components/responses/SinCuerpo'
+        '421':
+          $ref: '#/components/responses/SinCuerpo'
+        '500':
+          $ref: '#/components/responses/SinCuerpo'
+    options:
+      tags: [productos]
+      operationId: opcionesDetalleProducto
+      summary: Métodos admitidos por /api/productos/{id}.
+      parameters:
+        - $ref: '#/components/parameters/IdSinValidar'
       responses:
         '200':
           $ref: '#/components/responses/OpcionesGetHead'
@@ -177,6 +256,7 @@ paths:
                 data:
                   - id: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
                     nombre: Cooperativa Altiplano
+                    logoUrl: null
         "400":
           $ref: "#/components/responses/ErrorDeValidacion"
         "421":
@@ -243,6 +323,10 @@ paths:
                 data:
                   - id: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
                     nombre: Quinua real 1 kg
+                    descripcion: Quinua real andina seleccionada.
+                    rubro: alimentos
+                    unidad: 1 kg
+                    imagenUrl: null
                     precioCentavos: 1999
                     descuentoPb: 1500
                     stock: 50
@@ -305,6 +389,9 @@ paths:
               ejemplo:
                 value:
                   nombre: Quinua real 1 kg
+                  descripcion: Quinua real andina seleccionada.
+                  rubro: alimentos
+                  unidad: 1 kg
                   precioCentavos: 1999
                   stock: 50
                   descuentoPb: 1500
@@ -320,6 +407,10 @@ paths:
                 data:
                   id: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
                   nombre: Quinua real 1 kg
+                  descripcion: Quinua real andina seleccionada.
+                  rubro: alimentos
+                  unidad: 1 kg
+                  imagenUrl: null
                   precioCentavos: 1999
                   descuentoPb: 1500
                   stock: 50
@@ -399,6 +490,10 @@ paths:
                 data:
                   id: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
                   nombre: Quinua real 1 kg
+                  descripcion: Quinua real andina seleccionada.
+                  rubro: alimentos
+                  unidad: 1 kg
+                  imagenUrl: null
                   precioCentavos: 1999
                   descuentoPb: 1500
                   stock: 50
@@ -448,6 +543,148 @@ paths:
           $ref: "#/components/responses/ErrorDeValidacion"
         "421":
           $ref: "#/components/responses/HostNoPermitido"
+  /api/cooperativa/logo:
+    patch:
+      tags:
+        - productos
+      operationId: actualizarLogoCooperativa
+      summary: Actualiza o elimina el logo propio de la cooperativa de la sesión.
+      security:
+        - cookieSesion: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EdicionLogo'
+            examples:
+              conLogo:
+                value:
+                  logoUrl: https://res.cloudinary.com/demo/image/upload/v1/logo.webp
+              quitarLogo:
+                value:
+                  logoUrl: null
+      responses:
+        '200':
+          description: Logo actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaCooperativaPublica'
+              example:
+                data:
+                  id: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+                  nombre: Cooperativa Altiplano
+                  logoUrl: https://res.cloudinary.com/demo/image/upload/v1/logo.webp
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenOProhibido'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '422':
+          $ref: '#/components/responses/CooperativaInactiva'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    options:
+      tags:
+        - productos
+      operationId: opcionesLogoCooperativa
+      summary: Métodos disponibles.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: PATCH
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: PATCH
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/cooperativa/imagenes:
+    post:
+      tags:
+        - productos
+      operationId: subirImagenCooperativa
+      summary: Sube una imagen binaria (JPEG, PNG o WebP hasta 2 MB) a Cloudinary para la cooperativa.
+      security:
+        - cookieSesion: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: Imagen almacenada en Cloudinary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaImagenSubida'
+              example:
+                data:
+                  imagenUrl: https://res.cloudinary.com/demo/image/upload/v1/producto.webp
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenOProhibido'
+        '413':
+          $ref: '#/components/responses/ImagenDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '422':
+          $ref: '#/components/responses/CooperativaInactiva'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudes'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+        '503':
+          $ref: '#/components/responses/AlmacenamientoImagenesNoDisponible'
+    options:
+      tags:
+        - productos
+      operationId: opcionesImagenesCooperativa
+      summary: Métodos disponibles.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: POST
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
   /api/pedidos:
     get:
       tags:
@@ -1313,6 +1550,13 @@ components:
       description: Solo productos de esta cooperativa. UUID; se normaliza a minúsculas.
       schema:
         $ref: '#/components/schemas/Uuid'
+    RubroQuery:
+      name: rubro
+      in: query
+      required: false
+      description: Filtra por rubro del producto.
+      schema:
+        $ref: '#/components/schemas/RubroProducto'
     Limite:
       name: limite
       in: query
@@ -1473,7 +1717,7 @@ components:
     ProductoCatalogo:
       type: object
       additionalProperties: false
-      required: [id, cooperativaId, nombre, precioCentavos, descuentoPb, moneda, disponible]
+      required: [id, cooperativaId, nombre, descripcion, rubro, unidad, imagenUrl, precioCentavos, descuentoPb, moneda, disponible]
       properties:
         id:
           $ref: '#/components/schemas/UuidRespuesta'
@@ -1481,6 +1725,16 @@ components:
           $ref: '#/components/schemas/UuidRespuesta'
         nombre:
           type: string
+        descripcion:
+          oneOf:
+            - type: string
+            - type: 'null'
+        rubro:
+          $ref: '#/components/schemas/RubroProducto'
+        unidad:
+          type: string
+        imagenUrl:
+          $ref: '#/components/schemas/UrlCloudinaryNullable'
         precioCentavos:
           allOf:
             - $ref: '#/components/schemas/EnteroSeguroPositivo'
@@ -1494,6 +1748,59 @@ components:
         disponible:
           type: boolean
           description: '`true` si el stock es mayor que 0. La cantidad no se expone.'
+    ProductoDetalle:
+      type: object
+      additionalProperties: false
+      required: [id, cooperativaId, nombre, descripcion, rubro, unidad, imagenUrl, precioCentavos, descuentoPb, moneda, disponible, cooperativa]
+      properties:
+        id:
+          $ref: '#/components/schemas/UuidRespuesta'
+        cooperativaId:
+          $ref: '#/components/schemas/UuidRespuesta'
+        nombre:
+          type: string
+        descripcion:
+          oneOf:
+            - type: string
+            - type: 'null'
+        rubro:
+          $ref: '#/components/schemas/RubroProducto'
+        unidad:
+          type: string
+        imagenUrl:
+          $ref: '#/components/schemas/UrlCloudinaryNullable'
+        precioCentavos:
+          allOf:
+            - $ref: '#/components/schemas/EnteroSeguroPositivo'
+          description: Precio unitario vigente.
+        descuentoPb:
+          allOf:
+            - $ref: '#/components/schemas/DescuentoPb'
+          description: Descuento vigente.
+        moneda:
+          $ref: '#/components/schemas/Moneda'
+        disponible:
+          type: boolean
+          description: '`true` si el stock es mayor que 0. La cantidad no se expone.'
+        cooperativa:
+          $ref: '#/components/schemas/CooperativaPublica'
+    RespuestaDetalleProducto:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/ProductoDetalle'
+    RubroProducto:
+      type: string
+      enum: [alimentos, bebidas, artesanias, textiles, cosmetica_natural, otros]
+    UrlCloudinaryNullable:
+      oneOf:
+        - type: string
+          minLength: 29
+          maxLength: 500
+          pattern: '^https://res\.cloudinary\.com/[^?#\s]+(?:[?#][^\s]*)?$'
+        - type: 'null'
     Paginacion:
       type: object
       additionalProperties: false
@@ -1529,11 +1836,43 @@ components:
       required:
         - id
         - nombre
+        - logoUrl
       properties:
         id:
           $ref: "#/components/schemas/UuidRespuesta"
         nombre:
           $ref: "#/components/schemas/Texto"
+        logoUrl:
+          $ref: "#/components/schemas/UrlCloudinaryNullable"
+    RespuestaCooperativaPublica:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/CooperativaPublica"
+    EdicionLogo:
+      type: object
+      additionalProperties: false
+      required: [logoUrl]
+      properties:
+        logoUrl:
+          $ref: "#/components/schemas/UrlCloudinaryNullable"
+    RespuestaImagenSubida:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [imagenUrl]
+          properties:
+            imagenUrl:
+              type: string
+              minLength: 29
+              maxLength: 500
+              pattern: '^https://res\.cloudinary\.com/[^?#\s]+(?:[?#][^\s]*)?$'
     Cooperativas:
       type: object
       additionalProperties: false
@@ -1554,6 +1893,24 @@ components:
       properties:
         nombre:
           $ref: "#/components/schemas/Texto"
+        descripcion:
+          oneOf:
+            - type: string
+              minLength: 1
+              maxLength: 1000
+            - type: 'null'
+          default: null
+        rubro:
+          $ref: "#/components/schemas/RubroProducto"
+          default: otros
+        unidad:
+          type: string
+          minLength: 1
+          maxLength: 40
+          default: unidad
+        imagenUrl:
+          $ref: "#/components/schemas/UrlCloudinaryNullable"
+          default: null
         precioCentavos:
           $ref: "#/components/schemas/EnteroSeguroPositivo"
         descuentoPb:
@@ -1578,6 +1935,20 @@ components:
           maximum: 2147483647
         nombre:
           $ref: "#/components/schemas/Texto"
+        descripcion:
+          oneOf:
+            - type: string
+              minLength: 1
+              maxLength: 1000
+            - type: 'null'
+        rubro:
+          $ref: "#/components/schemas/RubroProducto"
+        unidad:
+          type: string
+          minLength: 1
+          maxLength: 40
+        imagenUrl:
+          $ref: "#/components/schemas/UrlCloudinaryNullable"
         precioCentavos:
           $ref: "#/components/schemas/EnteroSeguroPositivo"
         descuentoPb:
@@ -1595,6 +1966,10 @@ components:
       required:
         - id
         - nombre
+        - descripcion
+        - rubro
+        - unidad
+        - imagenUrl
         - precioCentavos
         - descuentoPb
         - stock
@@ -1605,6 +1980,16 @@ components:
           $ref: "#/components/schemas/UuidRespuesta"
         nombre:
           $ref: "#/components/schemas/Texto"
+        descripcion:
+          oneOf:
+            - type: string
+            - type: 'null'
+        rubro:
+          $ref: "#/components/schemas/RubroProducto"
+        unidad:
+          type: string
+        imagenUrl:
+          $ref: "#/components/schemas/UrlCloudinaryNullable"
         precioCentavos:
           $ref: "#/components/schemas/EnteroSeguroPositivo"
         descuentoPb:
@@ -1746,6 +2131,7 @@ components:
         - AMOUNT_OUT_OF_RANGE
         - TOO_MANY_REQUESTS
         - SERVICE_BUSY
+        - IMAGE_STORAGE_UNAVAILABLE
         - INTERNAL_ERROR
     RolUsuario:
       type: string
@@ -1929,12 +2315,14 @@ components:
               oneOf:
                 - type: object
                   additionalProperties: false
-                  required: [id, nombre]
+                  required: [id, nombre, logoUrl]
                   properties:
                     id:
                       $ref: '#/components/schemas/UuidRespuesta'
                     nombre:
                       type: string
+                    logoUrl:
+                      $ref: '#/components/schemas/UrlCloudinaryNullable'
                 - type: 'null'
     DetalleError:
       type: object
@@ -2505,6 +2893,32 @@ components:
               - properties:
                   code:
                     const: COOPERATIVE_NAME_CONFLICT
+    ImagenDemasiadoGrande:
+      description: '`PAYLOAD_TOO_LARGE`: la imagen supera el límite de 2 MB.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: PAYLOAD_TOO_LARGE
+          example:
+            code: PAYLOAD_TOO_LARGE
+            message: La imagen supera el límite de 2 MB.
+    AlmacenamientoImagenesNoDisponible:
+      description: '`IMAGE_STORAGE_UNAVAILABLE`: el servicio de almacenamiento de imágenes no está disponible.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: IMAGE_STORAGE_UNAVAILABLE
+          example:
+            code: IMAGE_STORAGE_UNAVAILABLE
+            message: El servicio de almacenamiento de imágenes no está disponible.
   examples:
     SesionAltiplano:
       summary: Sesión del usuario de desarrollo de la Cooperativa Altiplano (datos del seed).
@@ -2520,6 +2934,7 @@ components:
           cooperativa:
             id: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
             nombre: Cooperativa Altiplano
+            logoUrl: null
     SesionComprador:
       summary: Sesión de un comprador recién registrado.
       value:
