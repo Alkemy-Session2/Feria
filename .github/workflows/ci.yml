@@ -71,6 +71,15 @@ jobs:
           # Solo la base de pruebas del servicio. DATABASE_URL no se define en el pipeline.
           TEST_DATABASE_URL: postgres://feria_andina_ci:solo-para-ci@127.0.0.1:5432/feria_andina_test
 
+      - name: Instalar Chromium de Playwright
+        run: npm exec --workspace web -- playwright install --with-deps --only-shell chromium
+
+      # En serie con integración porque ambos recorridos limpian las tablas de prueba.
+      - name: Recorridos E2E de RF1 a RF5
+        run: npm run test:e2e --workspace web
+        env:
+          TEST_DATABASE_URL: postgres://feria_andina_ci:solo-para-ci@127.0.0.1:5432/feria_andina_test
+
       - name: Build
         run: npm run build
 

@@ -144,7 +144,7 @@ async function ejecutar() {
     });
     try {
       await vite.listen();
-      const browser = await chromium.launch({ channel: 'chrome' });
+      const browser = await chromium.launch();
       try {
         for (const width of [360, 768, 1440]) {
           const page = await browser.newPage({ viewport: { width, height: 900 } });
