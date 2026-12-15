@@ -6,13 +6,14 @@ import { createServer } from 'vite';
 import { BaseDePruebas } from '../api/tests/support/testDatabase.js';
 import { crearLimitadoresDePrueba } from '../api/tests/support/limitadores.js';
 import { createApp } from '../api/src/app.js';
-import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../api/src/infrastructure/config.js';
 import { crearServicioClaves } from '../api/src/shared/security/claves.js';
 import { createAuthPostgresRepository } from '../api/src/infrastructure/persistence/postgres/auth.postgres.repository.js';
 import { createProductosPostgresRepository } from '../api/src/infrastructure/persistence/postgres/productos.postgres.repository.js';
 import { createPedidosPostgresRepository } from '../api/src/infrastructure/persistence/postgres/pedidos.postgres.repository.js';
 
-const origen = 'http://127.0.0.1:5173';
+// Origen exclusivo de la aplicación de prueba, separado de Vite en desarrollo.
+const puertoWeb = 15173;
+const origen = `http://127.0.0.1:${puertoWeb}`;
 const clave = randomUUID();
 const correo = 'feria@example.test';
 const claves = crearServicioClaves();
@@ -130,7 +131,7 @@ async function ejecutar() {
     productosRepository: createProductosPostgresRepository(base.pool),
     authRepository: createAuthPostgresRepository(base.pool),
     now: () => new Date(), generateId: randomUUID, servicioClaves: claves,
-    origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
+    origenesPermitidos: [origen],
     sesionCookieSegura: true, limitadores: crearLimitadoresDePrueba(),
   });
   const server = app.listen(0, '127.0.0.1');
@@ -139,7 +140,7 @@ async function ejecutar() {
     const direccion = server.address();
     assert.ok(direccion && typeof direccion !== 'string');
     const vite = await createServer({
-      server: { host: '127.0.0.1', strictPort: true, proxy: { '/api': 'http://127.0.0.1:' + direccion.port } },
+      server: { host: '127.0.0.1', port: puertoWeb, strictPort: true, proxy: { '/api': 'http://127.0.0.1:' + direccion.port } },
     });
     try {
       await vite.listen();

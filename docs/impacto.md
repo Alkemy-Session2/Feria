@@ -294,6 +294,14 @@ El 15 de diciembre de 2026 se midieron dos intervalos UTC desde el pedido con am
 
 Se aplicó refactor-seguro para conservar los flujos y las aserciones. Retrabajo por puerto ocupado y permisos de tsx. El servidor de pruebas pasó a usar puerto dinámico y se repitieron las verificaciones. Pasaron 18 pruebas de Vitest, 377 de API sin base, compilación, lint, tipos y OpenAPI. Los tres recorridos RF1–RF5 pasaron con y sin captura. Se generaron 18 PNG enlazados en la bitácora. Auditoría sin vulnerabilidades. No se volvió a ejecutar la suite independiente de integración de la API.
 
+## CI-01 · Diagnóstico de Verificar y aislamiento de E2E
+
+2026-12-15 UTC, 04:06:25 a 04:34:15. Tiempo de reloj de 27 min 50 s, incluidas esperas de ejecución y permisos. Sin medición de tiempo activo ni humano. Se excluye el informe final.
+
+Con debug-error se aisló el fallo del job 152254213658 en integración y contrato. El log respondió 403. No se reprodujo localmente, con 270/270 tanto en UTC con CI=true como en el entorno habitual. La causa remota y su corrección siguen pendientes del primer error del log. No se atribuye un resultado remoto a las comprobaciones locales.
+
+Retrabajo local separado del fallo remoto. E2E falló por el puerto 5173 ocupado. Al aislar el servidor de prueba y su origen en 15173, los tres recorridos pasaron sin cambiar aserciones. Pasaron npm ci, check, audit y diff --check. Evidencia y evaluación de E2E para CI en la bitácora.
+
 ## Conclusión
 
 Pendiente: se redacta cuando haya al menos cinco tareas completas, a partir de los datos registrados.

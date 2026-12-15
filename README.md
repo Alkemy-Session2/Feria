@@ -76,7 +76,7 @@ Para ingresar al panel con las cuentas ficticias, definir `SEED_USUARIOS_CLAVE` 
 
 ### Recorridos en Chrome
 
-Ejecutar `npm test --workspace web` para Vitest. Para la prueba completa, instalar Google Chrome estable, configurar `TEST_DATABASE_URL` según la sección de integración y **dejar libre el puerto 5173**. Desde la raíz ejecutar `npm run test:e2e --workspace web` por separado de integración. El recorrido inicia Vite en 5173 y Express en un puerto local asignado por el sistema. Playwright usa el Chrome instalado. Para regenerar las capturas de las seis vistas en `docs/mvp/capturas/`, ejecutar `npm run test:e2e --workspace web -- --capturas`. El helper comprueba la identidad de `feria_andina_test`, migra y vacía sus tablas para cada recorrido. Es una prueba destructiva solo para esa base. No se ejecuta en `check` ni en CI.
+Ejecutar `npm test --workspace web` para Vitest. Para la prueba completa, instalar Google Chrome estable, configurar `TEST_DATABASE_URL` según la sección de integración y **dejar libre el puerto 15173**. Desde la raíz ejecutar `npm run test:e2e --workspace web` por separado de integración. El recorrido inicia Vite en 15173 y Express en un puerto local asignado por el sistema. Playwright usa el Chrome instalado. Para regenerar las capturas de las seis vistas en `docs/mvp/capturas/`, ejecutar `npm run test:e2e --workspace web -- --capturas`. El helper comprueba la identidad de `feria_andina_test`, migra y vacía sus tablas para cada recorrido. Es una prueba destructiva solo para esa base. No se ejecuta en `check` ni en CI.
 
 ### Entornos verificados
 

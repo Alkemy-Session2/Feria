@@ -50,3 +50,13 @@ El recorrido estándar y el de capturas utilizaron Chrome y exclusivamente feria
 | Panel | [360](mvp/capturas/360/panel.png) | [768](mvp/capturas/768/panel.png) | [1440](mvp/capturas/1440/panel.png) |
 | Productos | [360](mvp/capturas/360/productos.png) | [768](mvp/capturas/768/productos.png) | [1440](mvp/capturas/1440/productos.png) |
 | Pedidos | [360](mvp/capturas/360/pedidos.png) | [768](mvp/capturas/768/pedidos.png) | [1440](mvp/capturas/1440/pedidos.png) |
+
+## 2026-12-15 UTC · CI-01 · Diagnóstico del PR #2
+
+La API pública de GitHub identifica [Verificar, job 152254213658](https://github.com/Alkemy-Session2/Feria/actions/runs/49459939101/job/152254213658?pr=2) con `f694015`. Instalación, lint, tipos y pruebas sin base pasaron. Falló **Pruebas de integración y de contrato**. Build y validación OpenAPI quedaron sin ejecutar en ese job. No hay gh instalado y la descarga del log devolvió 403. La anotación pública no identifica la prueba. Falta el primer bloque de fallo para confirmar la causa. No se cambió la API ni el workflow por conjetura.
+
+Se aplicó `debug-error`. Con Node 22.23.5 y npm 10.9.9, npm ci instaló el lockfile. Pasaron lint, tipos, 18 pruebas web, 377 de API y 270 de integración con CI=true y TZ=UTC sobre feria_andina_test. Build y OpenAPI pasaron localmente. El workflow usa PostgreSQL 18 Alpine y la instalación local dispone de PostgreSQL 16. La diferencia no demuestra la causa.
+
+Fallo independiente reproducido en E2E al iniciar Vite en web/e2e.ts. El puerto 5173 estaba ocupado. Se reservó el origen exacto http://127.0.0.1:15173 solo para la aplicación de pruebas, sin ampliar orígenes en desarrollo ni detener servicios. El mismo comando pasó a 360, 768 y 1440 px. Pasó npm run check tras el ajuste. npm audit informó cero vulnerabilidades.
+
+E2E no forma parte de Verificar. Para incorporarlo en un cambio separado se recomienda ejecutar después de integración, con la misma TEST_DATABASE_URL, instalar Chromium explícitamente mediante `npx playwright install --with-deps --only-shell chromium` y usar `chromium.launch()` en el runner en lugar del canal local de Chrome. Se comprobó el comando con --dry-run. La consulta de main devolvió protected=false, exigencia de checks desactivada y ninguna regla efectiva de checks obligatorios. La consulta administrativa específica devolvió 401. No se cambiaron reglas remotas.
