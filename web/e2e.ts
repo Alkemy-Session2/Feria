@@ -182,6 +182,7 @@ async function ejecutar() {
 }
 
 ejecutar().catch(e => {
-  console.error('Error E2E', e.name, e.code, e.stack?.split('\n').find((l: string) => l.includes('e2e.ts:')));
+  const frames = e.stack?.split('\n').filter((l: string) => l.includes('e2e.ts:')).join(' | ');
+  console.error('Error E2E', e.name, e.code, frames);
   process.exitCode = 1;
 });
