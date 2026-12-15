@@ -3,7 +3,7 @@ import { useSesion } from './auth/useSesion';
 import { useEffect, useState } from 'react';
 import { Login, Salir } from './auth/Sesion';
 import { agregar, clave, recuperar, type Item } from './carrito/carrito';
-import { Carrito } from './carrito/Carrito';
+import { Carrito } from './carrito/VistaCarrito';
 import { Catalogo } from './productos/Catalogo';
 import { Productos } from './productos/Productos';
 import { Pedidos, VerPedido } from './pedidos/Pedidos';
