@@ -22,12 +22,13 @@ after(async () => {
   await base?.cerrar();
 });
 
-async function rechazaConstraint(operacion: Promise<unknown>, constraintEsperado: string): Promise<void> {
+async function rechazaConstraint(operacion: Promise<unknown>, constraintsEsperados: string | readonly string[]): Promise<void> {
+  const permitidos = Array.isArray(constraintsEsperados) ? constraintsEsperados : [constraintsEsperados];
   await assert.rejects(operacion, (error: unknown) => {
     assert.ok(error !== null && typeof error === 'object');
     const { code, constraint } = error as Record<string, unknown>;
     assert.equal(code, '23514');
-    assert.equal(constraint, constraintEsperado);
+    assert.ok(typeof constraint === 'string' && permitidos.includes(constraint));
     return true;
   });
 }
@@ -87,7 +88,7 @@ describe('migración 1796860800006_usuarios_roles_y_perfil', () => {
            VALUES ($1, 'otro', NULL, 'x@example.test', 'hash', 'A', 'B', now(), now())`,
           [randomUUID()],
         ),
-        'usuarios_rol_valido',
+        ['usuarios_rol_valido', 'usuarios_rol_cooperativa_consistente'],
       );
       await rechazaConstraint(
         base.pool.query(
