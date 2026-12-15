@@ -8,7 +8,11 @@ Monorepo con npm workspaces: una web en React (`web/`) y una API REST en Express
 
 Referencia de la API: `docs/openapi.yaml` (OpenAPI 3.1).
 
-Versión: `0.1.0`. Es la misma para la raíz, `web/` y `api/`, sigue [Semantic Versioning](https://semver.org/lang/es/) y sus cambios se registran en [`CHANGELOG.md`](CHANGELOG.md).
+Versión preparada: `0.2.0`. Es la misma para la raíz, `web/` y `api/`, sigue [Semantic Versioning](https://semver.org/lang/es/) y sus cambios se registran en [`CHANGELOG.md`](CHANGELOG.md).
+
+**Migración desde 0.1.0.** El detalle y el cambio de estado de pedidos ahora requieren sesión de la cooperativa propietaria. Las integraciones deben iniciar sesión y conservar la cookie. Sin sesión reciben 401 y para pedidos ajenos, 404. Aplicar las migraciones antes de arrancar. El catálogo y el alta de pedidos siguen públicos.
+
+[Plan](docs/plan.md) · [Bitácora y capturas](docs/bitacora.md) · [Impacto](docs/impacto.md) · [Guía rápida](docs/cheatsheet.md) · [Arquitectura](docs/referencias-arquitectura.md)
 
 ## Requisitos
 
@@ -16,13 +20,21 @@ Versión: `0.1.0`. Es la misma para la raíz, `web/` y `api/`, sigue [Semantic V
 | --- | --- |
 | Node.js | `^22.13.0 \|\| ^24.0.0 \|\| >=26.0.0` (campo `engines` de `package.json`; ESLint 10 exige 22.13.0 como mínimo en la rama 22) |
 | npm | 10 o superior |
-| PostgreSQL | Instalado y administrado por separado. No hay una versión mínima comprobada (ver [Entornos verificados](#entornos-verificados)). Las migraciones no requieren extensiones. |
+| PostgreSQL | Instalado y administrado por separado. Se probaron 16.16 y 18.7. La migración 0003 usa `gen_random_uuid()`, disponible sin extensiones desde PostgreSQL 13. |
 | `psql` | Para crear el rol y las bases; puede ser otro cliente de PostgreSQL. |
+| Chromium de Playwright | Solo para E2E. Se instala tras `npm ci`. |
 | `curl` | Solo para los ejemplos de la API. |
 
 Typecheck, `npm test` y la compilación no requieren PostgreSQL. El servidor, las migraciones, el seed, las pruebas de integración y la cobertura sí.
 
 ## Inicio rápido desde un clon limpio
+
+Para probar la candidata antes del merge, clonar la rama de trabajo. Después del merge omitir `--branch feature/mvp-final` para usar la rama predeterminada.
+
+```sh
+git clone --branch feature/mvp-final https://github.com/Alkemy-Session2/Feria.git
+cd Feria
+```
 
 1. Instalar las dependencias fijadas en `package-lock.json`, desde la raíz:
 
@@ -31,7 +43,7 @@ Typecheck, `npm test` y la compilación no requieren PostgreSQL. El servidor, la
    ```
 
 2. Crear el rol y las dos bases de datos (ver [Base de datos](#base-de-datos)).
-3. Copiar la configuración de ejemplo y completar las cadenas de conexión reales:
+3. En un clon nuevo, crear la configuración local. Definir `DATABASE_URL` para desarrollo y `TEST_DATABASE_URL` exclusivamente para `feria_andina_test`. Para usar el panel definir también `SEED_USUARIOS_CLAVE` antes del primer seed. No compartir ni versionar el archivo.
 
    ```sh
    cp api/.env.example api/.env
@@ -58,6 +70,9 @@ Typecheck, `npm test` y la compilación no requieren PostgreSQL. El servidor, la
    ```sh
    npm run check
    npm run test:integration --workspace api
+   npm exec --workspace web -- playwright install --only-shell chromium
+   npm run test:e2e --workspace web
+   npm audit
    ```
 
 ### Usar la web
@@ -74,9 +89,11 @@ Para ingresar al panel con las cuentas ficticias, definir `SEED_USUARIOS_CLAVE` 
 
 `web/src/App.tsx` compone rutas por fragmento y layouts. `shared/` reúne tipos, cliente HTTP, errores, formatos y paginación. `auth/` restaura la sesión HttpOnly y avisa de cambios entre pestañas. `productos/`, `carrito/` y `pedidos/` implementan los flujos. Solo se guarda el carrito público en localStorage. El total se redondea una vez en centavos y el servidor fija el importe definitivo. Las ilustraciones son locales y orientativas.
 
-### Recorridos en Chrome
+### Recorridos con Chromium
 
-Ejecutar `npm test --workspace web` para Vitest. Para la prueba completa, instalar Google Chrome estable, configurar `TEST_DATABASE_URL` según la sección de integración y **dejar libre el puerto 15173**. Desde la raíz ejecutar `npm run test:e2e --workspace web` por separado de integración. El recorrido inicia Vite en 15173 y Express en un puerto local asignado por el sistema. Playwright usa el Chrome instalado. Para regenerar las capturas de las seis vistas en `docs/mvp/capturas/`, ejecutar `npm run test:e2e --workspace web -- --capturas`. El helper comprueba la identidad de `feria_andina_test`, migra y vacía sus tablas para cada recorrido. Es una prueba destructiva solo para esa base. No se ejecuta en `check` ni en CI.
+`npm test --workspace web` ejecuta Vitest sin navegador. Para E2E seguir el paso 6. En Linux, si faltan bibliotecas, agregar `--with-deps` después de `install` en el comando de Playwright. Puede requerir permisos del sistema. Playwright usa la versión de Chromium correspondiente al lockfile.
+
+Ejecutar integración y E2E **en serie**. Ambos validan la identidad de `feria_andina_test`, aplican migraciones y vacían sus tablas. E2E levanta Vite en 127.0.0.1:15173 y Express en un puerto local dinámico. Dejar libre 15173. El comando opcional `npm run test:e2e --workspace web -- --capturas` reemplaza las imágenes en `docs/mvp/capturas/`. El CI ejecuta los recorridos sin escribir capturas.
 
 ### Entornos verificados
 
@@ -85,7 +102,7 @@ Ejecutar `npm test --workspace web` para Vitest. Para la prueba completa, instal
 | Manual del equipo, Módulo 2 | No registrado | No registrado | No registrado | 18.4 | Migraciones, seed, inicio del servidor y endpoints de pedidos |
 | Manual desde un clon limpio, commit `68659ce` | Ubuntu 24.04 | 22.23.5 | 10.9.9 | Cliente `psql` 16.16; versión del servidor no registrada | Los seis pasos del inicio rápido |
 
-Estas son las únicas combinaciones comprobadas; no son versiones mínimas. El detalle de la verificación está en `docs/modulo5/bitacora-m5.md`.
+Se conservan arriba las verificaciones históricas. Para 0.2.0 se probó un clon local de `9262754` con los cambios de la candidata, Node 22.23.5, npm 10.9.9 y PostgreSQL 18.7 aislado. Se ejercitaron instalación, compilación, migraciones, seed, integración y Chromium sin crear archivos de entorno ni escribir en desarrollo. Ver [bitácora](docs/bitacora.md).
 
 ## Configuración
 
@@ -189,7 +206,7 @@ Los ejemplos de cuerpos, parámetros, errores y respuestas para integrar la web 
 | `GET /api/auth/sesion` | Usuario y cooperativa de la sesión actual | `200` |
 | `DELETE /api/auth/sesion` | Cierra la sesión actual | `204`, con la cookie vencida |
 
-* Las respuestas exitosas tienen la forma `{ "data": ... }`; los listados de productos y pedidos agregan `paginacion`.
+* Salvo el cierre de sesión sin cuerpo (204), las respuestas exitosas tienen la forma `{ "data": ... }`; los listados de productos y pedidos agregan `paginacion`.
 * Los errores tienen la forma `{ "code", "message", "details"? }`, donde `details` solo aparece en `VALIDATION_ERROR`.
 * Los importes son enteros en centavos de ARS y los descuentos, enteros en puntos básicos.
 * Solo el detalle de un pedido propio incluye `comprador`. La URL de `Location` requiere sesión de la cooperativa propietaria.
@@ -371,7 +388,7 @@ Los resultados y la cobertura de cada módulo están en `docs/modulo4/` y `docs/
 | `npm run preview --workspace web` | Sirve la web compilada |
 | `npm start --workspace api` | Inicia la API compilada (requiere `npm run build` antes) |
 
-`npm run check` no ejecuta las pruebas de integración. Para correr un script de una sola aplicación: `npm run <script> --workspace web` o `--workspace api`.
+`npm run check` no ejecuta integración ni E2E. Para correr un script de una sola aplicación: `npm run <script> --workspace web` o `--workspace api`.
 
 La web y la API compilan con TypeScript 7. La raíz instala además TypeScript 6.0.3, que usa solo ESLint: typescript-eslint 8 todavía no admite TypeScript 7. `npm run typecheck` y `npm run build` siguen usando TypeScript 7.
 
@@ -380,8 +397,8 @@ La web y la API compilan con TypeScript 7. La raíz instala además TypeScript 6
 `.github/workflows/ci.yml` (GitHub Actions) se ejecuta en cada Pull Request dirigido a `main` y en cada push a `main`:
 
 * Un job `Verificar` en `ubuntu-24.04` con Node.js 22.x, con permisos de solo lectura del repositorio (`contents: read`).
-* Pasos, en orden: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:integration --workspace api`, `npm run build` y `npm run openapi:validate`.
-* Las pruebas de integración usan un servicio `postgres:18-alpine` con la base `feria_andina_test`. Sus credenciales son valores ficticios del propio workflow, no secretos, y `DATABASE_URL` no se define.
+* Pasos, en orden: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:integration --workspace api`, instalación del Chromium fijado por Playwright con dependencias del sistema, `npm run test:e2e --workspace web`, `npm run build` y `npm run openapi:validate`.
+* Integración y E2E usan en serie un servicio `postgres:18-alpine` con la base `feria_andina_test`. Sus credenciales son valores ficticios del propio workflow, no secretos, y `DATABASE_URL` no se define.
 * En un Pull Request, un commit nuevo cancela la ejecución anterior. En `main` no se cancela la ejecución en curso, pero si llegan varios pushes mientras corre, GitHub conserva solo el más reciente como pendiente y cancela los pendientes anteriores: no todos los commits de `main` tienen garantizada su propia ejecución.
 * No mide cobertura.
 
@@ -390,7 +407,7 @@ La web y la API compilan con TypeScript 7. La raíz instala además TypeScript 6
 | Tarea | Cómo se automatiza | Criterio de aceptación |
 | --- | --- | --- |
 | Verificación local | Script `npm run check`: lint, tipos, pruebas sin PostgreSQL, compilación y OpenAPI | Termina sin errores; no requiere interpretación |
-| Verificación de cada Pull Request | GitHub Actions (`.github/workflows/ci.yml`), con los mismos scripts más las pruebas de integración | El estado `Verificar` del Pull Request |
+| Verificación de cada Pull Request | GitHub Actions (`.github/workflows/ci.yml`), con los mismos scripts más integración y E2E | El estado `Verificar` del Pull Request |
 | Descripción del Pull Request | Skill de IA `describir-pr` (`.agents/skills/describir-pr/SKILL.md`); en Claude Code, `/describir-pr [rama-base]` | Una persona revisa y corrige la propuesta antes de publicarla |
 | Aprobación y merge | No se automatizan | Revisión humana |
 

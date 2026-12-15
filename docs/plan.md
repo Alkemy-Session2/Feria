@@ -11,7 +11,11 @@ Convenciones de este documento:
 
 Feria Andina permite gestionar pedidos de productos de cooperativas: catálogo, creación de pedidos con control de stock y seguimiento de su estado. La entrega final debe presentar un MVP funcional de punta a punta, con calidad automatizada, uso de IA documentado y una biblioteca de prompts reutilizable.
 
-## 2. Estado actual
+## 2. Estado de la entrega al 15 de diciembre de 2026
+
+La candidata 0.2.0 cubre los RF acordados. El [PR #2](https://github.com/Alkemy-Session2/Feria/pull/2) sigue abierto. [Verificar pasó para 9262754](https://github.com/Alkemy-Session2/Feria/actions/runs/49472244913), antes de incorporar E2E al workflow. Se validaron localmente 665 pruebas y tres recorridos en Chromium. La sección 10 distingue las tareas locales de la evidencia remota pendiente. Los avances fechados y las propuestas de commits que siguen son registros históricos.
+
+### Línea base histórica
 
 Estado al inicio de la rama `feature/mvp-final`, creada desde `main` (`7c2878b`, después de publicar `v0.1.0` como Pre-release).
 
@@ -101,11 +105,11 @@ Reutilizable sin cambios importantes: `createApp`, `AppError` y `errorStatus`, `
 
 | RF | Backend | Frontend | Pruebas | Estado |
 |---|---|---|---|---|
-| RF1 | Autenticación, sesiones, bloqueo por correo, CSRF y límites | Acceso y restauración de sesión | Unitarias, HTTP, seguridad, integración y contrato y navegador | Verificado localmente, CI pendiente |
-| RF2 | Catálogo público y gestión privada con versión, stock y baja lógica | Catálogo y editor con control de versión | Unitarias, HTTP, integración, concurrencia y contrato y navegador | Verificado localmente, CI pendiente |
-| RF3 | Cooperativas activas, catálogo y creación pública con snapshots, total y stock versionado | Carrito, compra y comprobante | Unitarias, integración y concurrencia y navegador | Verificado localmente, CI pendiente |
-| RF4 | Resúmenes paginados por estado y detalle con comprador solo para la dueña | Listado y detalle privado | Aislamiento, HTTP, integración y contrato y navegador | Verificado localmente, CI pendiente |
-| RF5 | Transiciones privadas y reposición única con incremento de versión | Transiciones y cancelación confirmada | Unitarias, HTTP, integración y contrato y navegador | Verificado localmente, CI pendiente |
+| RF1 | Autenticación, sesiones, bloqueo por correo, CSRF y límites | Acceso y restauración de sesión | Unitarias, HTTP, seguridad, integración, contrato y navegador | Verificado en local. CI previo en 9262754 |
+| RF2 | Catálogo público y gestión privada con versión, stock y baja lógica | Catálogo y editor con control de versión | Unitarias, HTTP, integración, concurrencia, contrato y navegador | Verificado en local. CI previo en 9262754 |
+| RF3 | Cooperativas activas, catálogo y creación pública con snapshots, total y stock versionado | Carrito, compra y comprobante | Unitarias, integración, concurrencia y navegador | Verificado en local. CI previo en 9262754 |
+| RF4 | Resúmenes paginados por estado y detalle con comprador solo para la dueña | Listado y detalle privado | Aislamiento, HTTP, integración, contrato y navegador | Verificado en local. CI previo en 9262754 |
+| RF5 | Transiciones privadas y reposición única con incremento de versión | Transiciones y cancelación confirmada | Unitarias, HTTP, integración, contrato y navegador | Verificado en local. CI previo en 9262754 |
 
 ### 5.3 Análisis por requerimiento
 
@@ -181,13 +185,13 @@ Comprador anónimo (catálogo y creación de pedidos, sin seguimiento posterior:
 |---|---|---|---|
 | 0 | Alcance funcional (RF1–RF5) y diseño de autenticación | — | Completada: RF acordados y diseño aprobado el 2026-12-14, con D-01 a D-17 cerradas |
 | 1 | Entorno local, CI en `main`, plan y medición de impacto | — | Completada en local (`379d86e`, `8c40289`, `e1fd3ce`); verificación remota pendiente |
-| 2 | RF1: autenticación de cooperativas (backend) | 0 | Implementada hasta `3707afd`. CI pendiente |
-| 3 | RF4 y RF5: aislamiento y listado de pedidos (backend) | 2 | Implementada localmente. Revisión y CI pendientes |
-| 4 | RF2: gestión de productos y cooperativas públicas (backend) | 2 | Implementada localmente. Revisión y CI pendientes |
+| 2 | RF1: autenticación de cooperativas (backend) | 0 | Verificada en el PR en 9262754 |
+| 3 | RF4 y RF5: aislamiento y listado de pedidos (backend) | 2 | Verificada en el PR en 9262754 |
+| 4 | RF2: gestión de productos y cooperativas públicas (backend) | 2 | Verificada en el PR en 9262754 |
 | 5 | Web: base, catálogo, carrito y creación de pedidos (RF2 público y RF3) | 4 (solo `GET /api/cooperativas`) | Verificada localmente |
 | 6 | Web: sesión, pedidos y productos de la cooperativa (RF1, RF2, RF4 y RF5) | 2, 3, 4, 5 | Verificada localmente |
-| 7 | Recorridos funcionales, documentación técnica y de IA | Continuo | Continuo |
-| 8 | Cierre: clon limpio, secretos, versión y enlaces de entrega | Todas | Pendiente |
+| 7 | Recorridos funcionales, documentación técnica y de IA | Continuo | Recorridos verificados localmente |
+| 8 | Cierre: clon limpio, secretos, versión y enlaces de entrega | Todas | Cierre local preparado, publicación pendiente |
 
 Cada etapa actualiza en el mismo cambio `docs/openapi.yaml`, los casos de contrato, README, CHANGELOG y, cuando corresponda, `AGENTS.md` y `docs/implementacion-pedidos.md`. Cada commit deja `npm run check` y `test:integration` en verde.
 
@@ -336,12 +340,14 @@ Implementado el 2026-12-14. El commit `0e378c8` incluye solo los archivos de RF1
 ### Etapa 7: recorridos y documentación
 
 * `test(api): add end-to-end order journeys`: recorridos de API de la sección 7.
-* `test(web): add browser journeys with Playwright`: recorridos en el navegador, en 360 px y en escritorio; su ejecución en el CI se decide en la revisión de D-16.
+* `test(web): add browser journeys with Playwright`: recorridos en Chromium a 360, 768 y 1440 px, incluidos en la propuesta de CI 0.2.0.
 * `docs: ...`: OpenAPI, README, `docs/implementacion-pedidos.md`, `docs/bitacora.md`, `docs/impacto.md` y `docs/cheatsheet.md`.
 
 ### Etapa 8: cierre
 
-* Checklist de la sección 10 completo y README verificado desde un clon limpio.
+Estado actual en la sección 10. Se conserva el plan de publicación original a continuación.
+
+* Checklist de la sección 10 completo y README verificado desde un clon limpio local con cambios de la candidata y base de prueba aislada.
 * Preparar la versión `0.2.0` (D-14, aprobada): un único cambio de versión en la raíz, `web/`, `api/` y `docs/openapi.yaml`, y `[Unreleased]` pasa a `[0.2.0]` con fecha. Ejecutar `npm version`, crear el tag y publicar requieren autorización explícita en ese momento.
 
 ## 7. Estrategia de pruebas
@@ -356,7 +362,7 @@ Implementado el 2026-12-14. El commit `0e378c8` incluye solo los archivos de RF1
 | Recorridos de API | `api/tests/integration/` | Anónimo crea un pedido; la cooperativa lo lista, confirma y entrega; cancelación con reposición de stock | Sí |
 | Web | `web/src/**/*.test.ts(x)` | Lógica del carrito, cálculo de la vista previa y cliente HTTP (Vitest); componentes en los recorridos de navegador | No |
 | Navegador | Playwright en `web/e2e.ts` | Recorridos a 360, 768 y 1440 px | Sí |
-| Manual | Registro en la bitácora | Cada RF en el navegador, en 360 px y en escritorio | Sí |
+| Manual | Pendiente de evidencia humana | Cada RF en el navegador, en 360 px y en escritorio | Sí |
 
 Reglas:
 
@@ -365,7 +371,7 @@ Reglas:
 * Cada endpoint nuevo o modificado: actualizar `docs/openapi.yaml` y agregar sus casos de contrato.
 * Cada ruta privada: casos sin sesión y con la sesión de otra cooperativa.
 * Detalle de los casos por RF en la sección 5.3 y en `docs/mvp/diseno-autenticacion.md`, sección 7.
-* D5 se verifica con cambios de estado incompatibles en PostgreSQL y traducción del conflicto en el servicio. Las pruebas de componentes y navegador dependen de la revisión previa de D-16.
+* D5 se verifica con cambios de estado incompatibles en PostgreSQL y traducción del conflicto en el servicio. Los recorridos cubren la interfaz con Chromium de Playwright después de integración.
 
 ## 8. Criterios de aceptación generales
 
@@ -377,20 +383,20 @@ Reglas:
 
 ## 9. Riesgos y decisiones pendientes
 
-### Bloqueantes
+### Bloqueantes para la entrega remota
 
-* Fecha de entrega, para dimensionar el alcance.
+* Activar la regla obligatoria en main, verificar el último SHA del PR y obtener la ejecución posterior al merge. La fecha límite externa no está documentada.
 
 ### Decisiones pendientes
 
 | Tema | Estado |
 |---|---|
 | D-01 a D-17 | Cerradas el 2026-12-14; ver `docs/mvp/diseno-autenticacion.md`, sección 8 |
-| Verificación de los parámetros de scrypt en el CI (D-09) | Prueba local incluida en 2.2. Pendiente de evidencia del CI |
+| Verificación de los parámetros de scrypt en el CI (D-09) | La prueba de producción se incluye en npm test, aprobado en la ejecución 49472244913 |
 | Revisión previa de React Router, Testing Library y Playwright (D-16) | Playwright revisado e instalado. Router y Testing Library omitidos por alcance |
-| Ejecución del cambio a `0.2.0` (D-14) | Aprobada la preparación al finalizar el MVP; el comando, el tag y la publicación requieren autorización |
+| Ejecución del cambio a `0.2.0` (D-14) | Versión preparada localmente. Tag y publicación manuales pendientes |
 | Revisión humana cruzada | Requiere otro integrante con permisos de aprobación |
-| `docs/referencias-arquitectura.md` | Está vacío: completarlo o eliminarlo |
+| `docs/referencias-arquitectura.md` | [Mapa de componentes y límites](referencias-arquitectura.md) completado |
 
 ### Riesgos
 
@@ -401,7 +407,7 @@ Reglas:
 * scrypt con `N = 2^17` usa unos 128 MiB y 330 ms por operación (medido en local); el límite de concurrencia acota la memoria, pero el tiempo en el runner de CI no está medido.
 * Las mediciones de impacto solo son válidas si se registran durante cada tarea.
 * La protección de `main` se configura fuera del repositorio y necesita evidencia propia.
-* El historial muestra un único autor; no hay evidencia de trabajo en equipo ni de revisiones.
+* No se dispone de evidencia de aprobación cruzada del último SHA. No atribuir contribuciones ni revisiones sin registro.
 * El CI solo prueba Node.js 22.x.
 
 ## 10. Checklist de entrega final
@@ -410,17 +416,26 @@ Reglas:
 - [x] Diseño de autenticación aprobado (`docs/mvp/diseno-autenticacion.md`): D-01 a D-17 cerradas el 2026-12-14.
 - [x] RF1–RF5 funcionando de punta a punta.
 - [x] Aislamiento entre cooperativas probado en integración.
-- [x] Interfaz adaptable verificada en móvil y escritorio.
+- [x] Interfaz verificada en Chromium con ventanas de 360, 768 y 1440 px.
 - [x] Pruebas de reglas de negocio con casos borde.
 - [x] Pruebas de integración de los endpoints principales.
 - [ ] Job `Verificar` en verde en `main`, con enlace a la última ejecución.
 - [ ] Protección de `main` con `Verificar` obligatorio, con evidencia.
-- [ ] README verificado desde un clon limpio.
+- [x] README verificado desde un clon limpio local con cambios de la candidata y base de prueba aislada.
 - [x] `docs/openapi.yaml` consistente con la implementación.
 - [x] `docs/plan.md` actualizado.
 - [x] `docs/bitacora.md` con decisiones, propuestas aceptadas y descartadas, justificación y verificación.
-- [ ] `docs/impacto.md` con al menos cinco tareas medidas y la conclusión.
-- [ ] Skills con nombre, descripción y evidencia de uso real.
-- [ ] `docs/cheatsheet.md` de una página.
-- [ ] Sin secretos ni `.env` versionados.
+- [x] `docs/impacto.md` con al menos cinco tareas medidas y la conclusión.
+- [x] Skills con nombre, descripción y evidencia de uso real.
+- [x] `docs/cheatsheet.md` de una página.
+- [x] Inventario y búsqueda por patrones sin secretos reales detectados ni `.env` versionados.
 - [x] `CHANGELOG.md` actualizado.
+- [ ] Verificar el nuevo SHA del PR con los recorridos E2E en GitHub Actions.
+- [ ] Obtener aprobación humana, integrar y publicar v0.2.0 desde el SHA verificado en main.
+
+### Procedimiento manual y evidencias
+
+1. En [Settings → Branches](https://github.com/Alkemy-Session2/Feria/settings/branches), crear una regla clásica para `main`. Activar **Require a pull request before merging**, **Require status checks to pass before merging**, **Require branches to be up to date before merging** y **Do not allow bypassing the above settings**. Seleccionar el check **Verificar** de GitHub Actions, guardar y comprobar que aparece como requerido. No habilitar borrados ni pushes forzados.
+2. Solicitar revisión independiente del [PR #2](https://github.com/Alkemy-Session2/Feria/pull/2). Si se dispone de otro revisor habilitado, exigir una aprobación en la regla. El autor no puede aprobar su propio PR. Guardar la URL de la revisión y una captura de la regla.
+3. Tras subir los cambios, esperar el check del último SHA. Si la rama se actualiza, volver a comprobarlo. Tras aprobación y merge, abrir [CI en main](https://github.com/Alkemy-Session2/Feria/actions/workflows/ci.yml?query=branch%3Amain), comparar el SHA y guardar el enlace directo a la ejecución exitosa, no solo el filtro.
+4. En [Releases](https://github.com/Alkemy-Session2/Feria/releases/new), crear el tag `v0.2.0` apuntando al commit verificado. Si main avanzó, no etiquetar automáticamente su punta. Usar las notas del [CHANGELOG](../CHANGELOG.md), incluir migraciones, cambios incompatibles y evidencia del CI. Revisar antes de publicar y guardar el enlace de la release.

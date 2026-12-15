@@ -308,6 +308,16 @@ Retrabajo local separado del fallo remoto. E2E falló por el puerto 5173 ocupado
 
 La skill `debug-error` permitió contrastar el log del job 152275536452 (269/270) con PostgreSQL 18.7 Alpine. Se reprodujo el fallo de SQLSTATE (0/1) y se corrigió la expectativa por versión en una sola prueba (1/1). Se simplificó la consulta a SHOW server_version_num antes de repetir la integración completa. Sin cambios de aplicación, migraciones o workflow. Resultado local de 665 pruebas distintas, incluidas 270 de integración verificadas tanto en 16.16 como en 18.7. Auditoría sin vulnerabilidades. CI remoto pendiente.
 
+## MVP-01 · Cierre de la candidata 0.2.0
+
+Codex, 2026-12-15 UTC. Primera consulta a las 05:38:22 y corte de medición a las 06:09:51. Tiempo de reloj de 31 min 29 s. Incluye esperas de autorización, instalaciones, ejecución y pausas entre lecturas. No mide trabajo activo ni tiempo humano. Excluye la última comprobación del diff y la entrega.
+
+- Calidad observable. Instalación y compilación desde un clon temporal, seis migraciones y seed en feria_andina_test, respuesta 200 de la API compilada, 665 pruebas distintas, tres recorridos y auditoría sin vulnerabilidades. La secuencia integración seguida de E2E pasó también en PostgreSQL 18.7. Ver MVP-01 en la [bitácora](bitacora.md).
+- Retrabajo. El recorrido anterior dependía del canal Chrome del sistema. Se sustituyó por Chromium de Playwright y se sincronizaron workflow y guías. Se repitieron los recorridos para validar el orden y el aislamiento. Sin correcciones funcionales ni cambios en las aserciones.
+- Verificación humana y remota. No medidas para la candidata. [CI del PR](https://github.com/Alkemy-Session2/Feria/actions/runs/49472244913) confirmó CI-02 antes de este cierre. Sin evidencia todavía del nuevo workflow en main.
+
 ## Conclusión
 
-Pendiente: se redacta cuando haya al menos cinco tareas completas, a partir de los datos registrados.
+Las mediciones muestran dónde se necesitó revisión. T-03 pasó 112 pruebas de integración inicialmente y recibió un ajuste humano. T-04 y T-06 comenzaron con 39/40 y 58/59 casos nuevos aprobados. T-05 detectó un problema de tipos pese a pasar sus 69 pruebas nuevas. T-07 necesitó tres correcciones de producción tras la revisión final. Estos cinco registros distinguen calidad inicial, tiempo observado y retrabajo, aunque sus intervalos no son directamente comparables.
+
+La evidencia más clara de la utilidad de reproducir el entorno es CI-01 frente a CI-02. Las 270 pruebas locales en PostgreSQL 16 no identificaron el cambio de SQLSTATE. Con el log y PostgreSQL 18 se reprodujo el fallo y se corrigió una sola expectativa sin relajar las comprobaciones. Para próximos trabajos conviene registrar desde el principio la versión del entorno, el primer fallo y el tiempo de revisión humana. No se puede calcular ahorro porcentual ni atribuir productividad a una herramienta sin línea base comparable y tiempos humanos medidos.

@@ -70,3 +70,34 @@ Con la skill `debug-error` se reprodujo la misma diferencia antes del cambio en 
 La prueba consulta `SHOW server_version_num` y exige exactamente `23001` desde la versión 18 y `23503` en versiones anteriores. Conserva la comprobación de `usuarios_cooperativa_id_fkey`, ambas filas protegidas y el borrado de la cooperativa sin usuarios. Las inserciones con clave foránea inexistente siguen exigiendo `23503`.
 
 El caso aislado pasó tras la corrección. La suite completa pasó 270/270 en cada servidor, PostgreSQL 16.16 y 18.7 Alpine, exclusivamente sobre `feria_andina_test`. Se retiró el contenedor temporal. Pasaron `npm run check` (18 web, 377 API, lint, tipos, build y OpenAPI), `npm audit` (0 vulnerabilidades) y `git diff --check`. Falta una ejecución remota del cambio.
+
+## 2026-12-15 UTC · MVP-01 · Candidata 0.2.0
+
+### Auditoría y alcance
+
+El usuario aprobó las decisiones de diseño D-01 a D-17 y las observaciones de la [revisión independiente de RF1](mvp/revision-independiente-rf1.md). El [plan](plan.md) recoge el alcance acordado, sin enunciado oficial disponible para cotejo. La revisión técnica de esta etapa no sustituye una aprobación del PR por otro integrante.
+
+| RF | Comprobación y decisión |
+|---|---|
+| RF1 | Host y Origin preceden a los parsers. El login usa scrypt, límites y revalidación de usuario, correo y hash. La sesión viaja por cookie HttpOnly y su token no se almacena en claro. Se mantuvieron las sesiones de servidor y se descartó sumar un proveedor externo. |
+| RF2 | La cooperativa se obtiene de la sesión. Listado, bloqueo de fila y UPDATE filtran por propietario. Se conservaron versiones para detectar ediciones contra stock obsoleto y baja lógica para proteger el historial. |
+| RF3 | Catálogo activo y pedido público. El servidor valida una cooperativa, calcula importes y reserva stock. La web persiste el carrito sin datos del comprador. Se descartaron pagos y carrito en base por alcance. |
+| RF4 | Los resúmenes excluyen al comprador. El detalle requiere sesión y filtra por cooperativa en SQL. Las pruebas cruzadas comprueban 404 sin revelar pedidos ajenos. |
+| RF5 | Cambios condicionados por propietario y estado. Cancelar repone una sola vez en la misma transacción. Las pruebas cubren carreras, rollback y conservación del historial. |
+
+Se revisaron rutas, controladores, filtros de persistencia, almacenamiento del navegador y manejo centralizado de errores. La suite de contrato coteja 12 operaciones en 8 rutas, estados, ejemplos y enrutamiento de Express. No se identificaron defectos que exigieran cambios funcionales. Se mantienen las limitaciones de tasa por proceso y falta de idempotencia del POST público. Los controles de inventario y patrones comunes de claves y tokens no detectaron secretos reales en el árbol versionado. El único archivo de nombre .env encontrado por patrón fue la plantilla api/.env.example. No equivale a una auditoría de todo el historial.
+
+### Decisiones y evidencias
+
+- El [job fallido](https://github.com/Alkemy-Session2/Feria/actions/runs/49466320897/job/152275536452?pr=2) registró 269/270. La corrección de CI-02 en `9262754` exige el SQLSTATE exacto según PostgreSQL. El [job posterior](https://github.com/Alkemy-Session2/Feria/actions/runs/49472244913/job/152295202162) terminó con éxito, incluida integración con PostgreSQL 18. El evento fue pull_request.
+- GitHub CLI en modo lectura confirmó el [PR #2](https://github.com/Alkemy-Session2/Feria/pull/2) abierto y sin conflictos en `9262754f62b226bf1654ba462c24caf2edf4e088`. No se obtuvo una decisión de aprobación. La rama main devolvió protected=false, sin checks efectivos requeridos y con respuesta 404 Branch not protected en la consulta específica. La consulta del workflow CI en main no devolvió ejecuciones. Ver pasos manuales en el plan.
+- Se decidió incorporar E2E al mismo job después de integración porque las suites comparten y limpian tablas. Se descartó depender de Chrome global. La versión de Playwright del lockfile selecciona Chromium headless shell. El workflow instala también las bibliotecas del runner y conserva contents: read, acciones fijadas por SHA y checkout sin persistir credenciales. Este cambio requiere una ejecución remota nueva.
+- Se preparó 0.2.0 por el cambio incompatible en la lectura y edición de pedidos durante desarrollo inicial 0.x. No se creó tag ni publicación. Se mantienen las notas de 0.1.0.
+- Se usó un clon local inicialmente limpio de `9262754` con los cambios de la candidata superpuestos antes de instalar. Sin .env, Node 22.23.5 y npm 10.9.9 pasaron npm ci, build y OpenAPI. En PostgreSQL 18.7 aislado sin red se comprobó la identidad feria_andina_test antes de inyectar esa conexión en los scripts de migración y seed. Se aplicaron seis migraciones y se crearon dos cooperativas, seis productos y dos usuarios con una clave temporal. La API compilada respondió 200 en GET /api/cooperativas. No se usó desarrollo. Se retiró el contenedor temporal.
+- En ese clon se probaron los recorridos y se repitieron tras integración 270/270 con CI=true y UTC. En el árbol de trabajo pasaron npm ci, check (18 web y 377 API, lint, tipos, build y OpenAPI), integración 270/270 y los tres recorridos a 360, 768 y 1440 px. Total de 665 pruebas distintas más tres recorridos. npm audit informó cero vulnerabilidades. Los PNG de WEB-02 son históricos. La verificación nueva fue automatizada, sin afirmar revisión física.
+
+### Skills y revisión humana pendiente
+
+Se comprobaron nombre, descripción e instrucciones de las cuatro skills. Hay evidencia de `nuevo-endpoint` y `describir-pr` en [M5, pasos 3 y 11](modulo5/bitacora-m5.md), de `refactor-seguro` en WEB-01 y WEB-02 y de `debug-error` en CI-02. En este cierre se contrastaron los 15 commits frente a main y el diff con `describir-pr`, y se revisó la evidencia RED/GREEN de CI-02 con `debug-error`. El commit histórico 3707afd tiene una llave sobrante en el asunto. Se conserva el historial.
+
+Antes de aprobar revisar el cambio incompatible de autorización, las migraciones, el aislamiento cruzado, la ejecución del navegador en CI y la guía de actualización. Guardar la revisión humana, las reglas efectivas, el enlace del último SHA del PR y el del push aprobado en main. La publicación sigue en manos del responsable del repositorio.
