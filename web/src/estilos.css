@@ -54,7 +54,7 @@ button:disabled { background: #eee9e0; color: var(--muted); cursor: default; }
 .peligro { color: #a42929; }
 :is(.simple,.secundario,.peligro,.contador button):enabled:hover, header a:hover { background: var(--suave); text-decoration: none; }
 label { display: block; margin: 16px 0; font-size: 13px; font-weight: 600; }
-input:not([type=checkbox]), label select { display: block; width: 100%; margin-top: 6px; font-weight: 400; font-size: 14px; }
+input:not([type=checkbox]), label select, .campo select { display: block; width: 100%; margin-top: 6px; font-weight: 400; font-size: 14px; }
 input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primario); vertical-align: middle; }
 label select { max-width: 260px; }
 form button:not(.simple,.contador button,.carrito button) { width: 100%; padding: 12px; }
@@ -217,4 +217,19 @@ th[scope=row] { max-width: 300px; }
   h2 { font-size: 24px; }
   .contador { gap: 6px; }
   .articulo .simple { padding-inline: 6px; }
+}
+
+/* Administración */
+.adminBloque { margin-bottom: 24px; }
+.adminCabecera { margin-bottom: 16px; }
+.adminColumnas { align-items: start; }
+.adminAcciones, .adminEdicionAcciones { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.adminEdicion { width: 100%; }
+.adminEdicion .campo { margin: 0 0 8px; }
+.adminEdicionAcciones { justify-content: flex-start; }
+.adminEdicionAcciones button, .adminAcciones button { width: auto; padding: 8px 12px; }
+@media (max-width: 850px) {
+  .adminBloque { background: white; border: 1px solid var(--borde); padding: 16px; }
+  .adminAcciones { flex: 1; }
+  .adminBloque td .adminAcciones button { width: auto; }
 }

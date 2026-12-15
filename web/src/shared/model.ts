@@ -1,4 +1,18 @@
 export interface Cooperativa { id: string; nombre: string }
+export interface CooperativaAdmin extends Cooperativa {
+  activa: boolean;
+  creadaEn: string;
+}
+export interface UsuarioCooperativaAdmin {
+  id: string;
+  rol: 'cooperativa';
+  cooperativaId: string;
+  correo: string;
+  nombre: string | null;
+  apellido: string | null;
+  telefono: string | null;
+  creadoEn: string;
+}
 export type Rol = 'comprador' | 'cooperativa' | 'admin';
 export interface UsuarioSesion {
   id: string;
