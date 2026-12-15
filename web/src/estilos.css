@@ -63,6 +63,8 @@ fieldset { width: 100%; }
 [role=alert]:not(.errorCampo) { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }
 p[role=status] { background: #e4f4e8; color: #225735; }
 .errorCampo { display: block; margin-top: 6px; font-size: 12px; font-weight: 500; color: #b91c1c; }
+.campo { margin: 16px 0; }
+.campo label { margin: 0; }
 input[aria-invalid="true"] { border-color: #b91c1c; background: #fffafa; }
 .pieAcceso { text-align: center; margin-top: 16px; margin-bottom: 0; font-size: 13px; }
 .avisoAcceso { background: #fdfaf5; display: grid; gap: 12px; padding: 16px; }

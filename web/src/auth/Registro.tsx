@@ -63,30 +63,36 @@ export function Registro({ entrar }: { entrar: (s: Sesion) => void }) {
       <p>Registrate como comprador para confirmar tus pedidos.</p>
     </div>
     <fieldset disabled={isSubmitting}>
-      <label>Nombre
-        <input {...register('nombre')} autoComplete="given-name" maxLength={100} aria-invalid={errors.nombre ? 'true' : undefined} aria-describedby={errors.nombre ? 'error-nombre' : undefined}/>
+      <div className="campo">
+        <label htmlFor="reg-nombre">Nombre</label>
+        <input id="reg-nombre" {...register('nombre')} autoComplete="given-name" maxLength={100} aria-invalid={errors.nombre ? 'true' : undefined} aria-describedby={errors.nombre ? 'error-nombre' : undefined}/>
         {errors.nombre && <span className="errorCampo" id="error-nombre" role="alert">{errors.nombre.message}</span>}
-      </label>
-      <label>Apellido
-        <input {...register('apellido')} autoComplete="family-name" maxLength={100} aria-invalid={errors.apellido ? 'true' : undefined} aria-describedby={errors.apellido ? 'error-apellido' : undefined}/>
+      </div>
+      <div className="campo">
+        <label htmlFor="reg-apellido">Apellido</label>
+        <input id="reg-apellido" {...register('apellido')} autoComplete="family-name" maxLength={100} aria-invalid={errors.apellido ? 'true' : undefined} aria-describedby={errors.apellido ? 'error-apellido' : undefined}/>
         {errors.apellido && <span className="errorCampo" id="error-apellido" role="alert">{errors.apellido.message}</span>}
-      </label>
-      <label>Teléfono (opcional)
-        <input {...register('telefono')} type="tel" autoComplete="tel" maxLength={30} aria-invalid={errors.telefono ? 'true' : undefined} aria-describedby={errors.telefono ? 'error-telefono' : undefined}/>
+      </div>
+      <div className="campo">
+        <label htmlFor="reg-telefono">Teléfono (opcional)</label>
+        <input id="reg-telefono" {...register('telefono')} type="tel" autoComplete="tel" maxLength={30} aria-invalid={errors.telefono ? 'true' : undefined} aria-describedby={errors.telefono ? 'error-telefono' : undefined}/>
         {errors.telefono && <span className="errorCampo" id="error-telefono" role="alert">{errors.telefono.message}</span>}
-      </label>
-      <label>Correo electrónico
-        <input {...register('correo')} type="email" autoComplete="email" maxLength={254} aria-invalid={errors.correo ? 'true' : undefined} aria-describedby={errors.correo ? 'error-correo' : undefined}/>
+      </div>
+      <div className="campo">
+        <label htmlFor="reg-correo">Correo electrónico</label>
+        <input id="reg-correo" {...register('correo')} type="email" autoComplete="email" maxLength={254} aria-invalid={errors.correo ? 'true' : undefined} aria-describedby={errors.correo ? 'error-correo' : undefined}/>
         {errors.correo && <span className="errorCampo" id="error-correo" role="alert">{errors.correo.message}</span>}
-      </label>
-      <label>Contraseña
-        <input {...register('clave')} type="password" autoComplete="new-password" aria-invalid={errors.clave ? 'true' : undefined} aria-describedby={errors.clave ? 'error-clave' : undefined}/>
+      </div>
+      <div className="campo">
+        <label htmlFor="reg-clave">Contraseña</label>
+        <input id="reg-clave" {...register('clave')} type="password" autoComplete="new-password" aria-invalid={errors.clave ? 'true' : undefined} aria-describedby={errors.clave ? 'error-clave' : undefined}/>
         {errors.clave && <span className="errorCampo" id="error-clave" role="alert">{errors.clave.message}</span>}
-      </label>
-      <label>Confirmar contraseña
-        <input {...register('confirmarClave')} type="password" autoComplete="new-password" aria-invalid={errors.confirmarClave ? 'true' : undefined} aria-describedby={errors.confirmarClave ? 'error-confirmarClave' : undefined}/>
+      </div>
+      <div className="campo">
+        <label htmlFor="reg-confirmarClave">Confirmar contraseña</label>
+        <input id="reg-confirmarClave" {...register('confirmarClave')} type="password" autoComplete="new-password" aria-invalid={errors.confirmarClave ? 'true' : undefined} aria-describedby={errors.confirmarClave ? 'error-confirmarClave' : undefined}/>
         {errors.confirmarClave && <span className="errorCampo" id="error-confirmarClave" role="alert">{errors.confirmarClave.message}</span>}
-      </label>
+      </div>
       {errorGeneral && <p role="alert">{errorGeneral}</p>}
       <button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Registrando…' : 'Registrarse'}</button>
     </fieldset>

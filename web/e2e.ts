@@ -32,7 +32,7 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   page.setDefaultTimeout(6000);
   const ver = (s: string) => page.getByText(s, { exact: true }).first().waitFor();
   const pulsar = (s: string) => page.getByText(s, { exact: true }).first().click();
-  const escribir = (s: string, valor: string) => page.getByLabel(s).fill(valor);
+  const escribir = (s: string, valor: string) => page.getByLabel(s, { exact: true }).fill(valor);
   const ancho = async () => assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   async function capturar(vista: string) {
     await ancho();
