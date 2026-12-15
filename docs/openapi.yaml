@@ -1749,13 +1749,41 @@ components:
           type: boolean
           description: '`true` si el stock es mayor que 0. La cantidad no se expone.'
     ProductoDetalle:
-      allOf:
-        - $ref: '#/components/schemas/ProductoCatalogo'
-        - type: object
-          required: [cooperativa]
-          properties:
-            cooperativa:
-              $ref: '#/components/schemas/CooperativaPublica'
+      type: object
+      additionalProperties: false
+      required: [id, cooperativaId, nombre, descripcion, rubro, unidad, imagenUrl, precioCentavos, descuentoPb, moneda, disponible, cooperativa]
+      properties:
+        id:
+          $ref: '#/components/schemas/UuidRespuesta'
+        cooperativaId:
+          $ref: '#/components/schemas/UuidRespuesta'
+        nombre:
+          type: string
+        descripcion:
+          oneOf:
+            - type: string
+            - type: 'null'
+        rubro:
+          $ref: '#/components/schemas/RubroProducto'
+        unidad:
+          type: string
+        imagenUrl:
+          $ref: '#/components/schemas/UrlCloudinaryNullable'
+        precioCentavos:
+          allOf:
+            - $ref: '#/components/schemas/EnteroSeguroPositivo'
+          description: Precio unitario vigente.
+        descuentoPb:
+          allOf:
+            - $ref: '#/components/schemas/DescuentoPb'
+          description: Descuento vigente.
+        moneda:
+          $ref: '#/components/schemas/Moneda'
+        disponible:
+          type: boolean
+          description: '`true` si el stock es mayor que 0. La cantidad no se expone.'
+        cooperativa:
+          $ref: '#/components/schemas/CooperativaPublica'
     RespuestaDetalleProducto:
       type: object
       additionalProperties: false
