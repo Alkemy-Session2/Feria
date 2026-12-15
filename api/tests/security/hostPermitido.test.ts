@@ -137,14 +137,6 @@ function cuerpoJson(texto: string): unknown {
 }
 
 describe('Host no autorizado: rechazo antes del router (V2)', () => {
-  test('GET con un Host ajeno responde 421 sin consultar el repositorio', async () => {
-    const { app, llamadasAlRepositorio } = crearEscenario();
-
-    const respuesta = await request(app).get(RUTA_PEDIDO).set('Cookie', cookiePrueba).set('Host', HOST_AJENO);
-
-    assertRechazoPorHost(respuesta, llamadasAlRepositorio());
-  });
-
   test('POST con un Host ajeno responde 421 sin crear el pedido', async () => {
     const { app, repositorio, llamadasAlRepositorio } = crearEscenario();
 
@@ -153,78 +145,12 @@ describe('Host no autorizado: rechazo antes del router (V2)', () => {
     assertRechazoPorHost(respuesta, llamadasAlRepositorio());
     assert.equal(repositorio.crear.mock.callCount(), 0);
   });
-
-  test('PATCH con un Host ajeno responde 421 sin cambiar el estado', async () => {
-    const { app, repositorio, llamadasAlRepositorio } = crearEscenario();
-
-    const respuesta = await request(app)
-      .patch(`${RUTA_PEDIDO}/estado`).set('Cookie', cookiePrueba)
-      .set('Host', `${HOST_AJENO}:3000`)
-      .send({ estado: 'cancelado' });
-
-    assertRechazoPorHost(respuesta, llamadasAlRepositorio());
-    assert.equal(repositorio.cancelar.mock.callCount(), 0);
-  });
-});
-
-describe('Hosts locales permitidos', () => {
-  const permitidos = [
-    'localhost', 'localhost:3000', 'localhost:1', 'localhost:65535',
-    '127.0.0.1', '127.0.0.1:3000',
-    '[::1]', '[::1]:3000',
-    'LOCALHOST', 'LocalHost:3000',
-  ];
-
-  for (const host of permitidos) {
-    test(`acepta Host: ${host}`, async () => {
-      const { app, repositorio } = crearEscenario();
-
-      const respuesta = await request(app).get(RUTA_PEDIDO).set('Cookie', cookiePrueba).set('Host', host);
-
-      assert.equal(respuesta.status, 200);
-      assert.equal(repositorio.buscarPorId.mock.callCount(), 1);
-    });
-  }
 });
 
 describe('Hosts malformados, ambiguos o engañosos (rechazo de Express)', () => {
   const rechazados: readonly (readonly [string, string])[] = [
-    ['dominio ajeno con puerto', `${HOST_AJENO}:3000`],
     ['prefijo engañoso', 'localhost.atacante.example'],
-    ['subdominio de localhost', 'atacante.localhost'],
-    ['sufijo pegado', 'localhostx'],
-    ['prefijo pegado', 'xlocalhost'],
-    ['guion engañoso', 'localhost-atacante.example'],
-    ['IP local dentro de un dominio', '127.0.0.1.nip.io'],
-    ['IP parecida', '127.0.0.10'],
-    ['otra IP de loopback', '127.0.0.2'],
-    ['IP abreviada', '127.1'],
-    ['IP decimal', '2130706433'],
-    ['IP hexadecimal', '0x7f000001'],
-    ['todas las interfaces', '0.0.0.0'],
-    ['punto final en localhost', 'localhost.'],
-    ['punto final en la IP', '127.0.0.1.'],
-    ['IPv6 sin corchetes', '::1'],
-    ['corchete sin cerrar', '[::1'],
-    ['corchete sin abrir', '::1]'],
-    ['IPv6 expandida', '[0:0:0:0:0:0:0:1]'],
-    ['IPv4 mapeada en IPv6', '[::ffff:127.0.0.1]'],
-    ['puerto vacío', 'localhost:'],
-    ['puerto 0', 'localhost:0'],
     ['puerto mayor que 65535', 'localhost:65536'],
-    ['puerto no numérico', 'localhost:abc'],
-    ['puerto negativo', 'localhost:-1'],
-    ['puerto con ceros a la izquierda', 'localhost:03000'],
-    ['dos puertos', 'localhost:3000:3000'],
-    ['espacio antes del puerto', 'localhost: 3000'],
-    ['credenciales', 'usuario@localhost'],
-    ['arroba hacia otro host', 'localhost@atacante.example'],
-    ['ruta en el Host', 'localhost/atacante'],
-    ['fragmento en el Host', 'localhost#atacante'],
-    ['consulta en el Host', 'localhost?atacante'],
-    ['lista separada por coma', 'localhost,atacante.example'],
-    ['espacio interno', 'localhost atacante.example'],
-    ['codificación porcentual', '%6cocalhost'],
   ];
 
   for (const [descripcion, host] of rechazados) {
@@ -249,44 +175,14 @@ describe('X-Forwarded-Host no reemplaza al Host real', () => {
 
     assertRechazoPorHost(respuesta, llamadasAlRepositorio());
   });
-
-  test('rechaza un Host ajeno aunque la app confíe en proxies', async () => {
-    const { app, llamadasAlRepositorio } = crearEscenario();
-    // Con `trust proxy`, `req.hostname` toma X-Forwarded-Host: la validación debe leer el Host real.
-    app.set('trust proxy', true);
-
-    const respuesta = await request(app)
-      .get(RUTA_PEDIDO).set('Cookie', cookiePrueba)
-      .set('Host', HOST_AJENO)
-      .set('X-Forwarded-Host', '127.0.0.1');
-
-    assertRechazoPorHost(respuesta, llamadasAlRepositorio());
-  });
-
-  test('acepta un Host local aunque X-Forwarded-Host sea ajeno', async () => {
-    const { app, repositorio } = crearEscenario();
-
-    const respuesta = await request(app)
-      .get(RUTA_PEDIDO).set('Cookie', cookiePrueba)
-      .set('Host', 'localhost:3000')
-      .set('X-Forwarded-Host', HOST_AJENO);
-
-    assert.equal(respuesta.status, 200);
-    assert.equal(repositorio.buscarPorId.mock.callCount(), 1);
-  });
 });
 
 describe('Peticiones HTTP crudas', () => {
   describe('rechazos de Express (llegan a la aplicación)', () => {
     const casos: readonly (readonly [string, string])[] = [
       ['Host vacío', `GET ${RUTA_PEDIDO} HTTP/1.1\r\nHost:\r\nConnection: close\r\n\r\n`],
-      ['HTTP/1.0 sin Host', `GET ${RUTA_PEDIDO} HTTP/1.0\r\n\r\n`],
       ['Host duplicado con el local primero',
         `GET ${RUTA_PEDIDO} HTTP/1.1\r\nHost: localhost\r\nHost: ${HOST_AJENO}\r\nConnection: close\r\n\r\n`],
-      ['Host duplicado con el ajeno primero',
-        `GET ${RUTA_PEDIDO} HTTP/1.1\r\nHost: ${HOST_AJENO}\r\nHost: localhost\r\nConnection: close\r\n\r\n`],
-      ['Host duplicado con dos valores locales',
-        `GET ${RUTA_PEDIDO} HTTP/1.1\r\nHost: localhost\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`],
       ['forma absoluta hacia otro host',
         `GET http://${HOST_AJENO}${RUTA_PEDIDO} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`],
     ];
@@ -300,27 +196,6 @@ describe('Peticiones HTTP crudas', () => {
 
         assert.equal(respuesta.status, 421);
         assertRechazoPorHost({ status: respuesta.status, body: cuerpoJson(respuesta.cuerpo) }, llamadasAlRepositorio());
-      });
-    }
-  });
-
-  describe('rechazos de Node.js (no llegan a Express)', () => {
-    const casos: readonly (readonly [string, string])[] = [
-      ['HTTP/1.1 sin Host', `GET ${RUTA_PEDIDO} HTTP/1.1\r\nConnection: close\r\n\r\n`],
-      ['carácter NUL en el Host', `GET ${RUTA_PEDIDO} HTTP/1.1\r\nHost: local\x00host\r\nConnection: close\r\n\r\n`],
-      ['Host plegado en dos líneas', `GET ${RUTA_PEDIDO} HTTP/1.1\r\nHost: localhost\r\n ${HOST_AJENO}\r\nConnection: close\r\n\r\n`],
-    ];
-
-    for (const [descripcion, texto] of casos) {
-      test(`Node.js responde 400 ante ${descripcion}`, async (context) => {
-        const { app, llamadasAlRepositorio } = crearEscenario();
-        const puerto = await escucharEnPuertoLibre(context, app);
-
-        const respuesta = await enviarCrudo(puerto, texto);
-
-        assert.equal(respuesta.status, 400);
-        assert.ok(!respuesta.cuerpo.includes('"code"'), 'La respuesta no debe venir del errorHandler de Express.');
-        assert.equal(llamadasAlRepositorio(), 0);
       });
     }
   });

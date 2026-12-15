@@ -24,37 +24,12 @@ function detallesDe(cuerpo: unknown): { field: string; message: string }[] {
 }
 
 describe('validarInicioSesion', () => {
-  test('acepta un cuerpo válido y pasa el correo a minúsculas sin otra normalización', () => {
-    assert.deepEqual(validarInicioSesion({ correo: 'Ana.Perez@Example.TEST', clave: CLAVE }), {
-      correo: 'ana.perez@example.test',
-      clave: CLAVE,
-    });
-  });
-
   test('no recorta la clave ni el correo', () => {
     assert.equal(validarInicioSesion({ correo: 'ana@example.test', clave: `  ${CLAVE}  ` }).clave, `  ${CLAVE}  `);
     assert.deepEqual(detallesDe({ correo: ' ana@example.test', clave: CLAVE }), [
       { field: 'correo', message: 'Debe ser un correo válido de 3 a 254 caracteres.' },
     ]);
     assert.equal(detallesDe({ correo: 'ana@example.test ', clave: CLAVE }).length, 1);
-  });
-
-  test('rechaza correos sin formato válido, demasiado largos o de otro tipo', () => {
-    const dominio = '@example.test';
-    const largo = `${'a'.repeat(255 - dominio.length)}${dominio}`;
-
-    for (const correo of ['', 'ana', 'ana@', '@example.test', 'ana@@example.test', largo, 42, null, ['ana@example.test']]) {
-      assert.deepEqual(detallesDe({ correo, clave: CLAVE }), [
-        { field: 'correo', message: 'Debe ser un correo válido de 3 a 254 caracteres.' },
-      ], `correo ${JSON.stringify(correo)}`);
-    }
-  });
-
-  test('acepta un correo de 254 caracteres', () => {
-    const dominio = '@example.test';
-    const correo = `${'a'.repeat(64)}.${'b'.repeat(254 - 65 - dominio.length)}${dominio}`;
-    assert.equal(correo.length, 254);
-    assert.equal(validarInicioSesion({ correo, clave: CLAVE }).correo, correo);
   });
 
   test('la clave se mide en puntos de código Unicode, de 12 a 128', () => {

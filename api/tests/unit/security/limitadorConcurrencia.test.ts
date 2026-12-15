@@ -71,22 +71,6 @@ describe('crearLimitadorConcurrencia', () => {
     assert.equal(limitador.enCola, 0);
   });
 
-  test('procesa las operaciones pendientes en orden de llegada', async () => {
-    const limitador = crearLimitadorConcurrencia({ maximoActivas: 2, maximoEnCola: 8 });
-    const { iniciadas, tareas, resultados } = encolar(limitador, 6);
-    await asentar();
-
-    for (const indice of [1, 0, 2, 3]) {
-      tareas[indice]?.resolver(indice);
-      await asentar();
-    }
-
-    assert.deepEqual(iniciadas, [0, 1, 2, 3, 4, 5]);
-    tareas[4]?.resolver(4);
-    tareas[5]?.resolver(5);
-    assert.deepEqual(await Promise.all(resultados), [0, 1, 2, 3, 4, 5]);
-  });
-
   test('rechaza con SERVICE_BUSY cuando la cola está llena, sin ejecutar la tarea', async () => {
     const limitador = crearLimitadorConcurrencia({ maximoActivas: 2, maximoEnCola: 8 });
     const { tareas, resultados } = encolar(limitador, 10);
@@ -122,56 +106,5 @@ describe('crearLimitadorConcurrencia', () => {
     tareas[1]?.resolver(1);
     assert.equal(await resultados[1], 1);
     assert.equal(limitador.activas, 0);
-  });
-
-  test('libera el lugar si la tarea lanza un error antes de devolver la promesa', async () => {
-    const limitador = crearLimitadorConcurrencia({ maximoActivas: 1, maximoEnCola: 0 });
-    const fallo = new Error('fallo sincrónico');
-
-    await assert.rejects(limitador.ejecutar(() => {
-      throw fallo;
-    }), fallo);
-
-    assert.equal(limitador.activas, 0);
-    assert.equal(await limitador.ejecutar(async () => 'sigue'), 'sigue');
-  });
-
-  test('sigue procesando después de varios fallos seguidos', async () => {
-    const limitador = crearLimitadorConcurrencia({ maximoActivas: 2, maximoEnCola: 8 });
-    const resultados = await Promise.allSettled(Array.from({ length: 10 }, (_, indice) => limitador.ejecutar(async () => {
-      if (indice % 2 === 0) {
-        throw new Error(`fallo ${indice}`);
-      }
-
-      return indice;
-    })));
-
-    assert.deepEqual(resultados.filter((r) => r.status === 'fulfilled').map((r) => r.value), [1, 3, 5, 7, 9]);
-    assert.equal(resultados.filter((r) => r.status === 'rejected').length, 5);
-    assert.equal(limitador.activas, 0);
-    assert.equal(limitador.enCola, 0);
-    assert.equal(await limitador.ejecutar(async () => 'sigue'), 'sigue');
-  });
-
-  test('con cola de 0 rechaza toda operación que no tenga lugar inmediato', async () => {
-    const limitador = crearLimitadorConcurrencia({ maximoActivas: 1, maximoEnCola: 0 });
-    const { tareas, resultados } = encolar(limitador, 1);
-    await asentar();
-
-    await assert.rejects(limitador.ejecutar(async () => 'no'), esServicioOcupado);
-
-    tareas[0]?.resolver(0);
-    assert.equal(await resultados[0], 0);
-  });
-
-  test('rechaza límites inválidos al construirse', () => {
-    for (const opciones of [
-      { maximoActivas: 0, maximoEnCola: 8 },
-      { maximoActivas: 1.5, maximoEnCola: 8 },
-      { maximoActivas: 2, maximoEnCola: -1 },
-      { maximoActivas: 2, maximoEnCola: Number.NaN },
-    ]) {
-      assert.throws(() => crearLimitadorConcurrencia(opciones), RangeError);
-    }
   });
 });

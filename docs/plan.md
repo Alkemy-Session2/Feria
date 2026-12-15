@@ -13,7 +13,7 @@ Feria Andina permite gestionar pedidos de productos de cooperativas: catálogo, 
 
 ## 2. Estado de la entrega al 15 de diciembre de 2026
 
-La candidata 0.2.0 cubre los RF acordados. El [PR #2](https://github.com/Alkemy-Session2/Feria/pull/2) sigue abierto. [Verificar pasó para 9262754](https://github.com/Alkemy-Session2/Feria/actions/runs/49472244913), antes de incorporar E2E al workflow. Se validaron localmente 665 pruebas y tres recorridos en Chromium. La sección 10 distingue las tareas locales de la evidencia remota pendiente. Los avances fechados y las propuestas de commits que siguen son registros históricos.
+La candidata 0.2.0 cubre los RF acordados. El [PR #2](https://github.com/Alkemy-Session2/Feria/pull/2) sigue abierto. [Verificar pasó para 9262754](https://github.com/Alkemy-Session2/Feria/actions/runs/49472244913), antes de incorporar E2E al workflow. Tras la simplificación, la suite consta de 200 pruebas y tres recorridos en Chromium. La sección 10 distingue las tareas locales de la evidencia remota pendiente. Los avances fechados y las propuestas de commits que siguen son registros históricos.
 
 ### Línea base histórica
 
@@ -352,13 +352,15 @@ Estado actual en la sección 10. Se conserva el plan de publicación original a 
 
 ## 7. Estrategia de pruebas
 
+Tras QA-02 pasaron 8 pruebas web, 47 unitarias de API, 6 HTTP, 42 de seguridad y 97 de integración con contrato. Los tres recorridos E2E se cuentan aparte. Las matrices históricas describen el alcance en cada etapa. El [registro de QA-02](bitacora.md#qa-02) detalla las comprobaciones retiradas.
+
 | Tipo | Dónde | Qué cubre | Requiere PostgreSQL |
 |---|---|---|---|
 | Unitarias | `api/tests/unit/<módulo>/` | Reglas de negocio, cálculo, schemas, hash de contraseñas, limitadores, tokens, cookies y services con casos borde | No |
-| HTTP | `api/tests/http/` | `createApp` con dobles: `401` en rutas privadas, precedencia de errores, atributos de la cookie | No |
-| Seguridad | `api/tests/security/` | `hostPermitido`, reglas exactas de `origenPermitido`, clave del limitador, enumeración de usuarios y ausencia de secretos y datos personales en respuestas y registros | No |
+| HTTP | `api/tests/http/` | `createApp` con dobles: `401` en rutas privadas, paginación, campos públicos y errores del catálogo | No |
+| Seguridad | `api/tests/security/` | `hostPermitido`, casos de `origenPermitido`, límites por conexión, cookies y ausencia de secretos y datos personales en respuestas y registros | No |
 | Integración | `api/tests/integration/` | Endpoints sobre `feria_andina_test`, transacciones, concurrencia y matriz de acceso cruzado con dos cooperativas | Sí |
-| Contrato | `api/tests/integration/openapi.integration.test.ts` | Un caso por cada estado documentado | Sí |
+| Contrato | `api/tests/integration/openapi.integration.test.ts` | Éxito por operación, errores seleccionados, coincidencia de rutas, esquemas y ejemplos | Sí |
 | Recorridos de API | `api/tests/integration/` | Anónimo crea un pedido; la cooperativa lo lista, confirma y entrega; cancelación con reposición de stock | Sí |
 | Web | `web/src/**/*.test.ts(x)` | Lógica del carrito, cálculo de la vista previa y cliente HTTP (Vitest); componentes en los recorridos de navegador | No |
 | Navegador | Playwright en `web/e2e.ts` | Recorridos a 360, 768 y 1440 px | Sí |

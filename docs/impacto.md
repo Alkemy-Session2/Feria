@@ -321,3 +321,19 @@ Codex, 2026-12-15 UTC. Primera consulta a las 05:38:22 y corte de medición a la
 Las mediciones muestran dónde se necesitó revisión. T-03 pasó 112 pruebas de integración inicialmente y recibió un ajuste humano. T-04 y T-06 comenzaron con 39/40 y 58/59 casos nuevos aprobados. T-05 detectó un problema de tipos pese a pasar sus 69 pruebas nuevas. T-07 necesitó tres correcciones de producción tras la revisión final. Estos cinco registros distinguen calidad inicial, tiempo observado y retrabajo, aunque sus intervalos no son directamente comparables.
 
 La evidencia más clara de la utilidad de reproducir el entorno es CI-01 frente a CI-02. Las 270 pruebas locales en PostgreSQL 16 no identificaron el cambio de SQLSTATE. Con el log y PostgreSQL 18 se reprodujo el fallo y se corrigió una sola expectativa sin relajar las comprobaciones. Para próximos trabajos conviene registrar desde el principio la versión del entorno, el primer fallo y el tiempo de revisión humana. No se puede calcular ahorro porcentual ni atribuir productividad a una herramienta sin línea base comparable y tiempos humanos medidos.
+
+## QA-01 · Simplificación de pruebas · 2026-12-15
+
+- Intervalo de inspección y verificación de Codex de 06:21:47 a 06:42:09 UTC (20 min 22 s, incluidas esperas). Sin medición humana.
+- Se eliminaron 68 de 665 casos ejecutables (10,2 %). El desglose figura en la bitácora. Las 597 pruebas restantes y los tres recorridos E2E pasaron localmente. Pasaron también lint, tipos, compilación y validación OpenAPI. npm audit informó cero vulnerabilidades.
+- El informe global de `test:coverage` de API pasó de 93,89 % a 93,77 % de líneas. Ramas y funciones quedaron en 96,88 % y 99,52 %, respectivamente, como al inicio.
+- Retrabajo de la revisión con `refactor-seguro`. Se corrigió una llave sobrante detectada por lint y se completó la copia temporal de referencia con los archivos de soporte necesarios. La primera reducción bajó la cobertura de ramas a 96,73 %. Al recuperar tres casos de contrato se recuperó el porcentaje inicial. Comparar solo nombres de pruebas habría ocultado esa diferencia.
+- Resultados locales en feria_andina_test. La regresión del SQLSTATE se conserva, sin una nueva ejecución en ambas versiones de PostgreSQL ni en CI remoto.
+
+## QA-02 · 2026-12-15 · Reducción a 200 pruebas
+
+- Intervalo medido de inspección, edición y verificaciones de Codex de 06:46:51 a 06:51:20 UTC, 4 min 29 s incluidas esperas. No se midió tiempo humano.
+- Se retiraron 397 de 597 pruebas (66,5 %). La primera selección aún excedía el límite. Se depuraron más casos equivalentes, imports, dobles y preparaciones sin uso. Se priorizó comprobar SHA-256 sobre la sesión almacenada y conservar la normalización del correo frente a intentos de acceso.
+- Pasaron `npm run check` (8 web y 95 API, lint, tipos, compilación y OpenAPI), 97 pruebas de integración y contrato en `feria_andina_test`, y los tres recorridos E2E. Cobertura reejecutó 192 pruebas de API sin omisiones. `npm audit` informó cero vulnerabilidades y `git diff --check` pasó.
+- Cobertura global de API según el mismo script de Node en QA-01 y QA-02. Las líneas pasaron de 93,77 % a 93,03 %, las ramas de 96,88 % a 93,20 % y las funciones se mantuvieron en 99,52 %.
+- La selección asistida por IA redujo duplicación, con una pérdida medible de cobertura de ramas. Un porcentaje de funciones estable no garantiza las variantes de error retiradas. Véanse el [alcance y los archivos de QA-02](bitacora.md#qa-02). Verificación local sin repetir la matriz PostgreSQL 16/18 ni ejecutar CI remoto.

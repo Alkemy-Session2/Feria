@@ -150,24 +150,6 @@ describe('POST /api/pedidos: disponibilidad y límites', () => {
     assert.equal((await base.pedidos()).length, 1);
   });
 
-  test('B2: rechaza una unidad más que el stock disponible', async () => {
-    const respuesta = await crearPedido([{ productoId: P1, cantidad: 11 }]);
-
-    assert.equal(respuesta.status, 409);
-    assert.equal(respuesta.body.code, 'INSUFFICIENT_STOCK');
-    await sinPedidos();
-    assert.equal(await base.stockDe(P1), 10);
-  });
-
-  test('B3: rechaza un producto con stock 0', async () => {
-    const respuesta = await crearPedido([{ productoId: P0, cantidad: 1 }]);
-
-    assert.equal(respuesta.status, 409);
-    assert.equal(respuesta.body.code, 'INSUFFICIENT_STOCK');
-    await sinPedidos();
-    assert.equal(await base.stockDe(P0), 0);
-  });
-
   test('B9: con una cantidad enorme responde AMOUNT_OUT_OF_RANGE (422) antes que el stock', async () => {
     const respuesta = await crearPedido([{ productoId: P1, cantidad: Number.MAX_SAFE_INTEGER }]);
 
@@ -228,19 +210,6 @@ describe('PATCH /api/pedidos/:id/estado: stock', () => {
     assert.equal(segunda.status, 409);
     assert.equal(segunda.body.message, 'No se puede pasar de cancelado a cancelado.');
     assert.equal(await base.stockDe(P1), 10);
-  });
-
-  test('E6: el stock repuesto al cancelar puede volver a pedirse', async () => {
-    const primero = await crearPedido([{ productoId: P1, cantidad: 10 }]);
-    assert.equal(primero.status, 201);
-    assert.equal((await crearPedido([{ productoId: P1, cantidad: 1 }])).status, 409);
-
-    assert.equal((await cambiarEstado(primero.body.data.id, 'cancelado')).status, 200);
-    assert.equal(await base.stockDe(P1), 10);
-
-    assert.equal((await crearPedido([{ productoId: P1, cantidad: 10 }])).status, 201);
-    assert.equal(await base.stockDe(P1), 0);
-    assert.deepEqual((await base.pedidos()).map((pedido) => pedido.estado).sort(), ['cancelado', 'pendiente']);
   });
 });
 

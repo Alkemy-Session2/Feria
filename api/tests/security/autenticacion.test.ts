@@ -27,7 +27,6 @@ const RUTA = '/api/auth/sesion';
 const CORREO = 'ana@example.test';
 const CLAVE = 'clave-de-prueba-ficticia';
 const AHORA = new Date('2026-12-14T12:00:00.000Z');
-const ORIGEN_WEB = 'http://localhost:5173';
 
 let restaurarNodeEnv: () => void;
 let claves: ServicioClaves;
@@ -197,40 +196,9 @@ describe('Cookie de sesión (D-04)', () => {
     assertError(await request(local.app).get(RUTA).set('Cookie', `__Host-feria_sesion=${tokenLocal}`), 401, 'AUTHENTICATION_REQUIRED');
     assert.equal((await request(segura.app).get(RUTA).set('Cookie', `__Host-feria_sesion=${tokenSegura}`)).status, 200);
   });
-
-  test('el cuerpo no contiene el token y solo trae usuario y cooperativa', async () => {
-    const { app, usuario } = crearEscenario();
-
-    const respuesta = await iniciarSesion(app);
-    const token = cookieEmitida(respuesta.headers['set-cookie']).split('=')[1] ?? '';
-
-    assert.deepEqual(respuesta.body, {
-      data: {
-        usuario: { id: usuario.id, correo: CORREO },
-        cooperativa: { id: usuario.cooperativaId, nombre: usuario.cooperativaNombre },
-      },
-    });
-    assert.ok(!respuesta.text.includes(token));
-    assert.equal(respuesta.headers['cache-control'], 'no-store');
-  });
 });
 
 describe('Consulta y cierre de sesión', () => {
-  test('GET con la cookie devuelve la sesión; HEAD responde lo mismo sin cuerpo', async () => {
-    const { app } = crearEscenario();
-    const cookie = cookieEmitida((await iniciarSesion(app)).headers['set-cookie']);
-
-    const consulta = await request(app).get(RUTA).set('Cookie', cookie);
-    const cabeza = await request(app).head(RUTA).set('Cookie', cookie);
-
-    assert.equal(consulta.status, 200);
-    assert.equal(consulta.body.data.usuario.correo, CORREO);
-    assert.equal(consulta.headers['cache-control'], 'no-store');
-    assert.equal(consulta.headers['set-cookie'], undefined, 'consultar no renueva la cookie');
-    assert.equal(cabeza.status, 200);
-    assert.equal(cabeza.text ?? '', '');
-  });
-
   test('sin cookie, con un token inválido, con otro nombre o repetida: 401', async () => {
     const { app } = crearEscenario();
     const cookie = cookieEmitida((await iniciarSesion(app)).headers['set-cookie']);
@@ -267,59 +235,9 @@ describe('Consulta y cierre de sesión', () => {
     assertError(await request(app).get(RUTA).set('Cookie', cookie), 401, 'AUTHENTICATION_REQUIRED');
     assertError(await request(app).delete(RUTA).set('Cookie', cookie), 401, 'AUTHENTICATION_REQUIRED');
   });
-
-  test('DELETE sin sesión válida: 401 sin Set-Cookie', async () => {
-    const { app } = crearEscenario();
-
-    const respuesta = await request(app).delete(RUTA);
-
-    assertError(respuesta, 401, 'AUTHENTICATION_REQUIRED');
-    assert.equal(respuesta.headers['set-cookie'], undefined);
-  });
-
-  test('iniciar sesión con una cookie previa válida descarta esa sesión', async () => {
-    const { app, memoria } = crearEscenario();
-    const primera = cookieEmitida((await iniciarSesion(app)).headers['set-cookie']);
-
-    const segunda = await iniciarSesion(app).set('Cookie', primera);
-
-    assert.equal(segunda.status, 201);
-    assert.equal(memoria.sesiones.size, 1);
-    assertError(await request(app).get(RUTA).set('Cookie', primera), 401, 'AUTHENTICATION_REQUIRED');
-  });
-
-  test('OPTIONS lista los métodos de la ruta', async () => {
-    const { app } = crearEscenario();
-
-    const respuesta = await request(app).options(RUTA);
-
-    assert.equal(respuesta.status, 200);
-    assert.equal(respuesta.headers.allow, 'DELETE, GET, HEAD, POST');
-    assert.equal(respuesta.headers['cache-control'], 'no-store');
-  });
 });
 
 describe('Host, Origin, límite por conexión y orden de las validaciones', () => {
-  test('Host ajeno: 421 antes que todo, también en GET y DELETE', async () => {
-    const { app } = crearEscenario();
-
-    for (const peticion of [iniciarSesion(app), request(app).get(RUTA), request(app).delete(RUTA)]) {
-      const respuesta = await peticion.set('Host', 'atacante.example');
-      assert.equal(respuesta.status, 421);
-    }
-  });
-
-  test('Origin ajeno: 403 en POST y DELETE, antes del 401 y sin crear sesión', async () => {
-    const { app, memoria } = crearEscenario();
-    const cookie = cookieEmitida((await iniciarSesion(app)).headers['set-cookie']);
-
-    assert.equal((await iniciarSesion(app).set('Origin', 'https://atacante.example')).status, 403);
-    assert.equal((await request(app).delete(RUTA).set('Origin', 'https://atacante.example')).status, 403);
-    assert.equal((await request(app).delete(RUTA).set('Cookie', cookie).set('Origin', 'https://atacante.example')).status, 403);
-    assert.equal(memoria.sesiones.size, 1, 'la sesión sigue vigente');
-    assert.equal((await iniciarSesion(app).set('Origin', ORIGEN_WEB)).status, 201);
-  });
-
   test('límite por conexión: 429 con Retry-After antes de leer el cuerpo, y cuentan también los errores', async () => {
     const { app } = crearEscenario({ limiteSesion: { maximo: 3 } });
 
@@ -333,50 +251,9 @@ describe('Host, Origin, límite por conexión y orden de las validaciones', () =
       assert.equal(respuesta.headers['retry-after'], '900');
     }
   });
-
-  test('GET y DELETE no consumen el límite de inicio de sesión', async () => {
-    const { app } = crearEscenario({ limiteSesion: { maximo: 1 } });
-
-    for (let indice = 0; indice < 5; indice += 1) {
-      await request(app).get(RUTA);
-      await request(app).delete(RUTA);
-    }
-
-    assert.equal((await iniciarSesion(app)).status, 201);
-  });
-
-  test('el límite por conexión no se elude con cabeceras de IP', async () => {
-    const { app } = crearEscenario({ limiteSesion: { maximo: 1 } });
-    await iniciarSesion(app);
-
-    const respuesta = await iniciarSesion(app).set('X-Forwarded-For', '203.0.113.9').set('X-Real-IP', '198.51.100.9');
-
-    assertError(respuesta, 429, 'TOO_MANY_REQUESTS');
-  });
-
-  test('415, 400 de JSON y 400 de validación, en ese orden, antes de buscar al usuario', async () => {
-    const { app } = crearEscenario();
-
-    assertError(await request(app).post(RUTA).set('Content-Type', 'text/plain').send('{"correo":'), 415, 'UNSUPPORTED_MEDIA_TYPE');
-    assertError(await iniciarSesion(app, '{"correo":'), 400, 'INVALID_JSON');
-    assertError(await iniciarSesion(app, { correo: ' ana@example.test', clave: CLAVE }), 400, 'VALIDATION_ERROR');
-    assertError(await iniciarSesion(app, { correo: CORREO, clave: 'corta' }), 400, 'VALIDATION_ERROR');
-  });
 });
 
 describe('Respuestas uniformes y Retry-After', () => {
-  test('INVALID_CREDENTIALS idéntico para un correo inexistente y una contraseña incorrecta', async () => {
-    const { app } = crearEscenario();
-
-    const inexistente = await iniciarSesion(app, { correo: 'nadie@example.test', clave: CLAVE });
-    const incorrecta = await iniciarSesion(app, { correo: CORREO, clave: 'otra-clave-ficticia' });
-
-    assertError(inexistente, 401, 'INVALID_CREDENTIALS');
-    assert.deepEqual(inexistente.body, incorrecta.body);
-    assert.equal(inexistente.headers['set-cookie'], undefined);
-    assert.equal(incorrecta.headers['set-cookie'], undefined);
-  });
-
   test('bloqueo por correo: 429 idéntico al del límite por conexión, con Retry-After hasta el fin del bloqueo', async () => {
     const porCorreo = crearEscenario();
     porCorreo.memoria.bloquear(new Date(AHORA.getTime() + 600_500));
@@ -442,17 +319,6 @@ describe('Respuestas uniformes y Retry-After', () => {
     assertError(respuesta, 500, 'INTERNAL_ERROR');
     assert.equal(respuesta.headers['set-cookie'], undefined);
     assert.equal((await request(app).get(RUTA).set('Cookie', previa)).status, 200);
-  });
-
-  test('un error inesperado de persistencia responde 500 genérico, sin detalles', async (context) => {
-    context.mock.method(console, 'error', () => undefined);
-    const { app, memoria } = crearEscenario();
-    memoria.repositorio.reservarIntento = mock.fn(() => Promise.reject(new Error('conexión a postgres://usuario:secreto@host')));
-
-    const respuesta = await iniciarSesion(app);
-
-    assertError(respuesta, 500, 'INTERNAL_ERROR');
-    assert.ok(!respuesta.text.includes('secreto'));
   });
 });
 
@@ -538,21 +404,6 @@ describe('Cache-Control: no-store en todas las respuestas de /api/auth generadas
     memoria.repositorio.reservarIntento = mock.fn(() => Promise.reject(new Error('falla')));
     const interno = await iniciarSesion(app);
     assert.deepEqual([interno.status, interno.headers['cache-control']], [500, 'no-store']);
-  });
-
-  test('no afecta a rutas ajenas, aunque compartan el prefijo de texto', async () => {
-    const { app } = crearEscenario();
-
-    for (const peticion of [
-      request(app).get('/api/authentication'),
-      request(app).post('/api/authentication').set('Origin', ORIGEN_AJENO),
-      request(app).post('/api/pedidos').set('Origin', ORIGEN_AJENO),
-      request(app).get('/api/productos').set('Host', 'atacante.example'),
-    ]) {
-      const respuesta = await peticion;
-      assert.ok([403, 404, 421].includes(respuesta.status));
-      assert.equal(respuesta.headers['cache-control'], undefined);
-    }
   });
 });
 

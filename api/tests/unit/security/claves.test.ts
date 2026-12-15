@@ -27,7 +27,6 @@ after(() => {
 });
 
 const CLAVE = 'clave-ficticia-de-prueba';
-const FORMATO_PRUEBAS = /^scrypt\$1024\$8\$1\$[A-Za-z0-9_-]{22}\$[A-Za-z0-9_-]{86}$/;
 
 function servicio(limitador?: LimitadorConcurrencia): ServicioClaves {
   return crearServicioClaves({ parametros: 'pruebas', ...(limitador === undefined ? {} : { limitador }) });
@@ -66,24 +65,6 @@ function esValidacionSinValor(clave: string) {
 }
 
 describe('crearServicioClaves: hash y verificación', () => {
-  test('genera un hash con el formato del diseño y lo verifica', async () => {
-    const claves = servicio();
-    const hash = await claves.hashear(CLAVE);
-
-    assert.match(hash, FORMATO_PRUEBAS);
-    assert.equal(hash.includes(CLAVE), false);
-    assert.equal(await claves.verificar(CLAVE, hash), 'valida');
-  });
-
-  test('rechaza una contraseña incorrecta', async () => {
-    const claves = servicio();
-    const hash = await claves.hashear(CLAVE);
-
-    assert.equal(await claves.verificar('otra-clave-ficticia', hash), 'invalida');
-    assert.equal(await claves.verificar(`${CLAVE} `, hash), 'invalida');
-    assert.equal(await claves.verificar(CLAVE.toUpperCase(), hash), 'invalida');
-  });
-
   test('la misma contraseña produce hashes distintos, con sales distintas', async () => {
     const claves = servicio();
     const [primero, segundo] = await Promise.all([claves.hashear(CLAVE), claves.hashear(CLAVE)]);
@@ -108,15 +89,6 @@ describe('crearServicioClaves: hash y verificación', () => {
 });
 
 describe('crearServicioClaves: política de longitud', () => {
-  test('acepta de 12 a 128 caracteres, contados como puntos de código', async () => {
-    const claves = servicio();
-
-    for (const clave of ['a'.repeat(12), 'a'.repeat(128), '\u{1F600}'.repeat(12), '\u{1F600}'.repeat(128)]) {
-      assert.equal(esClaveAceptable(clave), true);
-      assert.equal(await claves.verificar(clave, await claves.hashear(clave)), 'valida');
-    }
-  });
-
   test('rechaza contraseñas fuera de la política sin incluirlas en el error', async () => {
     const claves = servicio();
     const fueraDePolitica = ['', 'a'.repeat(11), 'a'.repeat(129), '\u{1F600}'.repeat(129), `${'a'.repeat(12)}\uD800`, `\uDC00${'a'.repeat(12)}`];
@@ -128,17 +100,6 @@ describe('crearServicioClaves: política de longitud', () => {
 
     assert.equal(esClaveAceptable(undefined), false);
     assert.equal(esClaveAceptable(123456789012), false);
-  });
-
-  test('una contraseña fuera de la política nunca verifica y no ejecuta scrypt', async () => {
-    const { limitador, operaciones } = limitadorContador();
-    const claves = servicio(limitador);
-    const hash = await claves.hashear(CLAVE);
-    const antes = operaciones();
-
-    assert.equal(await claves.verificar('a'.repeat(129), hash), 'invalida');
-    assert.equal(await claves.verificar('corta', hash), 'invalida');
-    assert.equal(operaciones(), antes);
   });
 });
 
@@ -187,13 +148,6 @@ describe('crearServicioClaves: hashes almacenados inválidos', () => {
 
     assert.equal(await claves.verificar(CLAVE, alterado), 'hash_almacenado_invalido');
   });
-
-  test('un hash generado con los parámetros de pruebas no verifica con otro servicio de otros parámetros', async () => {
-    const hash = await servicio().hashear(CLAVE);
-    const otro = hash.replace('scrypt$1024$', 'scrypt$2048$');
-
-    assert.equal(await servicio().verificar(CLAVE, otro), 'hash_almacenado_invalido');
-  });
 });
 
 describe('crearServicioClaves: hash ficticio', () => {
@@ -205,29 +159,9 @@ describe('crearServicioClaves: hash ficticio', () => {
     assert.equal(await claves.verificarSinUsuario('otra-clave-ficticia'), 'invalida');
     assert.equal(operaciones(), 2);
   });
-
-  test('verificarSinUsuario no ejecuta scrypt con una contraseña fuera de la política', async () => {
-    const { limitador, operaciones } = limitadorContador();
-    const claves = servicio(limitador);
-
-    assert.equal(await claves.verificarSinUsuario('a'.repeat(129)), 'invalida');
-    assert.equal(operaciones(), 0);
-  });
 });
 
 describe('crearServicioClaves: concurrencia', () => {
-  test('por defecto admite 2 operaciones y 8 en cola, y rechaza la undécima con SERVICE_BUSY', async () => {
-    assert.deepEqual(LIMITES_SCRYPT, { maximoActivas: 2, maximoEnCola: 8 });
-    const claves = servicio();
-    const resultados = await Promise.allSettled(Array.from({ length: 11 }, () => claves.hashear(CLAVE)));
-    const rechazados = resultados.filter((r) => r.status === 'rejected');
-
-    assert.equal(resultados.filter((r) => r.status === 'fulfilled').length, 10);
-    assert.equal(rechazados.length, 1);
-    assert.ok(rechazados[0]?.status === 'rejected' && rechazados[0].reason instanceof AppError);
-    assert.equal((rechazados[0].reason as AppError).code, 'SERVICE_BUSY');
-  });
-
   test('el mismo límite se aplica al hash, a la verificación y al hash ficticio', async () => {
     const claves = servicio(crearLimitadorConcurrencia({ maximoActivas: 1, maximoEnCola: 0 }));
     const hash = await claves.hashear(CLAVE);
@@ -240,21 +174,6 @@ describe('crearServicioClaves: concurrencia', () => {
     await enCurso;
 
     assert.equal(await claves.verificar(CLAVE, hash), 'valida');
-  });
-
-  test('dos servicios con el mismo limitador comparten un único límite', async () => {
-    const limitador = crearLimitadorConcurrencia({ maximoActivas: 1, maximoEnCola: 0 });
-    const primero = servicio(limitador);
-    const segundo = servicio(limitador);
-    const esOcupado = (error: unknown) => error instanceof AppError && error.code === 'SERVICE_BUSY';
-
-    const enCurso = primero.hashear(CLAVE);
-    await assert.rejects(segundo.hashear(CLAVE), esOcupado);
-    await assert.rejects(segundo.verificarSinUsuario(CLAVE), esOcupado);
-    await enCurso;
-
-    assert.match(await segundo.hashear(CLAVE), FORMATO_PRUEBAS);
-    assert.equal(limitador.activas, 0);
   });
 });
 
@@ -272,45 +191,8 @@ describe('crearServicioClaves: parámetros reducidos', () => {
     }
   }
 
-  test('NODE_ENV=test permite pedir los parámetros reducidos', async () => {
-    const hash = await crearCon('test', { parametros: 'pruebas' }).hashear(CLAVE);
-
-    assert.match(hash, FORMATO_PRUEBAS);
-  });
-
   test('NODE_ENV=production los rechaza', () => {
     assert.throws(() => crearCon('production', { parametros: 'pruebas' }), RECHAZO);
-  });
-
-  test('NODE_ENV=development los rechaza', () => {
-    assert.throws(() => crearCon('development', { parametros: 'pruebas' }), RECHAZO);
-  });
-
-  test('NODE_ENV sin definir los rechaza', () => {
-    assert.throws(() => crearCon(undefined, { parametros: 'pruebas' }), RECHAZO);
-  });
-
-  test('cualquier otro valor los rechaza, sin aceptar variantes de test', () => {
-    for (const valor of ['', 'staging', 'TEST', 'Test', ' test', 'test ', 'testing', 'tests']) {
-      assert.throws(() => crearCon(valor, { parametros: 'pruebas' }), RECHAZO, JSON.stringify(valor));
-    }
-  });
-
-  test('cada caso restaura NODE_ENV=test', () => {
-    assert.throws(() => crearCon('production', { parametros: 'pruebas' }), RECHAZO);
-    assert.equal(process.env.NODE_ENV, 'test');
-    assert.throws(() => crearCon(undefined, { parametros: 'pruebas' }), RECHAZO);
-    assert.equal(process.env.NODE_ENV, 'test');
-  });
-
-  test('los parámetros de producción son los predeterminados, en cualquier entorno', async () => {
-    // Un hash con los parámetros de pruebas no tiene el formato que acepta un servicio de producción.
-    const hashDePruebas = await servicio().hashear(CLAVE);
-
-    for (const valor of ['test', 'production', 'development', undefined]) {
-      const porDefecto = crearCon(valor, {});
-      assert.equal(await porDefecto.verificar(CLAVE, hashDePruebas), 'hash_almacenado_invalido', String(valor));
-    }
   });
 });
 

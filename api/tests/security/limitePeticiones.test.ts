@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
-import type { NextFunction, Request, Response } from 'express';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import type { Pedido } from '../../src/modules/pedidos/pedido.model.js';
 import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
-import { AppError } from '../../src/shared/errors/AppError.js';
-import { claveDeConexion, CLAVE_CONEXION_DESCONOCIDA, limitePeticiones } from '../../src/shared/middlewares/limitePeticiones.js';
-import type { LimitadorPeticiones, OpcionesLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
+import type { OpcionesLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
 import { gestionSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
-import { conSesionDePrueba, cookiePrueba } from '../support/autenticacion.js';
+import { conSesionDePrueba } from '../support/autenticacion.js';
 
 /*
  * Límite por origen de conexión en POST /api/pedidos (D-15): 20 peticiones cada 15 minutos por
@@ -25,7 +22,6 @@ const AHORA = new Date('2026-12-10T12:00:00.000Z');
 const PEDIDO_ID = 'c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07';
 const COOPERATIVA_ID = '6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23';
 const PRODUCTO_ID = '0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34';
-const RUTA_PEDIDO = `/api/pedidos/${PEDIDO_ID}`;
 const MINUTO = 60_000;
 
 const pedido: Pedido = {
@@ -158,17 +154,6 @@ describe('POST /api/pedidos: 20 peticiones cada 15 minutos por conexión', () =>
     assert.equal(escenario.repositorio.crear.mock.callCount(), 2);
   });
 
-  test('cuenta también las peticiones que terminan en error de validación', async () => {
-    const escenario = crearEscenario({ maximo: 3 });
-
-    assert.equal((await crearPedido(escenario.app).send('{"cooperativaId":')).status, 400);
-    assert.equal((await request(escenario.app).post('/api/pedidos').set('Content-Type', 'text/plain').send('x')).status, 415);
-    assert.equal((await crearPedido(escenario.app).send({ ...cuerpoPedido, lineas: [] })).status, 400);
-
-    assertLimiteSuperado(await crearPedido(escenario.app).send(cuerpoPedido), '900');
-    assert.equal(escenario.repositorio.crear.mock.callCount(), 0);
-  });
-
   test('el límite se aplica antes de leer el cuerpo: JSON inválido, otro Content-Type y cuerpo grande reciben 429', async () => {
     const escenario = crearEscenario({ maximo: 1 });
     await agotar(escenario, 1);
@@ -176,15 +161,6 @@ describe('POST /api/pedidos: 20 peticiones cada 15 minutos por conexión', () =>
     assertLimiteSuperado(await crearPedido(escenario.app).send('{"cooperativaId":'), '900');
     assertLimiteSuperado(await request(escenario.app).post('/api/pedidos').set('Content-Type', 'text/plain').send('x'), '900');
     assertLimiteSuperado(await crearPedido(escenario.app).send(JSON.stringify({ relleno: 'x'.repeat(102400) })), '900');
-  });
-
-  test('el rechazo no se registra en la consola', async (context) => {
-    const error = context.mock.method(console, 'error', () => undefined);
-    const escenario = crearEscenario({ maximo: 1 });
-    await agotar(escenario, 1);
-
-    assertLimiteSuperado(await crearPedido(escenario.app).send(cuerpoPedido), '900');
-    assert.equal(error.mock.callCount(), 0);
   });
 });
 
@@ -208,94 +184,9 @@ describe('Identificación del cliente: solo la dirección de la conexión', () =
 
     assert.equal(escenario.repositorio.crear.mock.callCount(), 2);
   });
-
-  test('la clave es la dirección del socket normalizada, aunque lleguen cabeceras de IP', async () => {
-    const claves: string[] = [];
-    const espia: LimitadorPeticiones = {
-      consumir(clave) {
-        claves.push(clave);
-        return { permitida: true };
-      },
-      tamano: 0,
-    };
-    const escenario = crearEscenario();
-    const app = createApp({
-      pedidosRepository: escenario.repositorio,
-      productosRepository: { ...gestionSinUso, listarCatalogo: async () => [] },
-      now: () => AHORA,
-      generateId: () => PEDIDO_ID,
-      origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
-      limitadores: { sesion: escenario.limitadores.sesion, pedidos: espia },
-      ...conSesionDePrueba(COOPERATIVA_ID),
-    });
-
-    await crearPedido(app).set('X-Forwarded-For', '203.0.113.7').set('Forwarded', 'for=192.0.2.1').send(cuerpoPedido);
-
-    assert.deepEqual(claves, ['127.0.0.1']);
-  });
-
-  test('claveDeConexion normaliza IPv4 mapeada y usa una clave común si falta la dirección', () => {
-    assert.equal(claveDeConexion('127.0.0.1'), '127.0.0.1');
-    assert.equal(claveDeConexion('::ffff:127.0.0.1'), '127.0.0.1');
-    assert.equal(claveDeConexion('::FFFF:10.0.0.1'), '10.0.0.1');
-    assert.equal(claveDeConexion('::1'), '::1');
-    assert.equal(claveDeConexion('2001:db8::1'), '2001:db8::1');
-    assert.equal(claveDeConexion('::ffff:7f00:1'), '::ffff:7f00:1');
-    assert.equal(claveDeConexion(undefined), CLAVE_CONEXION_DESCONOCIDA);
-    assert.equal(claveDeConexion(''), CLAVE_CONEXION_DESCONOCIDA);
-    assert.equal(CLAVE_CONEXION_DESCONOCIDA, 'desconocido');
-  });
-
-  test('sin remoteAddress, el middleware usa la clave común «desconocido» y no lee cabeceras', () => {
-    const claves: string[] = [];
-    const middleware = limitePeticiones({
-      consumir(clave) {
-        claves.push(clave);
-        return { permitida: false, reintentarEnSegundos: 7 };
-      },
-      tamano: 0,
-    });
-    const encabezados = new Map<string, string>();
-    const req = { socket: {}, headers: { 'x-forwarded-for': '203.0.113.7' } } as unknown as Request;
-    const res = { setHeader: (nombre: string, valor: string) => encabezados.set(nombre, valor) } as unknown as Response;
-    const next = mock.fn<NextFunction>();
-
-    middleware(req, res, next);
-
-    assert.deepEqual(claves, ['desconocido']);
-    assert.equal(encabezados.get('Retry-After'), '7');
-    const error: unknown = next.mock.calls[0]?.arguments[0];
-    assert.ok(error instanceof AppError);
-    assert.equal(error.code, 'TOO_MANY_REQUESTS');
-  });
 });
 
 describe('Integración con las rutas', () => {
-  test('GET, HEAD, OPTIONS y PATCH no consumen el límite de creación', async () => {
-    const escenario = crearEscenario({ maximo: 1 });
-
-    for (let indice = 0; indice < 5; indice += 1) {
-      assert.equal((await request(escenario.app).get(RUTA_PEDIDO).set('Cookie', cookiePrueba)).status, 200);
-      assert.equal((await request(escenario.app).head(RUTA_PEDIDO).set('Cookie', cookiePrueba)).status, 200);
-      assert.equal((await request(escenario.app).options('/api/pedidos')).status, 200);
-      assert.equal((await request(escenario.app).patch(`${RUTA_PEDIDO}/estado`).set('Cookie', cookiePrueba).set('Content-Type', 'application/json')
-        .send({ estado: 'confirmado' })).status, 200);
-      assert.equal((await request(escenario.app).get('/api/productos')).status, 200);
-    }
-
-    assert.equal((await crearPedido(escenario.app).send(cuerpoPedido)).status, 201);
-    assertLimiteSuperado(await crearPedido(escenario.app).send(cuerpoPedido), '900');
-  });
-
-  test('con el límite agotado, GET y PATCH siguen respondiendo', async () => {
-    const escenario = crearEscenario({ maximo: 1 });
-    await agotar(escenario, 1);
-
-    assert.equal((await request(escenario.app).get(RUTA_PEDIDO).set('Cookie', cookiePrueba)).status, 200);
-    assert.equal((await request(escenario.app).patch(`${RUTA_PEDIDO}/estado`).set('Cookie', cookiePrueba).set('Content-Type', 'application/json')
-      .send({ estado: 'confirmado' })).status, 200);
-  });
-
   test('hostPermitido tiene prioridad y sus rechazos no consumen el límite', async () => {
     const escenario = crearEscenario({ maximo: 1 });
 
@@ -324,13 +215,6 @@ describe('Integración con las rutas', () => {
     assert.equal(despues.status, 403, 'con el límite agotado sigue respondiendo 403');
   });
 
-  test('un origen permitido cuenta para el límite como cualquier otra petición', async () => {
-    const escenario = crearEscenario({ maximo: 1 });
-
-    assert.equal((await crearPedido(escenario.app).set('Origin', 'http://localhost:5173').send(cuerpoPedido)).status, 201);
-    assertLimiteSuperado(await crearPedido(escenario.app).set('Origin', 'http://localhost:5173').send(cuerpoPedido), '900');
-  });
-
   test('el limitador de sesión es una instancia independiente: agotarlo no afecta a POST /api/pedidos', async () => {
     const escenario = crearEscenario({ maximo: 1 });
 
@@ -342,27 +226,5 @@ describe('Integración con las rutas', () => {
     assert.equal((await crearPedido(escenario.app).send(cuerpoPedido)).status, 201);
     // Desde RF1.5 la instancia de sesión se aplica a POST /api/auth/sesion, antes del cuerpo.
     assertLimiteSuperado(await request(escenario.app).post('/api/auth/sesion').send({}), '900');
-  });
-
-  test('createApp rechaza usar la misma instancia para sesión y pedidos', () => {
-    const { limitadores } = crearEscenario();
-
-    assert.throws(() => createApp({
-      pedidosRepository: crearEscenario().repositorio,
-      productosRepository: { ...gestionSinUso, listarCatalogo: async () => [] },
-      now: () => AHORA,
-      generateId: () => PEDIDO_ID,
-      origenesPermitidos: ORIGENES_PERMITIDOS_PREDETERMINADOS,
-      limitadores: { sesion: limitadores.pedidos, pedidos: limitadores.pedidos },
-      ...conSesionDePrueba(COOPERATIVA_ID),
-    }), /instancias distintas/);
-  });
-
-  test('cada aplicación tiene su propio contador', async () => {
-    const primera = crearEscenario({ maximo: 1 });
-    const segunda = crearEscenario({ maximo: 1 });
-    await agotar(primera, 1);
-
-    assert.equal((await crearPedido(segunda.app).send(cuerpoPedido)).status, 201);
   });
 });

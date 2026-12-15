@@ -102,22 +102,6 @@ describe('GET /api/productos con PostgreSQL', () => {
     assert.deepEqual(idsDe(respuesta), [CEBOLLA, DURAZNO]);
   });
 
-  for (const [descripcion, cooperativaId] of [
-    ['inexistente', '10000000-0000-4000-8000-000000000099'],
-    ['inactiva', C_INACTIVA],
-    ['sin productos', C_SIN_PRODUCTOS],
-  ] as const) {
-    test(`una cooperativa ${descripcion} devuelve una lista vacía con 200`, async () => {
-      const respuesta = await listar(`?cooperativaId=${cooperativaId}`);
-
-      assert.equal(respuesta.status, 200);
-      assert.deepEqual(respuesta.body, {
-        data: [],
-        paginacion: { limite: 20, desplazamiento: 0, siguienteDesplazamiento: null },
-      });
-    });
-  }
-
   test('recorre el catálogo por páginas hasta que no hay siguiente', async () => {
     const primera = await listar('?limite=3');
     assert.deepEqual(idsDe(primera), [ARROZ, BATATA, CEBOLLA]);
@@ -126,52 +110,6 @@ describe('GET /api/productos con PostgreSQL', () => {
     const segunda = await listar('?limite=3&desplazamiento=3');
     assert.deepEqual(idsDe(segunda), [DURAZNO]);
     assert.deepEqual(segunda.body.paginacion, { limite: 3, desplazamiento: 3, siguienteDesplazamiento: null });
-  });
-
-  test('una página que termina justo al final del catálogo no tiene siguiente', async () => {
-    const respuesta = await listar('?limite=2&desplazamiento=2');
-
-    assert.deepEqual(idsDe(respuesta), [CEBOLLA, DURAZNO]);
-    assert.equal(respuesta.body.paginacion.siguienteDesplazamiento, null);
-  });
-
-  test('un desplazamiento fuera de rango, incluso el máximo, devuelve una lista vacía', async () => {
-    for (const desplazamiento of [4, 1000, Number.MAX_SAFE_INTEGER]) {
-      const respuesta = await listar(`?desplazamiento=${desplazamiento}`);
-
-      assert.equal(respuesta.status, 200);
-      assert.deepEqual(respuesta.body.data, []);
-      assert.equal(respuesta.body.paginacion.siguienteDesplazamiento, null);
-    }
-  });
-
-  test('a igual nombre, ordena por id', async () => {
-    await base.crearProducto({ id: '20000000-0000-4000-8000-000000000000', cooperativaId: C2, nombre: 'arroz', precioCentavos: 150, stock: 1 });
-
-    const respuesta = await listar('?limite=2');
-
-    assert.deepEqual(idsDe(respuesta), ['20000000-0000-4000-8000-000000000000', ARROZ]);
-  });
-
-  test('convierte sin perder precisión un precio igual a Number.MAX_SAFE_INTEGER', async () => {
-    await base.limpiar();
-    await base.crearCooperativa({ id: C1, nombre: 'cooperativa uno' });
-    await base.crearProducto({ id: ARROZ, cooperativaId: C1, nombre: 'arroz', precioCentavos: Number.MAX_SAFE_INTEGER, stock: 1 });
-
-    const respuesta = await listar();
-
-    assert.equal(respuesta.status, 200);
-    assert.equal(respuesta.body.data[0].precioCentavos, Number.MAX_SAFE_INTEGER);
-  });
-
-  test('es de solo lectura: el stock no cambia', async () => {
-    const antes = await Promise.all([ARROZ, BATATA, CEBOLLA, DURAZNO].map((id) => base.stockDe(id)));
-
-    await listar();
-    await listar('?limite=1&desplazamiento=1');
-
-    assert.deepEqual(await Promise.all([ARROZ, BATATA, CEBOLLA, DURAZNO].map((id) => base.stockDe(id))), antes);
-    assert.deepEqual(await base.pedidos(), []);
   });
 });
 

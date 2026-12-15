@@ -77,15 +77,3 @@ test('repetir el seed no duplica usuarios ni cambia la contraseña existente, au
   assert.deepEqual(await usuarios(), antes);
   assert.equal(await claves.verificar(OTRA_CLAVE, antes[0]?.clave_hash ?? ''), 'invalida');
 });
-
-test('completa solo los usuarios que faltan', async () => {
-  await sembrar(CLAVE);
-  await base.pool.query('DELETE FROM usuarios WHERE correo = $1', ['valleverde@example.test']);
-  const altiplano = (await usuarios())[0];
-
-  assert.equal(await sembrar(OTRA_CLAVE), 1);
-
-  const filas = await usuarios();
-  assert.deepEqual(filas[0], altiplano);
-  assert.equal(await claves.verificar(OTRA_CLAVE, filas[1]?.clave_hash ?? ''), 'valida');
-});

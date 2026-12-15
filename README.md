@@ -216,7 +216,7 @@ Los ejemplos de cuerpos, parámetros, errores y respuestas para integrar la web 
     * `HEAD` responde como el `GET` equivalente, sin cuerpo;
     * `OPTIONS` responde `200` con el encabezado `Allow`.
 
-La especificación completa, con parámetros, validaciones, respuestas y los 23 códigos de error, está en `docs/openapi.yaml`. La prueba de contrato `api/tests/integration/openapi.integration.test.ts` comprueba que la API real la cumpla. Para validar solo el documento:
+La especificación completa, con parámetros, validaciones, respuestas y los 23 códigos de error, está en `docs/openapi.yaml`. La prueba de contrato `api/tests/integration/openapi.integration.test.ts` contrasta una respuesta exitosa real por operación de negocio, errores representativos y ejemplos del documento. HEAD y OPTIONS se ejercitan en el catálogo. La suite reducida dejó de recorrer cada combinación de ruta y estado. Para validar solo el documento:
 
 ```sh
 npm run openapi:validate
@@ -366,6 +366,8 @@ Las pruebas de la web están junto al código (`web/src/`, Vitest). Las de la AP
 | `npm run test:watch --workspace api` | Pruebas de la API sin PostgreSQL, en modo observación |
 | `npm run test:integration --workspace api` | Pruebas de `integration/`, en serie, sobre `TEST_DATABASE_URL` |
 | `npm run test:coverage --workspace api` | Todas las pruebas de la API con la cobertura experimental de Node, que mide solo `api/src/` |
+
+La suite tiene **200 pruebas**. `npm test` ejecuta 8 de web y 95 de API (47 unitarias, 6 HTTP y 42 de seguridad). Integración suma 97, incluido el contrato OpenAPI. Cobertura vuelve a ejecutar las 192 de API. Los tres recorridos E2E se ejecutan por separado con `npm run test:e2e --workspace web`.
 
 Las pruebas de integración:
 

@@ -101,3 +101,88 @@ Se revisaron rutas, controladores, filtros de persistencia, almacenamiento del n
 Se comprobaron nombre, descripción e instrucciones de las cuatro skills. Hay evidencia de `nuevo-endpoint` y `describir-pr` en [M5, pasos 3 y 11](modulo5/bitacora-m5.md), de `refactor-seguro` en WEB-01 y WEB-02 y de `debug-error` en CI-02. En este cierre se contrastaron los 15 commits frente a main y el diff con `describir-pr`, y se revisó la evidencia RED/GREEN de CI-02 con `debug-error`. El commit histórico 3707afd tiene una llave sobrante en el asunto. Se conserva el historial.
 
 Antes de aprobar revisar el cambio incompatible de autorización, las migraciones, el aislamiento cruzado, la ejecución del navegador en CI y la guía de actualización. Guardar la revisión humana, las reglas efectivas, el enlace del último SHA del PR y el del push aprobado en main. La publicación sigue en manos del responsable del repositorio.
+
+## 2026-12-15 · Simplificación de pruebas del MVP
+
+Se compararon las aserciones por capa con la ayuda de `refactor-seguro`. El inventario inicial de la API ejecutó 647 casos, sin omisiones ni pendientes. No se detectaron pruebas deshabilitadas. La reducción corresponde a casos ejecutables.
+
+- Web conserva cálculo, carrito, cliente HTTP y tres recorridos reales. Se retiró la comprobación de texto literal de un encabezado.
+- Las pruebas unitarias ejercitan los límites del analizador común. La configuración diferenciada de sesión y pedidos comprueba el mapeo de las seis variables. HTTP verifica la traducción de la consulta de catálogo y PostgreSQL comprueba las páginas completas, parciales y vacías.
+- Seguridad conserva cookies reales, límites y regresiones. OpenAPI mantiene la comprobación automática de cada operación y estado, incluidos HEAD y OPTIONS. Se retiraron ejemplos repetidos de la misma respuesta.
+- Se mantuvieron las pruebas de aislamiento, concurrencia, transacciones, reposición de stock y la selección de SQLSTATE por versión de PostgreSQL en `autenticacion.migracion.integration.test.ts`.
+
+| Suite | Inicial | Final | Retiradas | Motivo principal |
+| --- | ---: | ---: | ---: | --- |
+| Web | 18 | 15 | 3 | Encabezado estático, descuento omitido y no finito redundante |
+| API unitaria | 198 | 164 | 34 | Matrices de configuración, paginación y verificaciones cubiertas por HTTP |
+| HTTP | 18 | 10 | 8 | Lista vacía, consultas inválidas y métodos no admitidos |
+| Seguridad | 161 | 148 | 13 | Variantes equivalentes de Host y Origin |
+| Integración y contrato | 270 | 260 | 10 | Ejemplos de respuestas ya comprobadas para la misma operación y estado |
+| **Total** | **665** | **597** | **68** | |
+| E2E independientes | 3 | 3 | 0 | RF1–RF5 en 360, 768 y 1440 px |
+
+Se conservaron en el contrato la consulta con parámetro repetido, el rechazo de una petición cross-site sin Origin y la prioridad del 429 sobre JSON inválido tras comparar la cobertura por archivo.
+
+<a id="qa-02"></a>
+
+## QA-02 · 2026-12-15 · Suite esencial del MVP
+
+La reducción parte del árbol de trabajo de QA-01. La eliminación de `web/src/App.test.tsx` ya estaba hecha. Se conservaron los runners y los recorridos E2E. Se usó `refactor-seguro` para delimitar los cambios y comparar resultados.
+
+| Suite | Antes | Después | Retiradas | Criterio |
+| --- | ---: | ---: | ---: | --- |
+| Web | 15 | 8 | 7 | Priorizar carrito real, redondeo y cliente HTTP |
+| API unitaria | 164 | 47 | 117 | Conservar reglas de negocio, límites, criptografía y errores representativos |
+| HTTP | 10 | 6 | 4 | Mantener autorización, privacidad y errores observables |
+| Seguridad | 148 | 42 | 106 | Seleccionar regresiones de cookies, Host, CSRF y abuso de conexiones |
+| Integración y contrato | 260 | 97 | 163 | Mantener operaciones reales, integridad, stock, aislamiento, concurrencia y rollback |
+| **Total** | **597** | **200** | **397** | |
+| E2E | 3 | 3 | 0 | Chromium en 360, 768 y 1440 px |
+
+### Alcance que cambia
+
+- El contrato exige un éxito real para cada operación de negocio. Se mantienen la comparación de rutas con Express, los ejemplos contra sus esquemas y errores seleccionados. Se retira la matriz exhaustiva por estado, las variantes de mayúsculas y barras y la comparación literal de ejemplos con respuestas reales. HEAD y OPTIONS se prueban en el catálogo.
+- Se retiran comprobaciones individuales de formatos de configuración, puertos, variantes de IP, métodos no estándar, entradas malformadas y detalles de barrido de los limitadores. Se mantienen los rechazos relevantes de encabezados duplicados, suplantación, cookies ambiguas y respuestas sin secretos.
+- Quedan sin prueba específica el desbordamiento del siguiente desplazamiento del catálogo, algunos extremos de precisión del precio, la recarga parcial de usuarios del seed y varias restricciones individuales de columnas. Permanecen migraciones, claves foráneas, cascada, unicidad y el SQLSTATE de RESTRICT según la versión del servidor.
+- La web deja de probar aisladamente el carrito vacío y varios errores de la función histórica `calcularTotal`. Conserva la validación de cantidades del carrito actual y las conversiones monetarias.
+
+### Archivos de esta etapa
+
+**Eliminados (3)**
+
+- `api/tests/unit/auth/auth.cookie.test.ts`
+- `api/tests/unit/productos/productos.service.test.ts`
+- `api/tests/unit/security/rutaAutenticacion.test.ts`
+
+**Modificados (30)**
+
+- `api/tests/http/productos.http.test.ts`
+- `api/tests/integration/autenticacion.integration.test.ts`
+- `api/tests/integration/autenticacion.migracion.integration.test.ts`
+- `api/tests/integration/openapi.integration.test.ts`
+- `api/tests/integration/pedidos.integration.test.ts`
+- `api/tests/integration/productos.integration.test.ts`
+- `api/tests/integration/usuariosSeed.integration.test.ts`
+- `api/tests/security/autenticacion.test.ts`
+- `api/tests/security/hostPermitido.test.ts`
+- `api/tests/security/limitePeticiones.test.ts`
+- `api/tests/security/origenPermitido.test.ts`
+- `api/tests/unit/auth/auth.schemas.test.ts`
+- `api/tests/unit/auth/auth.service.test.ts`
+- `api/tests/unit/config/limitesPeticiones.test.ts`
+- `api/tests/unit/config/origenesPermitidos.test.ts`
+- `api/tests/unit/config/seedUsuarios.test.ts`
+- `api/tests/unit/config/sesionCookie.test.ts`
+- `api/tests/unit/pedidos/pedidos.schemas.test.ts`
+- `api/tests/unit/pedidos/pedidos.service.test.ts`
+- `api/tests/unit/productos/productos.schemas.test.ts`
+- `api/tests/unit/security/claves.test.ts`
+- `api/tests/unit/security/cookieSesion.test.ts`
+- `api/tests/unit/security/limitadorConcurrencia.test.ts`
+- `api/tests/unit/security/limitadorPeticiones.test.ts`
+- `api/tests/unit/security/tokenSesion.test.ts`
+- `web/src/carrito/calcularTotal.test.ts`
+- `README.md`
+- `docs/plan.md`
+- `docs/bitacora.md`
+- `docs/impacto.md`

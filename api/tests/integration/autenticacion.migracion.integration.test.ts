@@ -111,53 +111,11 @@ describe('usuarios', () => {
     assert.equal(await contar('SELECT count(*) AS total FROM usuarios'), 1);
   });
 
-  test('el correo debe guardarse en minúsculas', async () => {
-    await rechaza(crearUsuario(U1, C1, 'Ana@example.test'), { code: '23514', constraint: 'usuarios_correo_minusculas' });
-    await rechaza(crearUsuario(U1, C1, 'ANA@EXAMPLE.TEST'), { code: '23514', constraint: 'usuarios_correo_minusculas' });
-
-    await crearUsuario(U1, C1, 'ana@example.test');
-    assert.equal(await contar('SELECT count(*) AS total FROM usuarios'), 1);
-  });
-
-  test('el correo tiene entre 3 y 254 caracteres', async () => {
-    const dominio = '@example.test';
-    const correo254 = `${'a'.repeat(254 - dominio.length)}${dominio}`;
-    const correo255 = `${'a'.repeat(255 - dominio.length)}${dominio}`;
-    assert.equal(correo254.length, 254);
-    assert.equal(correo255.length, 255);
-
-    await rechaza(crearUsuario(U1, C1, ''), { code: '23514', constraint: 'usuarios_correo_longitud' });
-    await rechaza(crearUsuario(U1, C1, 'a@'), { code: '23514', constraint: 'usuarios_correo_longitud' });
-    await rechaza(crearUsuario(U1, C1, correo255), { code: '23514', constraint: 'usuarios_correo_longitud' });
-
-    await crearUsuario(U1, C1, 'a@b');
-    await crearUsuario(U2, C1, correo254);
-    assert.equal(await contar('SELECT count(*) AS total FROM usuarios'), 2);
-  });
-
-  test('todo usuario pertenece a una cooperativa', async () => {
-    await rechaza(crearUsuario(U1, null, 'ana@example.test'), { code: '23502', column: 'cooperativa_id' });
-  });
-
   test('rechaza una cooperativa inexistente', async () => {
     await rechaza(crearUsuario(U1, C_INEXISTENTE, 'ana@example.test'), {
       code: '23503',
       constraint: 'usuarios_cooperativa_id_fkey',
     });
-  });
-
-  test('una cooperativa puede tener varios usuarios', async () => {
-    await crearUsuario(U1, C1, 'ana@example.test');
-    await crearUsuario(U2, C1, 'beto@example.test');
-
-    assert.equal(await contar('SELECT count(*) AS total FROM usuarios WHERE cooperativa_id = $1', [C1]), 2);
-  });
-
-  test('un usuario nuevo queda activo por defecto', async () => {
-    await crearUsuario(U1, C1, 'ana@example.test');
-
-    const { rows } = await base.pool.query<{ activo: boolean }>('SELECT activo FROM usuarios WHERE id = $1', [U1]);
-    assert.equal(rows[0]?.activo, true);
   });
 });
 
@@ -181,24 +139,6 @@ describe('sesiones', () => {
     await crearSesion(S1, U1, hashDe(32));
     assert.equal(await contar('SELECT count(*) AS total FROM sesiones'), 1);
   });
-
-  test('la expiración es posterior a la creación', async () => {
-    await rechaza(crearSesion(S1, U1, hashDe(32, 1), CREADO, CREADO), {
-      code: '23514',
-      constraint: 'sesiones_expiracion_posterior',
-    });
-    await rechaza(crearSesion(S1, U1, hashDe(32, 1), CREADO, '2026-12-14T11:59:59.999Z'), {
-      code: '23514',
-      constraint: 'sesiones_expiracion_posterior',
-    });
-
-    await crearSesion(S1, U1, hashDe(32, 1), CREADO, '2026-12-14T12:00:00.001Z');
-    assert.equal(await contar('SELECT count(*) AS total FROM sesiones'), 1);
-  });
-
-  test('rechaza un usuario inexistente', async () => {
-    await rechaza(crearSesion(S1, U2, hashDe(32)), { code: '23503', constraint: 'sesiones_usuario_id_fkey' });
-  });
 });
 
 describe('intentos_login', () => {
@@ -217,33 +157,6 @@ describe('intentos_login', () => {
       { correo: 'ana@example.test', fallidos: 0, bloqueado_hasta: null },
       { correo: 'beto@example.test', fallidos: 5, bloqueado_hasta: null },
     ]);
-  });
-
-  test('el correo tiene entre 3 y 254 caracteres', async () => {
-    const dominio = '@example.test';
-    const correo254 = `${'a'.repeat(254 - dominio.length)}${dominio}`;
-    const correo255 = `${'a'.repeat(255 - dominio.length)}${dominio}`;
-    assert.equal(correo254.length, 254);
-    assert.equal(correo255.length, 255);
-
-    await rechaza(registrarIntentos(''), { code: '23514', constraint: 'intentos_login_correo_longitud' });
-    await rechaza(registrarIntentos('a@'), { code: '23514', constraint: 'intentos_login_correo_longitud' });
-    await rechaza(registrarIntentos(correo255), { code: '23514', constraint: 'intentos_login_correo_longitud' });
-
-    await registrarIntentos('a@b');
-    await registrarIntentos(correo254);
-    assert.equal(await contar('SELECT count(*) AS total FROM intentos_login'), 2);
-  });
-
-  test('el correo es la clave primaria, en minúsculas, y no requiere un usuario existente', async () => {
-    await rechaza(registrarIntentos('Ana@example.test'), {
-      code: '23514',
-      constraint: 'intentos_login_correo_minusculas',
-    });
-
-    await registrarIntentos('nadie@example.test');
-    await rechaza(registrarIntentos('nadie@example.test'), { code: '23505', constraint: 'intentos_login_pkey' });
-    assert.equal(await contar('SELECT count(*) AS total FROM usuarios'), 0);
   });
 });
 

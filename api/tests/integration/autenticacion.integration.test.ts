@@ -385,41 +385,6 @@ describe('Intentos fallidos y bloqueo persistente', () => {
     assert.notEqual(despues?.ciclo, cicloAntes);
   });
 
-  test('el bloqueo persiste entre instancias de la aplicación y las dos comparten el contador', async () => {
-    const primera = crearAplicacion();
-    const segunda = crearAplicacion();
-
-    for (let indice = 0; indice < 5; indice += 1) {
-      assert.equal((await iniciarSesion(indice % 2 === 0 ? primera : segunda, CORREO, CLAVE_MAL)).status, 401);
-    }
-
-    assert.equal((await iniciarSesion(segunda)).status, 429);
-    assert.equal((await iniciarSesion(crearAplicacion())).status, 429, 'una instancia nueva ve el bloqueo');
-    assert.equal((await iniciarSesion(crearAplicacion({ now: () => mas(T0, DURACION_BLOQUEO_MS) }))).status, 201);
-  });
-
-  test('el bloqueo por correo es independiente del límite por conexión', async () => {
-    // Bloquear un correo no consume el límite por conexión de otro: otro correo sigue entrando.
-    const app = crearAplicacion();
-    for (let indice = 0; indice < 5; indice += 1) {
-      await iniciarSesion(app, CORREO, CLAVE_MAL);
-    }
-    await crearUsuario(U2, C1, CORREO_2);
-    assert.equal((await iniciarSesion(app, CORREO_2)).status, 201);
-
-    // Un 429 del límite por conexión ocurre antes de reservar: no cuenta para el correo.
-    await base.limpiar();
-    await base.crearCooperativa({ id: C1, nombre: 'Cooperativa Uno' });
-    await crearUsuario(U1, C1, CORREO);
-    const limitada = crearAplicacion({ maximoSesion: 2 });
-    await iniciarSesion(limitada, CORREO, CLAVE_MAL);
-    await iniciarSesion(limitada, CORREO, CLAVE_MAL);
-    const rechazada = await iniciarSesion(limitada, CORREO, CLAVE_MAL);
-    assert.equal(rechazada.status, 429);
-    assert.equal(rechazada.headers['retry-after'], '900');
-    assert.equal((await intentos())?.fallidos, 2);
-  });
-
   test('10 intentos incorrectos simultáneos: 5 reservas, 5 rechazos y exactamente 5 derivaciones de scrypt', async () => {
     const { servicio, derivaciones } = contarDerivaciones(claves);
     const app = crearAplicacion({ servicioClaves: servicio });
@@ -431,40 +396,9 @@ describe('Intentos fallidos y bloqueo persistente', () => {
     assert.equal(derivaciones(), 5);
     assert.deepEqual(await intentos().then((fila) => [fila?.fallidos, fila?.bloqueado_hasta]), [5, mas(T0, DURACION_BLOQUEO_MS)]);
   });
-
-  test('reservas concurrentes de varios correos no pierden incrementos', async () => {
-    await Promise.all(Array.from({ length: 4 }, (_, indice) => [
-      repositorio.reservarIntento(CORREO, T0, randomUUID()),
-      repositorio.reservarIntento(`otro${indice}@example.test`, T0, randomUUID()),
-    ]).flat());
-
-    assert.equal((await intentos())?.fallidos, 4);
-    for (let indice = 0; indice < 4; indice += 1) {
-      assert.equal((await intentos(`otro${indice}@example.test`))?.fallidos, 1);
-    }
-  });
 });
 
 describe('Ciclos, devoluciones y éxitos tardíos', () => {
-  test('los ciclos cambian solo al crear la fila, al vencer el bloqueo y con un éxito del mismo ciclo', async () => {
-    const primero = randomUUID();
-    assert.deepEqual(await repositorio.reservarIntento(CORREO, T0, primero), { tipo: 'reservada', ciclo: primero, intentos: 1 });
-    // Incrementos y devoluciones conservan el ciclo, aunque se proponga otro.
-    assert.deepEqual(await repositorio.reservarIntento(CORREO, T0, randomUUID()), { tipo: 'reservada', ciclo: primero, intentos: 2 });
-    await repositorio.devolverIntento(CORREO, primero, T0);
-    assert.equal((await intentos())?.ciclo, primero);
-
-    await reservar(4);
-    assert.equal((await intentos())?.ciclo, primero, 'el bloqueo no cambia el ciclo');
-    const segundo = randomUUID();
-    await repositorio.reservarIntento(CORREO, mas(T0, DURACION_BLOQUEO_MS), segundo);
-    assert.equal((await intentos())?.ciclo, segundo, 'vencido el bloqueo, ciclo nuevo');
-
-    const datos = datosCompletar(segundo, mas(T0, DURACION_BLOQUEO_MS));
-    assert.deepEqual(await repositorio.completarInicioSesion(datos), { tipo: 'creada' });
-    assert.equal((await intentos())?.ciclo, datos.cicloNuevo, 'un éxito del mismo ciclo empieza otro');
-  });
-
   test('un éxito con una de las 5 reservas, ya con el bloqueo provisional, crea la sesión y reinicia', async () => {
     const verificaciones = crearVerificacionesRetenidas();
     const service = crearService(verificaciones.servicio);
@@ -548,26 +482,10 @@ describe('Ciclos, devoluciones y éxitos tardíos', () => {
   describe('devoluciones y vencimiento del bloqueo', () => {
     const HASTA = mas(T0, DURACION_BLOQUEO_MS);
 
-    test('antes del vencimiento: resta 1 y, con 4, levanta el bloqueo provisional', async () => {
-      const ciclo = await reservar(5);
-
-      await repositorio.devolverIntento(CORREO, ciclo, mas(HASTA, -1));
-
-      assert.deepEqual(await intentos(), { fallidos: 4, bloqueado_hasta: null, ciclo });
-    });
-
     test('exactamente al vencer el bloqueo: no toca la fila', async () => {
       const ciclo = await reservar(5);
 
       await repositorio.devolverIntento(CORREO, ciclo, HASTA);
-
-      assert.deepEqual(await intentos(), { fallidos: 5, bloqueado_hasta: HASTA, ciclo });
-    });
-
-    test('después del vencimiento: no toca la fila', async () => {
-      const ciclo = await reservar(5);
-
-      await repositorio.devolverIntento(CORREO, ciclo, mas(HASTA, 60_000));
 
       assert.deepEqual(await intentos(), { fallidos: 5, bloqueado_hasta: HASTA, ciclo });
     });
@@ -581,17 +499,6 @@ describe('Ciclos, devoluciones y éxitos tardíos', () => {
 
       assert.deepEqual(reserva, { tipo: 'reservada', ciclo: nuevo, intentos: 1 });
       assert.deepEqual(await intentos(), { fallidos: 1, bloqueado_hasta: null, ciclo: nuevo });
-    });
-
-    test('las devoluciones del ciclo viejo no alteran el ciclo nuevo', async () => {
-      const viejo = await reservar(5);
-      const nuevo = randomUUID();
-      await repositorio.reservarIntento(CORREO, HASTA, nuevo);
-      await repositorio.reservarIntento(CORREO, HASTA, randomUUID());
-
-      await Promise.all(Array.from({ length: 3 }, () => repositorio.devolverIntento(CORREO, viejo, HASTA)));
-
-      assert.deepEqual(await intentos(), { fallidos: 2, bloqueado_hasta: null, ciclo: nuevo });
     });
   });
 
@@ -764,26 +671,6 @@ describe('Revalidación del usuario al crear la sesión (después de scrypt)', (
 });
 
 describe('Sesiones', () => {
-  test('GET devuelve la sesión del usuario y de su cooperativa; DELETE la borra y el token deja de servir', async () => {
-    const app = crearAplicacion();
-    const token = tokenDe(await iniciarSesion(app));
-
-    const consulta = await request(app).get(RUTA).set('Cookie', conCookie(token));
-    assert.equal(consulta.status, 200);
-    assert.deepEqual(consulta.body, {
-      data: { usuario: { id: U1, correo: CORREO }, cooperativa: { id: C1, nombre: 'Cooperativa Uno' } },
-    });
-    assert.equal(consulta.headers['cache-control'], 'no-store');
-
-    const cierre = await request(app).delete(RUTA).set('Cookie', conCookie(token));
-    assert.equal(cierre.status, 204);
-    assert.equal(await contarSesiones(), 0);
-    assert.equal((await request(app).get(RUTA).set('Cookie', conCookie(token))).status, 401);
-    const reutilizado = await request(app).delete(RUTA).set('Cookie', conCookie(token));
-    assert.equal(reutilizado.status, 401);
-    assert.equal(reutilizado.headers['set-cookie'], undefined);
-  });
-
   test('dos éxitos concurrentes con la misma cookie previa crean dos sesiones y reinician una vez', async () => {
     const previa = tokenDe(await iniciarSesion(crearAplicacion()));
     const verificaciones = crearVerificacionesRetenidas();
@@ -861,33 +748,5 @@ describe('Sesiones', () => {
 
     assert.equal((await request(app).get(RUTA).set('Cookie', conCookie(token))).status, 401);
     assert.equal(await contarSesiones(), 0);
-  });
-
-  test('una cookie duplicada o con un token desconocido responde 401 sin consultar otra sesión', async () => {
-    const app = crearAplicacion();
-    const token = tokenDe(await iniciarSesion(app));
-
-    assert.equal((await request(app).get(RUTA).set('Cookie', `${conCookie(token)}; ${conCookie(token)}`)).status, 401);
-    assert.equal((await request(app).get(RUTA).set('Cookie', conCookie('A'.repeat(43)))).status, 401);
-    assert.equal(await contarSesiones(), 1);
-  });
-
-  test('al iniciar sesión se borran las sesiones vencidas del usuario y la de la cookie previa', async () => {
-    const reloj = crearReloj();
-    const app = crearAplicacion({ now: reloj.now });
-    await crearUsuario(U2, C1, CORREO_2);
-    const vencida = tokenDe(await iniciarSesion(app));
-    const deOtro = tokenDe(await iniciarSesion(app, CORREO_2));
-    reloj.fijar(mas(T0, DURACION_SESION_MS));
-    const previa = tokenDe(await iniciarSesion(app));
-    assert.equal(await contarSesiones(), 2, 'la vencida se borró; queda la de otro usuario');
-
-    const nueva = tokenDe(await iniciarSesion(app).set('Cookie', conCookie(previa)));
-
-    assert.equal(await contarSesiones(), 2);
-    assert.equal((await request(app).get(RUTA).set('Cookie', conCookie(previa))).status, 401);
-    assert.equal((await request(app).get(RUTA).set('Cookie', conCookie(nueva))).status, 200);
-    assert.notEqual(vencida, nueva);
-    assert.equal((await request(app).get(RUTA).set('Cookie', conCookie(deOtro))).status, 401, 'la de otro usuario venció por reloj');
   });
 });

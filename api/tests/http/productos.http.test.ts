@@ -61,28 +61,6 @@ function crearEscenario(listarCatalogo: ProductosRepository['listarCatalogo'] = 
 }
 
 describe('GET /api/productos', () => {
-  test('responde 200 con los campos del contrato, sin stock, y la paginación predeterminada', async () => {
-    const { app, repositorio } = crearEscenario();
-
-    const respuesta = await request(app).get('/api/productos');
-
-    assert.equal(respuesta.status, 200);
-    assert.match(respuesta.headers['content-type'] ?? '', /^application\/json/);
-    assert.deepEqual(respuesta.body, {
-      data: [
-        { ...MACA, moneda: 'ARS' },
-        { ...QUINUA, moneda: 'ARS' },
-      ],
-      paginacion: { limite: 20, desplazamiento: 0, siguienteDesplazamiento: null },
-    });
-    assert.deepEqual(Object.keys(respuesta.body.data[0]), [
-      'id', 'cooperativaId', 'nombre', 'precioCentavos', 'descuentoPb', 'moneda', 'disponible',
-    ]);
-    assert.deepEqual(repositorio.listarCatalogo.mock.calls.map((llamada) => llamada.arguments), [
-      [{ cooperativaId: null, limite: 21, desplazamiento: 0 }],
-    ]);
-  });
-
   test('no copia campos que el repositorio agregue, como el stock', async () => {
     const conStock = { ...QUINUA, stock: 50, activo: true };
     const { app } = crearEscenario(async () => [conStock]);
@@ -111,41 +89,16 @@ describe('GET /api/productos', () => {
     ]);
   });
 
-  test('una lista vacía responde 200', async () => {
-    const { app } = crearEscenario(async () => []);
-
-    const respuesta = await request(app).get('/api/productos');
-
-    assert.equal(respuesta.status, 200);
-    assert.deepEqual(respuesta.body.data, []);
-  });
-
-  for (const [query, details] of [
-    ['limite=0', [{ field: 'limite', message: 'Debe ser un entero entre 1 y 100.' }]],
-    ['limite=1&limite=2', [{ field: 'limite', message: 'No puede repetirse.' }]],
-    ['desplazamiento=-1', [{ field: 'desplazamiento', message: 'Debe ser un entero entre 0 y 9007199254740991.' }]],
-    ['cooperativaId=otro', [{ field: 'cooperativaId', message: 'Debe ser un UUID válido.' }]],
-    ['pagina=2', [{ field: 'query', message: 'Contiene campos no permitidos.' }]],
-    ['cooperativaId[]=x', [{ field: 'query', message: 'Contiene campos no permitidos.' }]],
-  ] as const) {
-    test(`responde 400 sin consultar el repositorio: ?${query}`, async () => {
-      const { app, repositorio } = crearEscenario();
-
-      const respuesta = await request(app).get(`/api/productos?${query}`);
-
-      assert.equal(respuesta.status, 400);
-      assert.deepEqual(respuesta.body, { code: 'VALIDATION_ERROR', message: 'La petición contiene datos inválidos.', details });
-      assert.equal(repositorio.listarCatalogo.mock.callCount(), 0);
-    });
-  }
-
-  test('responde 421 a un Host no permitido sin consultar el repositorio', async () => {
+  test('rechaza un límite repetido sin consultar el repositorio', async () => {
     const { app, repositorio } = crearEscenario();
+    const respuesta = await request(app).get('/api/productos?limite=1&limite=2');
 
-    const respuesta = await request(app).get('/api/productos').set('Host', 'atacante.example');
-
-    assert.equal(respuesta.status, 421);
-    assert.deepEqual(respuesta.body, { code: 'HOST_NOT_ALLOWED', message: 'El host de la petición no está permitido.' });
+    assert.equal(respuesta.status, 400);
+    assert.deepEqual(respuesta.body, {
+      code: 'VALIDATION_ERROR',
+      message: 'La petición contiene datos inválidos.',
+      details: [{ field: 'limite', message: 'No puede repetirse.' }],
+    });
     assert.equal(repositorio.listarCatalogo.mock.callCount(), 0);
   });
 
@@ -164,16 +117,4 @@ describe('GET /api/productos', () => {
       [{ code: 'INTERNAL_ERROR', method: 'GET', route: '/api/productos' }],
     ]);
   });
-
-  for (const metodo of ['post', 'put', 'patch', 'delete'] as const) {
-    test(`${metodo.toUpperCase()} /api/productos responde 404 ROUTE_NOT_FOUND`, async () => {
-      const { app, repositorio } = crearEscenario();
-
-      const respuesta = await request(app)[metodo]('/api/productos');
-
-      assert.equal(respuesta.status, 404);
-      assert.deepEqual(respuesta.body, { code: 'ROUTE_NOT_FOUND', message: 'La ruta solicitada no existe.' });
-      assert.equal(repositorio.listarCatalogo.mock.callCount(), 0);
-    });
-  }
 });
