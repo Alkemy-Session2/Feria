@@ -87,10 +87,10 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await pulsar('Ingresar');
   await escribir('Correo electrónico', correo);
   await escribir('Contraseña', randomUUID());
-  await pulsar('Ingresar');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
   await ver('El correo o la contraseña no son correctos.');
   await escribir('Contraseña', clave);
-  await pulsar('Ingresar');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
   await ver('Panel de la cooperativa');
   await capturar('panel');
   await page.reload();
