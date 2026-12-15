@@ -1,12 +1,12 @@
-# Integración continua: verifica cada Pull Request dirigido a main y cada push a main con los
+# Integración continua: verifica cada Pull Request y cada push hacia main o develop con los
 # scripts npm del proyecto. Las acciones están fijadas por SHA; el comentario indica la versión de su etiqueta.
 name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read
