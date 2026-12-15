@@ -6,16 +6,23 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Changed
 
 - **Cambio incompatible.** `GET /api/pedidos/{id}` y `PATCH /api/pedidos/{id}/estado` requieren sesión de la cooperativa propietaria. Devuelven `401` sin sesión y `404` para pedidos ajenos. Solo el detalle propio incluye `comprador`. El POST continúa público y el PATCH no expone al comprador.
 - El alta de pedidos y la reposición por cancelación incrementan la versión de cada producto afectado. Las ediciones requieren la versión vigente (`409 PRODUCT_VERSION_CONFLICT`).
+- La integración continua (`.github/workflows/ci.yml`) también se ejecuta en cada push a `main`, además de en cada Pull Request dirigido a `main`. En `main` no se cancela la ejecución en curso; si se acumulan varios pushes, GitHub conserva solo el más reciente como pendiente.
+- Los recorridos E2E usan Chromium de Playwright en local y en CI. Instalarlo con `npm exec --workspace web -- playwright install --only-shell chromium`. El navegador de pruebas usa el puerto 15173.
+
+### Fixed
+
+- La prueba de borrado restringido comprueba el SQLSTATE específico de PostgreSQL 18 y de versiones anteriores.
 
 ### Added
 
 - Web adaptable con catálogo por cooperativa, carrito persistente, compra y comprobante. Panel con acceso por cookie, gestión de productos con versión y pedidos con detalle y transiciones.
-- Proxy local de Vite en 5173 fijo hacia 3000. Recorridos de Playwright con Chrome y PostgreSQL de pruebas mediante `npm run test:e2e --workspace web`.
-
+- Proxy local de Vite en 5173 fijo hacia 3000. Recorridos de Playwright con Chromium y PostgreSQL de pruebas mediante `npm run test:e2e --workspace web`.
 - `GET /api/cooperativas` lista cooperativas activas. `GET /api/pedidos` lista resúmenes propios paginados con filtro por estado.
 - Gestión privada mediante `GET` y `POST /api/cooperativa/productos` y `PATCH /api/cooperativa/productos/{id}`, incluida baja lógica. Las cooperativas inactivas conservan lectura de productos y gestión de pedidos existentes.
 - Aplicar `npm run db:migrate --workspace api` antes de arrancar. Las migraciones 1796860800004 y 1796860800005 agregan el índice de pedidos y la versión de productos, inicialmente 1.
@@ -42,10 +49,6 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 - Bloqueo por correo en `POST /api/auth/sesion`, persistente en PostgreSQL e independiente del límite por conexión: 5 intentos fallidos bloquean el correo 15 minutos (`429 TOO_MANY_REQUESTS` con `Retry-After`, sin evaluar la contraseña). Cada intento se reserva antes de verificar la contraseña, de modo que peticiones simultáneas no superan el máximo. Un correo inexistente, una contraseña incorrecta y un usuario inactivo responden igual (`401 INVALID_CREDENTIALS`). La base guarda solo el SHA-256 del token de sesión; el token y la contraseña no se registran ni se guardan en texto plano.
 - Protección contra CSRF por el encabezado `Origin` en todo método distinto de `GET`, `HEAD` y `OPTIONS`, también en `POST /api/pedidos` y `PATCH /api/pedidos/{id}/estado`: un `Origin` repetido o distinto, carácter por carácter, de los orígenes permitidos responde `403 ORIGIN_NOT_ALLOWED` antes de leer el cuerpo. Sin `Origin` (curl, Postman) la petición se acepta, salvo que `Sec-Fetch-Site` indique otro valor que `same-origin` o `none`. Nueva variable opcional `ORIGENES_PERMITIDOS` (predeterminada `http://localhost:5173,http://127.0.0.1:5173`), validada al arrancar: un valor inválido impide iniciar la API. La API sigue sin responder CORS.
 - Límite de peticiones por dirección de la conexión en `POST /api/pedidos`: por defecto 20 cada 15 minutos. Al superarlo responde `429 TOO_MANY_REQUESTS` con `Retry-After` en segundos, antes de leer el cuerpo y sin crear el pedido. Usa solo la dirección del socket, nunca `X-Forwarded-For` ni otras cabeceras de IP. Nuevas variables opcionales `LIMITE_PEDIDOS_MAXIMO` (1 a 100), `LIMITE_PEDIDOS_VENTANA_MINUTOS` (1 a 60) y `LIMITE_PEDIDOS_CAPACIDAD` (1 a 10 000), y las equivalentes `LIMITE_SESION_*` para `POST /api/auth/sesion`, validadas al arrancar: un valor inválido impide iniciar la API. El estado vive en memoria: se pierde al reiniciar y no se comparte entre instancias. `POST /api/auth/sesion` aplica su propio límite, con los mismos valores predeterminados.
-
-### Changed
-
-- La integración continua (`.github/workflows/ci.yml`) también se ejecuta en cada push a `main`, además de en cada Pull Request dirigido a `main`. En `main` no se cancela la ejecución en curso; si se acumulan varios pushes, GitHub conserva solo el más reciente como pendiente.
 
 ## [0.1.0] - 2026-12-11
 
@@ -79,5 +82,6 @@ Primera versión de desarrollo. Resume todo el historial del proyecto, porque no
 - El servidor escucha solo en `127.0.0.1`. La API no tiene autenticación ni autorización: no debe exponerse fuera del entorno local.
 - Los datos del comprador se guardan, pero no se devuelven ni se registran. Los errores no exponen mensajes internos, valores recibidos, la cadena de conexión ni errores de PostgreSQL.
 
-[Unreleased]: https://github.com/Alkemy-Session2/Feria/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Alkemy-Session2/Feria/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Alkemy-Session2/Feria/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Alkemy-Session2/Feria/releases/tag/v0.1.0
