@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { recuperar } from '../carrito/carrito';
 import { api, Fallo, mensaje, sesionUrl } from '../shared/api';
 import type { Sesion } from '../shared/model';
 
@@ -32,10 +33,20 @@ export function useSesion() {
     };
   }, [intento]);
 
-  function cambiar(nueva: Sesion | null) {
+  function cambiar(nueva: Sesion | null, destino?: string) {
     guardar(nueva);
     avisar('');
-    location.hash = nueva ? '/panel' : '/ingresar';
+    if (destino !== undefined) {
+      location.hash = destino;
+    } else if (nueva === null) {
+      location.hash = '/ingresar';
+    } else if (nueva.usuario.rol === 'cooperativa') {
+      location.hash = '/panel';
+    } else if (nueva.usuario.rol === 'admin') {
+      location.hash = '/admin';
+    } else {
+      location.hash = recuperar().length > 0 ? '/carrito' : '/';
+    }
     const canal = new BroadcastChannel('feria.sesion');
     canal.postMessage('cambio');
     canal.close();

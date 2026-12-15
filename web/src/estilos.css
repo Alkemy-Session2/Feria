@@ -59,9 +59,26 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primario);
 label select { max-width: 260px; }
 form button:not(.simple,.contador button,.carrito button) { width: 100%; padding: 12px; }
 fieldset { width: 100%; }
-[role=alert], p[role=status] { padding: 14px; border-radius: 12px; margin-bottom: 16px; }
-[role=alert] { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }
+[role=alert]:not(.errorCampo), p[role=status] { padding: 14px; border-radius: 12px; margin-bottom: 16px; }
+[role=alert]:not(.errorCampo) { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }
 p[role=status] { background: #e4f4e8; color: #225735; }
+.errorCampo { display: block; margin-top: 6px; font-size: 12px; font-weight: 500; color: #b91c1c; }
+.campo { margin: 16px 0; }
+.campo label { margin: 0; }
+input[aria-invalid="true"] { border-color: #b91c1c; background: #fffafa; }
+.pieAcceso { text-align: center; margin-top: 16px; margin-bottom: 0; font-size: 13px; }
+.avisoAcceso { background: #fdfaf5; display: grid; gap: 12px; padding: 16px; }
+.avisoAcceso .fila { justify-content: flex-start; gap: 12px; }
+.botonPrimario, .botonSecundario {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 9px 16px; border-radius: 12px; font-weight: 550;
+}
+.botonPrimario { background: var(--primario); color: white; }
+.botonPrimario:hover { background: #903f29; text-decoration: none; }
+.botonSecundario { background: white; color: var(--texto); border: 1px solid var(--borde); }
+.botonSecundario:hover { background: var(--suave); text-decoration: none; }
+.cuentaNav { display: inline-flex; align-items: center; gap: 8px; color: white; font-size: 13px; }
+.cuentaNav .simple { background: white; color: var(--texto); padding: 8px 12px; }
 
 /* Navegación y pie */
 header, footer { background: var(--primario); color: white; }
@@ -183,7 +200,7 @@ th[scope=row] { max-width: 300px; }
   .catalogo, .columnas { grid-template-columns: 1fr; }
   header nav { padding: 16px; }
   header a { flex: 1; padding-inline: 8px; }
-  header a:last-child, .marca { flex-basis: 100%; text-align: center; }
+  .marca, .cuentaNav { flex-basis: 100%; justify-content: center; text-align: center; }
   .marca { order: -1; }
   .panel { padding: 16px; gap: 8px; }
   .panel a:first-child { width: 100%; margin-bottom: 8px; }
