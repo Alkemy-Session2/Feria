@@ -310,7 +310,7 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await page.locator('a[href="#/carrito"]').first().click();
   await page.locator('.avisoAcceso').getByText('Ingresar', { exact: true }).click();
   await escribir('Correo electrónico', 'comprador@example.test');
-  await escribir('Contraseña', nuevaClave);
+  await escribir('Contraseña', claveRestablecida);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await ver('Ir a pagar con Mercado Pago').catch(() => {});
   await page.getByLabel(/Mercado Pago/i).check();
