@@ -1,17 +1,22 @@
 import type { Request, Response } from 'express';
 import { pedidoARespuesta } from './pedido.mapper.js';
-import { obtenerSesionCooperativa } from '../auth/sesion.middleware.js';
+import { obtenerSesion, obtenerSesionCooperativa } from '../auth/sesion.middleware.js';
 import { validarFiltroPedidos, validarCambioEstado, validarCrearPedido, validarIdPedido } from './pedidos.schemas.js';
 import type { PedidosService } from './pedidos.service.js';
 
 /** Prefijo del recurso. También forma el encabezado `Location`. */
 export const RUTA_PEDIDOS = '/api/pedidos';
 
+/** Pedidos propios de la cuenta de la sesión (comprador). */
+export const RUTA_MIS_PEDIDOS = '/api/mis-pedidos';
+
 export interface PedidosController {
   crear(req: Request, res: Response): Promise<void>;
   listar(req: Request, res: Response): Promise<void>;
   obtener(req: Request, res: Response): Promise<void>;
   cambiarEstado(req: Request, res: Response): Promise<void>;
+  listarMios(req: Request, res: Response): Promise<void>;
+  obtenerMio(req: Request, res: Response): Promise<void>;
 }
 
 /**
@@ -22,7 +27,7 @@ export function createPedidosController(service: PedidosService): PedidosControl
   return {
     async crear(req, res) {
       const dto = validarCrearPedido(req.body);
-      const pedido = await service.crearPedido(dto);
+      const pedido = await service.crearPedido(dto, obtenerSesion(res).usuarioId);
 
       res.status(201)
         .location(`${RUTA_PEDIDOS}/${pedido.id}`)
@@ -57,6 +62,29 @@ export function createPedidosController(service: PedidosService): PedidosControl
       const pedido = await service.cambiarEstado(id, estado, obtenerSesionCooperativa(res).cooperativaId);
 
       res.status(200).json({ data: pedidoARespuesta(pedido) });
+    },
+
+    async listarMios(req, res) {
+      const { data, paginacion } = await service.listarDelComprador(obtenerSesion(res).usuarioId, validarFiltroPedidos(req.query));
+      res.json({
+        data: data.map(({ id, cooperativaId, cooperativaNombre, estado, totalCentavos, cantidadLineas, creadoEn, actualizadoEn }) => ({
+          id, cooperativaId, cooperativaNombre, estado, totalCentavos, moneda: 'ARS', cantidadLineas, creadoEn, actualizadoEn,
+        })),
+        paginacion,
+      });
+    },
+
+    async obtenerMio(req, res) {
+      const id = validarIdPedido(req.params);
+      const { pedido, cooperativaNombre } = await service.obtenerDelComprador(id, obtenerSesion(res).usuarioId);
+
+      res.json({
+        data: {
+          ...pedidoARespuesta(pedido),
+          cooperativaNombre,
+          comprador: { nombre: pedido.compradorNombre, contacto: pedido.compradorContacto },
+        },
+      });
     },
   };
 }

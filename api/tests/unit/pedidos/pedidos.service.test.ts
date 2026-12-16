@@ -11,10 +11,12 @@ const AHORA = new Date('2026-12-10T12:00:00.000Z');
 const COOPERATIVA_ID = '6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23';
 const PRODUCTO_ID = '0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34';
 const PEDIDO_ID = 'c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07';
+const USUARIO_ID = '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b';
 
 const pedidoPendiente: Pedido = {
   id: PEDIDO_ID,
   cooperativaId: COOPERATIVA_ID,
+  usuarioId: null,
   estado: 'pendiente',
   compradorNombre: 'Ana Ejemplo',
   compradorContacto: 'ana@example.com',
@@ -40,6 +42,8 @@ function crearRepositorio(metodos: Partial<PedidosRepository>) {
   return {
     crear: mock.fn<PedidosRepository['crear']>(metodos.crear ?? noUsado),
     listar: noUsado,
+    listarDelComprador: noUsado,
+    buscarDelComprador: mock.fn<PedidosRepository['buscarDelComprador']>(metodos.buscarDelComprador ?? noUsado),
     buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(metodos.buscarPorId ?? noUsado),
     actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(metodos.actualizarEstado ?? noUsado),
     cancelar: mock.fn<PedidosRepository['cancelar']>(metodos.cancelar ?? noUsado),
@@ -74,7 +78,7 @@ describe('crearPedido: control de stock', () => {
       ],
     });
 
-    await assert.rejects(crearService(repositorio).crearPedido(dto), esError('DUPLICATE_PRODUCT'));
+    await assert.rejects(crearService(repositorio).crearPedido(dto, USUARIO_ID), esError('DUPLICATE_PRODUCT'));
     assert.equal(repositorio.crear.mock.callCount(), 0);
   });
 });
@@ -100,4 +104,37 @@ test('el servicio rechaza un pedido ajeno incluso si el repositorio lo devuelve'
   await assert.rejects(service.obtenerPedido(PEDIDO_ID, 'otra'), esError('ORDER_NOT_FOUND'));
   await assert.rejects(service.cambiarEstado(PEDIDO_ID, 'cancelado', 'otra'), esError('ORDER_NOT_FOUND'));
   assert.equal(repositorio.cancelar.mock.callCount(), 0);
+});
+
+test('crearPedido guarda la cuenta de la sesión como dueña del pedido', async () => {
+  const repositorio = crearRepositorio({
+    crear: async (_solicitud, construir) => ({
+      tipo: 'creado',
+      pedido: construir({
+        cooperativa: { id: COOPERATIVA_ID, nombre: 'Altiplano', activa: true, creadaEn: AHORA },
+        productos: [{
+          id: PRODUCTO_ID, cooperativaId: COOPERATIVA_ID, nombre: 'Quinua real 1 kg', precioCentavos: 1999,
+          descuentoPb: 1500, stock: 5, activo: true, creadoEn: AHORA, actualizadoEn: AHORA,
+        }],
+      }),
+    }),
+  });
+  const dto = validarCrearPedido({
+    cooperativaId: COOPERATIVA_ID,
+    comprador: { nombre: 'Ana Ejemplo', contacto: 'ana@example.com' },
+    lineas: [{ productoId: PRODUCTO_ID, cantidad: 1 }],
+  });
+
+  const pedido = await crearService(repositorio).crearPedido(dto, USUARIO_ID);
+
+  assert.equal(pedido.usuarioId, USUARIO_ID);
+});
+
+test('obtenerDelComprador responde ORDER_NOT_FOUND si el pedido no existe o es de otra cuenta', async () => {
+  const ajeno = crearRepositorio({ buscarDelComprador: async () => ({ pedido: { ...pedidoPendiente, usuarioId: 'otra' }, cooperativaNombre: 'Altiplano' }) });
+  await assert.rejects(crearService(ajeno).obtenerDelComprador(PEDIDO_ID, USUARIO_ID), esError('ORDER_NOT_FOUND'));
+
+  const inexistente = crearRepositorio({ buscarDelComprador: async () => null });
+  await assert.rejects(crearService(inexistente).obtenerDelComprador(PEDIDO_ID, USUARIO_ID), esError('ORDER_NOT_FOUND'));
+  assert.deepEqual(inexistente.buscarDelComprador.mock.calls[0].arguments, [PEDIDO_ID, USUARIO_ID]);
 });

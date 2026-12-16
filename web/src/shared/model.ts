@@ -87,3 +87,5 @@ export interface Pagina<T> {
   data: T[];
   paginacion: { limite: number; desplazamiento: number; siguienteDesplazamiento: number | null };
 }
+export interface ResumenComprador extends Resumen { cooperativaNombre: string }
+export interface DetalleComprador extends Detalle { cooperativaNombre: string }

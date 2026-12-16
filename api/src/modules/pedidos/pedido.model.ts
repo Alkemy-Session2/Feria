@@ -25,6 +25,8 @@ export interface Pedido {
   /** UUID en minúsculas. */
   readonly id: string;
   readonly cooperativaId: string;
+  /** Cuenta que creó el pedido; `null` en pedidos anteriores a la compra con sesión. Nunca se devuelve. */
+  readonly usuarioId: string | null;
   readonly estado: EstadoPedido;
   /** Dato personal: solo para el detalle propio, nunca en logs (D-05). */
   readonly compradorNombre: string;
