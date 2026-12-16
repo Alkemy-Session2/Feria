@@ -102,6 +102,7 @@ export function createPedidosController(service: PedidosService): PedidosControl
 
     async recibirWebhook(req, res) {
       const { esPago, dataId } = validarWebhookMercadoPago(req.body, req.query);
+      console.info('Webhook Mercado Pago recibido:', { esPago, dataId });
 
       if (esPago && dataId !== null) {
         await service.procesarWebhookPago({

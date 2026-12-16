@@ -288,6 +288,12 @@ export function createPedidosService({ pedidosRepository, pasarelaPagos, now, ge
         confirmarPedido,
         actualizadoEn: now(),
       });
+      console.info('Webhook Mercado Pago aplicado:', {
+        pedidoId: pedido.id,
+        mpPaymentId: pagoExterno.mpPaymentId,
+        estadoPago,
+        confirmarPedido,
+      });
     },
   };
 }
