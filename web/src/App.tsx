@@ -111,13 +111,6 @@ export function App() {
   }
   // Mantener montado el formulario si se navega durante el POST.
   const visible = enviando ? '/carrito' : ruta;
-  if (
-    visible.startsWith('/dashboard')
-    && sesion
-    && (sesion.usuario.rol === 'admin' || sesion.usuario.rol === 'cooperativa')
-  ) {
-    return <Dashboard key={sesion.usuario.id} sesion={sesion} salir={() => cambiar(null, '/ingresar')}/>;
-  }
   function pagina() {
     if (visible === '/carrito') return <Carrito items={items} sesion={sesion} cambiar={cambiarItems} bloquear={bloquear} confirmar={(p, redirigiendo) => {
       recibir(p);
@@ -132,6 +125,11 @@ export function App() {
       if (sesion === undefined) return error ? <button onClick={reintentar}>Reintentar conexión</button> : <p>Verificando sesión…</p>;
       if (!sesion) return ruta === '/registro' ? <Registro entrar={s => cambiar(s)}/> : <Login entrar={s => cambiar(s)}/>;
       if (privadaPerfil) return <Perfil key={sesion.usuario.id} sesion={sesion} onActualizada={actualizarSesion}/>;
+      if (privadaDashboard) {
+        return sesion.usuario.rol === 'admin' || sesion.usuario.rol === 'cooperativa'
+          ? <Dashboard key={sesion.usuario.id} sesion={sesion} salir={() => cambiar(null, '/ingresar')}/>
+          : null;
+      }
       if (privadaMisPedidos) {
         return ruta === '/mis-pedidos' ? <MisPedidos key={sesion.usuario.id}/>
           : <VerMiPedido key={sesion.usuario.id} id={ruta.slice('/mis-pedidos/'.length)}/>;
