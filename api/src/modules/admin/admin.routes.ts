@@ -16,6 +16,7 @@ export function createAdminRouter(controller: AdminController, privadaAdmin: Req
   router.patch(`${cooperativas}/:cooperativaId/productos/:id`, ...privadaAdmin, requireJson, jsonParser, controller.editarProductoCooperativa);
   router.patch(`${cooperativas}/:cooperativaId/pedidos/:id/estado`, ...privadaAdmin, requireJson, jsonParser, controller.cambiarEstadoPedidoCooperativa);
   router.post('/api/admin/usuarios', ...privadaAdmin, requireJson, jsonParser, controller.crearUsuario);
+  router.post('/api/admin/restablecimientos', ...privadaAdmin, requireJson, jsonParser, controller.generarRestablecimiento);
 
   return router;
 }

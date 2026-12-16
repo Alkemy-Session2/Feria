@@ -3,7 +3,7 @@ import type { ServicioClaves } from '../../shared/security/claves.js';
 import { generarTokenSesion, hashTokenSesion } from '../../shared/security/tokenSesion.js';
 import { DURACION_SESION_MS, sesionARespuesta, type SesionAutenticada, type SesionRespuesta } from './auth.model.js';
 import type { AuthRepository } from './auth.repository.js';
-import type { ActualizarPerfilDto, CambiarClaveDto, InicioSesionDto, RegistroDto } from './auth.schemas.js';
+import type { ActualizarPerfilDto, CambiarClaveDto, InicioSesionDto, RegistroDto, RestablecerClaveDto } from './auth.schemas.js';
 
 export interface AuthServiceDependencies {
   readonly authRepository: AuthRepository;
@@ -28,6 +28,11 @@ export interface AuthService {
   /** Cambia la contraseña tras verificar la contraseña actual y revoca otras sesiones. */
   cambiarClave(sesion: SesionAutenticada, dto: CambiarClaveDto): Promise<void>;
   cerrarSesion(sesionId: string): Promise<void>;
+  /**
+   * Cambia la contraseña con un enlace generado por un administrador. Inválido, vencido, usado o de un
+   * usuario inactivo responden igual: `RESET_TOKEN_INVALID`. Cierra todas las sesiones del usuario.
+   */
+  restablecerClave(dto: RestablecerClaveDto): Promise<void>;
 }
 
 /** Segundos enteros hasta `hasta`, redondeados hacia arriba y nunca menos de 1. */
@@ -236,6 +241,22 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
 
     async cerrarSesion(sesionId) {
       await authRepository.eliminarSesion(sesionId);
+    },
+
+    async restablecerClave(dto) {
+      const tokenHash = hashTokenSesion(dto.token);
+
+      // Lectura previa: un enlace inválido no consume una derivación de scrypt.
+      if (!await authRepository.restablecimientoVigente(tokenHash, now())) {
+        throw new AppError('RESET_TOKEN_INVALID');
+      }
+
+      const claveHashNueva = await servicioClaves.hashear(dto.claveNueva);
+      const resultado = await authRepository.restablecerClave({ tokenHash, claveHashNueva, ahora: now() });
+
+      if (resultado === 'token_invalido') {
+        throw new AppError('RESET_TOKEN_INVALID');
+      }
     },
   };
 }
