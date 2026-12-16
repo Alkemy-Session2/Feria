@@ -8,6 +8,7 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ### Changed
 
+- El dashboard (`#/dashboard`) usa el mismo estilo que el resto de la web: se muestra con el encabezado y el pie comunes, reemplaza la barra lateral por la barra de navegación y pestañas de vistas, y adopta la paleta de la aplicación. Se quita el selector de tema oscuro y claro.
 - `POST /api/pedidos`, `GET /api/pedidos`, `GET /api/pedidos/{id}` y `PATCH /api/pedidos/{id}/estado` incluyen `medioPago` (`efectivo` | `mercadopago`) y `estadoPago` (`pendiente` | `aprobado` | `rechazado`). Los pedidos en efectivo mantienen confirmación manual por la cooperativa (y marcan `estadoPago = aprobado` al entregarse); los pedidos con pago aprobado en Mercado Pago pasan automáticamente de `pendiente` a `confirmado` y no pueden cancelarse desde el panel (`409 INVALID_STATE_TRANSITION`).
 - `GET /api/cooperativas`, `GET` / `POST /api/auth/sesion` y las respuestas públicas de productos incluyen `logoUrl` en las cooperativas y los nuevos atributos `descripcion`, `rubro`, `unidad` e `imagenUrl` (URL `https://res.cloudinary.com/...`) en los productos.
 - **Cambio incompatible.** `POST /api/pedidos` exige sesión vigente (`401 AUTHENTICATION_REQUIRED`).
