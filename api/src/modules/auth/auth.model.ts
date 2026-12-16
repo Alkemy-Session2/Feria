@@ -1,6 +1,9 @@
 /** Duración absoluta de una sesión, sin renovación (D-03): 8 horas. */
 export const DURACION_SESION_MS = 8 * 60 * 60 * 1000;
 
+/** Vigencia de un enlace de restablecimiento de contraseña generado por un administrador: 30 minutos. */
+export const DURACION_RESTABLECIMIENTO_MS = 30 * 60 * 1000;
+
 /** Reservas de intento por ciclo: la 5.ª activa el bloqueo (D-08). */
 export const MAXIMO_INTENTOS = 5;
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer as createHttpServer } from 'node:http';
 import { chromium, type Page } from 'playwright';
 import { createServer } from 'vite';
 import { BaseDePruebas } from '../api/tests/support/testDatabase.js';
@@ -237,6 +238,14 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await ver('Cooperativa Valle Sur activada.');
   await ancho();
 
+  // Restablecimiento asistido: el admin genera un enlace de un solo uso para el comprador.
+  await escribir('Correo de la cuenta', 'comprador@example.test');
+  await page.getByRole('button', { name: 'Generar enlace' }).click();
+  await ver('Enlace de restablecimiento');
+  const enlace = await page.getByLabel('Enlace de restablecimiento', { exact: true }).inputValue();
+  assert.match(enlace, /#\/restablecer\?token=[A-Za-z0-9_-]{43}$/);
+  await capturar('admin-restablecer');
+
   await pulsar('Cerrar sesión');
   await ver('Iniciar sesión');
 
@@ -253,6 +262,32 @@ async function recorrido(page: Page, base: BaseDePruebas) {
 
   await pulsar('Cerrar sesión');
   await ver('Iniciar sesión');
+
+  // El comprador usa el enlace, elige una contraseña nueva e ingresa con ella; el enlace no se reutiliza.
+  await pulsar('¿Olvidaste tu contraseña?');
+  await ver('Contactá al administrador de la feria. Te va a enviar un enlace para elegir una contraseña nueva, válido por 30 minutos y de un solo uso.');
+  await page.goto(enlace);
+  await ver('Elegí una contraseña nueva');
+  const claveRestablecida = `${clave}-restablecida`;
+  await escribir('Nueva contraseña', claveRestablecida);
+  await escribir('Confirmar nueva contraseña', `${claveRestablecida}-distinta`);
+  await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
+  await ver('Las contraseñas no coinciden.');
+  await escribir('Confirmar nueva contraseña', claveRestablecida);
+  await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
+  await ver('Contraseña restablecida');
+  await ancho();
+  await page.reload();
+  await escribir('Nueva contraseña', `${claveRestablecida}-2`);
+  await escribir('Confirmar nueva contraseña', `${claveRestablecida}-2`);
+  await page.getByRole('button', { name: 'Restablecer contraseña' }).click();
+  await ver('El enlace no es válido, ya se usó o venció. Pedile uno nuevo al administrador.');
+  await page.goto(origen + '/#/ingresar');
+  await escribir('Correo electrónico', 'comprador@example.test');
+  await escribir('Contraseña', claveRestablecida);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await ver('Mis pedidos');
+  await pulsar('Cerrar sesión');
 
   // Catálogo por rubro, ficha de detalle (#/producto/:id) y productos relacionados.
   await pulsar('Catálogo');
@@ -274,7 +309,8 @@ async function recorrido(page: Page, base: BaseDePruebas) {
 
 async function ejecutar() {
   const base = await BaseDePruebas.abrir();
-  const app = createApp({
+  // Una aplicación por recorrido: cada ancho empieza con limitadores nuevos (la política real, sin relajarla).
+  const crearAplicacion = () => createApp({
     pedidosRepository: createPedidosPostgresRepository(base.pool),
     productosRepository: createProductosPostgresRepository(base.pool),
     adminRepository: createAdminPostgresRepository(base.pool),
@@ -289,7 +325,8 @@ async function ejecutar() {
     origenesPermitidos: [origen],
     sesionCookieSegura: true, limitadores: crearLimitadoresDePrueba(),
   });
-  const server = app.listen(0, '127.0.0.1');
+  let app = crearAplicacion();
+  const server = createHttpServer((req, res) => app(req, res)).listen(0, '127.0.0.1');
   try {
     await once(server, 'listening');
     const direccion = server.address();
@@ -302,6 +339,7 @@ async function ejecutar() {
       const browser = await chromium.launch();
       try {
         for (const width of [360, 768, 1440]) {
+          app = crearAplicacion();
           const page = await browser.newPage({ viewport: { width, height: 900 } });
           await recorrido(page, base);
           await page.close();

@@ -17,4 +17,5 @@ export const adminSinUso = {
   crearCooperativa: sinUso,
   editarCooperativa: sinUso,
   crearUsuarioCooperativa: sinUso,
+  crearRestablecimiento: sinUso,
 };

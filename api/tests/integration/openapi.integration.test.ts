@@ -227,6 +227,8 @@ const PREG = '/api/auth/registro';
 const PAC = '/api/admin/cooperativas';
 const PACI = '/api/admin/cooperativas/{id}';
 const PAU = '/api/admin/usuarios';
+const PARS = '/api/admin/restablecimientos';
+const PRC = '/api/auth/clave/restablecer';
 
 const PC = '/api/cooperativas';
 const PCL = '/api/cooperativa/logo';
@@ -303,6 +305,18 @@ const casos: readonly Caso[] = [
   { ruta: PAC, metodo: 'post', estado: 409, descripcion: 'nombre de cooperativa repetido', enviar: () => request(crearAplicacion()).post(PAC).set('Cookie', cookieAdmin).send({ nombre: 'Cooperativa Altiplano' }) },
   { ruta: PACI, metodo: 'patch', estado: 200, descripcion: 'admin edita cooperativa', enviar: () => request(crearAplicacion()).patch(`${PAC}/${ALTIPLANO}`).set('Cookie', cookieAdmin).send({ activa: false }) },
   { ruta: PACI, metodo: 'patch', estado: 404, descripcion: 'cooperativa inexistente', enviar: () => request(crearAplicacion()).patch(`${PAC}/${randomUUID()}`).set('Cookie', cookieAdmin).send({ activa: false }) },
+  { ruta: PARS, metodo: 'post', estado: 201, descripcion: 'admin genera enlace de restablecimiento', enviar: () => request(crearAplicacion()).post(PARS).set('Cookie', cookieAdmin).send({ correo: CORREO_SEED }) },
+  { ruta: PARS, metodo: 'post', estado: 404, descripcion: 'cuenta inexistente', enviar: () => request(crearAplicacion()).post(PARS).set('Cookie', cookieAdmin).send({ correo: 'nadie@example.test' }) },
+  { ruta: PARS, metodo: 'post', estado: 403, descripcion: 'cooperativa no es admin', enviar: () => request(crearAplicacion()).post(PARS).set('Cookie', cookiePropia).send({ correo: CORREO_SEED }) },
+  { ruta: PARS, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(PARS) },
+  { ruta: PRC, metodo: 'post', estado: 204, descripcion: 'restablece con enlace del admin', enviar: async () => {
+    const app = crearAplicacion();
+    const { body } = await request(app).post(PARS).set('Cookie', cookieAdmin).send({ correo: CORREO_SEED });
+    return request(app).post(PRC).set('Content-Type', 'application/json').send({ token: body.data.token, claveNueva: 'nueva-clave-de-ejemplo-ficticia' });
+  } },
+  { ruta: PRC, metodo: 'post', estado: 400, descripcion: 'enlace inexistente', enviar: () => request(crearAplicacion()).post(PRC).set('Content-Type', 'application/json').send({ token: 'A'.repeat(43), claveNueva: 'nueva-clave-de-ejemplo-ficticia' }) },
+  { ruta: PRC, metodo: 'post', estado: 400, descripcion: 'token con formato inválido', enviar: () => request(crearAplicacion()).post(PRC).set('Content-Type', 'application/json').send({ token: 'corto', claveNueva: 'nueva-clave-de-ejemplo-ficticia' }) },
+  { ruta: PRC, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(PRC) },
   { ruta: PAU, metodo: 'post', estado: 201, descripcion: 'admin crea usuario de cooperativa', enviar: () => request(crearAplicacion()).post(PAU).set('Cookie', cookieAdmin).send({ cooperativaId: ALTIPLANO, correo: 'otro@example.test', clave: CLAVE_SEED }) },
   { ruta: PAU, metodo: 'post', estado: 404, descripcion: 'cooperativa inexistente', enviar: () => request(crearAplicacion()).post(PAU).set('Cookie', cookieAdmin).send({ cooperativaId: randomUUID(), correo: 'otro@example.test', clave: CLAVE_SEED }) },
 ];
@@ -411,7 +425,7 @@ describe('OpenAPI: la API real cumple lo documentado', () => {
       assert.equal(respuesta.status, caso.estado);
       cumpleLoDocumentado(caso.ruta, caso.metodo, respuesta);
 
-      if (caso.ruta === PS || caso.ruta === PREG || caso.ruta === PPERFIL || caso.ruta === PCLAVE) {
+      if (caso.ruta === PS || caso.ruta === PREG || caso.ruta === PPERFIL || caso.ruta === PCLAVE || caso.ruta === PRC) {
         // Toda respuesta de autenticación generada por Express, incluidos los errores.
         assert.equal(respuesta.headers['cache-control'], 'no-store');
         assert.ok(respuestaDocumentada(caso.ruta, caso.metodo, String(respuesta.status)).headers?.['Cache-Control'], 'documenta Cache-Control');

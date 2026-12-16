@@ -69,6 +69,13 @@ export interface ActualizarClaveDatos {
   readonly ahora: Date;
 }
 
+export interface RestablecerClaveDatos {
+  /** SHA-256 del token del enlace. */
+  readonly tokenHash: Buffer;
+  readonly claveHashNueva: string;
+  readonly ahora: Date;
+}
+
 /**
  * Persistencia de la autenticación: usuarios, sesiones e `intentos_login`. Cada método es una
  * sentencia atómica o una transacción corta; ninguno se ejecuta durante scrypt.
@@ -102,4 +109,12 @@ export interface AuthRepository {
   buscarClaveHashPorId(usuarioId: string): Promise<string | undefined>;
   actualizarClave(datos: ActualizarClaveDatos): Promise<'actualizada' | 'usuario_no_vigente'>;
   eliminarSesion(sesionId: string): Promise<void>;
+  /** Indica si existe un enlace sin usar, no vencido y de un usuario activo. Solo lectura, para evitar scrypt en vano. */
+  restablecimientoVigente(tokenHash: Buffer, ahora: Date): Promise<boolean>;
+  /**
+   * En una transacción con el enlace bloqueado: si sigue sin usar, no venció y el usuario está activo,
+   * guarda la clave nueva, marca el enlace como usado, borra todas las sesiones del usuario y su bloqueo
+   * por intentos fallidos. Si no, no escribe nada y devuelve `token_invalido`.
+   */
+  restablecerClave(datos: RestablecerClaveDatos): Promise<'restablecida' | 'token_invalido'>;
 }

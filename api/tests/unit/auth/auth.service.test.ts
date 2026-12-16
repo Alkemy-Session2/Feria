@@ -37,6 +37,8 @@ interface Opciones {
   readonly verificacion?: () => Promise<ResultadoVerificacion>;
   readonly completar?: ResultadoCompletar;
   readonly registro?: 'creado' | 'correo_duplicado';
+  readonly restablecimientoVigente?: boolean;
+  readonly restablecer?: 'restablecida' | 'token_invalido';
 }
 
 function crearEscenario(opciones: Opciones = {}) {
@@ -67,6 +69,8 @@ function crearEscenario(opciones: Opciones = {}) {
     buscarClaveHashPorId: mock.fn<AuthRepository['buscarClaveHashPorId']>(async () => HASH),
     actualizarClave: mock.fn<AuthRepository['actualizarClave']>(async () => 'actualizada'),
     eliminarSesion: mock.fn<AuthRepository['eliminarSesion']>(async () => undefined),
+    restablecimientoVigente: mock.fn<AuthRepository['restablecimientoVigente']>(async () => opciones.restablecimientoVigente ?? true),
+    restablecerClave: mock.fn<AuthRepository['restablecerClave']>(async () => opciones.restablecer ?? 'restablecida'),
   };
   const claves = {
     hashear: mock.fn<ServicioClaves['hashear']>(async () => HASH),
@@ -166,5 +170,36 @@ describe('AuthService.perfil y cambio de clave', () => {
     );
     assert.equal(claves.hashear.mock.callCount(), 0);
     assert.equal(repositorio.actualizarClave.mock.callCount(), 0);
+  });
+});
+
+describe('AuthService.restablecerClave', () => {
+  const TOKEN = 'A'.repeat(42) + 'A';
+  const DTO_RESTABLECER = { token: TOKEN, claveNueva: 'nueva-clave-de-prueba-ficticia' };
+
+  test('un enlace inválido, usado o vencido responde RESET_TOKEN_INVALID sin derivar scrypt ni escribir', async () => {
+    const { service, repositorio, claves } = crearEscenario({ restablecimientoVigente: false });
+
+    await assert.rejects(service.restablecerClave(DTO_RESTABLECER), (e: unknown) => e instanceof AppError && e.code === 'RESET_TOKEN_INVALID');
+    assert.equal(claves.hashear.mock.callCount(), 0);
+    assert.equal(repositorio.restablecerClave.mock.callCount(), 0);
+  });
+
+  test('guarda solo el hash de la clave nueva y el SHA-256 del token', async () => {
+    const { service, repositorio, claves } = crearEscenario();
+
+    await service.restablecerClave(DTO_RESTABLECER);
+
+    assert.deepEqual(claves.hashear.mock.calls[0].arguments, [DTO_RESTABLECER.claveNueva]);
+    const [datos] = repositorio.restablecerClave.mock.calls[0].arguments;
+    assert.equal(datos.claveHashNueva, HASH);
+    assert.equal(datos.tokenHash.length, 32);
+    assert.ok(!datos.tokenHash.toString('utf8').includes(TOKEN));
+  });
+
+  test('si otro uso del enlace gana la carrera durante scrypt, responde RESET_TOKEN_INVALID', async () => {
+    const { service } = crearEscenario({ restablecer: 'token_invalido' });
+
+    await assert.rejects(service.restablecerClave(DTO_RESTABLECER), (e: unknown) => e instanceof AppError && e.code === 'RESET_TOKEN_INVALID');
   });
 });

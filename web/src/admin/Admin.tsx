@@ -4,6 +4,7 @@ import { type FieldValues, type Path, type UseFormSetError, useForm } from 'reac
 import { Salir } from '../auth/Sesion';
 import {
   adminCooperativasUrl,
+  adminRestablecimientosUrl,
   adminUsuariosUrl,
   api,
   Fallo,
@@ -22,6 +23,8 @@ import {
   crearUsuarioCooperativaSchema,
   type EditarCooperativaValores,
   editarCooperativaSchema,
+  type RestablecimientoValores,
+  restablecimientoSchema,
 } from './admin.schema';
 
 const CAMPOS_COOP_CREAR = new Set<keyof CrearCooperativaValores & string>(['nombre', 'activa']);
@@ -334,6 +337,73 @@ function FormularioUsuarioCooperativa({
   </form>;
 }
 
+/** Genera un enlace de restablecimiento y lo muestra una sola vez para que el admin lo entregue. */
+function FormularioRestablecimiento() {
+  const [enlace, setEnlace] = useState<{ url: string; correo: string; expiraEn: string }>();
+  const [copiado, setCopiado] = useState(false);
+  const [errorGeneral, setErrorGeneral] = useState('');
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<RestablecimientoValores>({
+    resolver: zodResolver(restablecimientoSchema),
+    mode: 'onSubmit',
+    defaultValues: { correo: '' },
+  });
+
+  const generar = handleSubmit(async (valores) => {
+    setErrorGeneral('');
+    setEnlace(undefined);
+    setCopiado(false);
+    try {
+      const respuesta = await api<{ data: { token: string; expiraEn: string } }>(
+        adminRestablecimientosUrl,
+        'POST',
+        { correo: valores.correo },
+      );
+      const url = `${location.origin}${location.pathname}#/restablecer?token=${respuesta.data.token}`;
+      setEnlace({ url, correo: valores.correo, expiraEn: respuesta.data.expiraEn });
+      reset({ correo: '' });
+    } catch (error) {
+      aplicarErroresServidor(error, new Set(['correo'] as const), setError, setErrorGeneral, { USER_NOT_FOUND: 'correo' });
+    }
+  });
+
+  return <form className="caja" noValidate onSubmit={generar}>
+    <h3>Restablecer contraseña</h3>
+    <p>Generá un enlace de un solo uso, válido por 30 minutos, y entregáselo al usuario por un canal propio.</p>
+    <fieldset disabled={isSubmitting}>
+      <div className="campo">
+        <label htmlFor="admin-restablecer-correo">Correo de la cuenta</label>
+        <input
+          id="admin-restablecer-correo"
+          type="email"
+          autoComplete="off"
+          maxLength={254}
+          {...register('correo')}
+          aria-invalid={errors.correo ? 'true' : undefined}
+        />
+        {errors.correo && <span className="errorCampo" role="alert">{errors.correo.message}</span>}
+      </div>
+      {errorGeneral && <p role="alert">{errorGeneral}</p>}
+      <button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Generando…' : 'Generar enlace'}</button>
+    </fieldset>
+    {enlace && <div role="status">
+      <p>Enlace para {enlace.correo}, vence a las {new Date(enlace.expiraEn).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}. Solo se muestra ahora.</p>
+      <div className="campo">
+        <label htmlFor="admin-restablecer-enlace">Enlace de restablecimiento</label>
+        <input id="admin-restablecer-enlace" readOnly value={enlace.url} onFocus={(e) => e.currentTarget.select()}/>
+      </div>
+      <button type="button" className="secundario" onClick={() => {
+        void navigator.clipboard?.writeText(enlace.url).then(() => setCopiado(true), () => setCopiado(false));
+      }}>{copiado ? 'Enlace copiado' : 'Copiar enlace'}</button>
+    </div>}
+  </form>;
+}
+
 export function Admin({ sesion, salir }: { sesion: Sesion; salir: () => void }) {
   const [cooperativas, setCooperativas] = useState<CooperativaAdmin[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -489,5 +559,6 @@ export function Admin({ sesion, salir }: { sesion: Sesion; salir: () => void }) 
         }}
       />
     </div>
+    <FormularioRestablecimiento/>
   </>;
 }

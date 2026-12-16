@@ -93,7 +93,7 @@ export class BaseDePruebas {
     try {
       await comprobarIdentidad(cliente);
       await cliente.query(
-        'TRUNCATE sesiones, usuarios, intentos_login, lineas_pedido, pedidos, productos, cooperativas',
+        'TRUNCATE restablecimientos_clave, sesiones, usuarios, intentos_login, lineas_pedido, pedidos, productos, cooperativas',
       );
     } finally {
       cliente.release();

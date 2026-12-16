@@ -75,7 +75,7 @@ tags:
   - name: productos
     description: Catálogo, cooperativas y gestión de productos.
   - name: admin
-    description: Administración global de cooperativas y alta de usuarios de cooperativa.
+    description: Administración global de cooperativas, alta de usuarios de cooperativa y enlaces de restablecimiento de contraseña.
 paths:
   /api/docs:
     get:
@@ -1573,6 +1573,95 @@ paths:
                 const: PATCH
         '421':
           $ref: '#/components/responses/HostNoPermitidoSesion'
+  /api/auth/clave/restablecer:
+    post:
+      tags: [autenticacion]
+      operationId: restablecerClave
+      summary: Fija una contraseña nueva con un enlace de restablecimiento generado por un administrador.
+      security: []
+      description: |
+        No requiere sesión: el token del enlace es la credencial. El token es de un solo uso y vence a
+        los 30 minutos; la base guarda solo su SHA-256. Un token inválido, vencido, ya usado, reemplazado
+        por otro más nuevo o de un usuario inactivo responde igual (`400 RESET_TOKEN_INVALID`), y en ese
+        caso no se deriva la contraseña. Si es válido, guarda la clave con scrypt, marca el enlace como
+        usado, cierra todas las sesiones del usuario y limpia su bloqueo por intentos fallidos. Comparte el
+        límite por origen de conexión de `POST /api/auth/sesion`. Todas las respuestas llevan
+        `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestablecerClave'
+            examples:
+              ejemplo:
+                value:
+                  token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                  claveNueva: clave-nueva-de-ejemplo-ficticia
+      responses:
+        '204':
+          description: Contraseña restablecida.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+        '400':
+          description: |
+            Cuerpo inválido (`INVALID_JSON` o `VALIDATION_ERROR`, como `ErrorDeCuerpo`) o enlace inválido,
+            vencido o ya usado (`RESET_TOKEN_INVALID`).
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/responses/ErrorDeCuerpo/content/application~1json/schema'
+                  - allOf:
+                      - $ref: '#/components/schemas/ErrorSinDetalles'
+                      - properties:
+                          code:
+                            const: RESET_TOKEN_INVALID
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitidoSesion'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrandeSesion'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitidoSesion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudesSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+        '503':
+          $ref: '#/components/responses/ServicioOcupado'
+    options:
+      tags: [autenticacion]
+      operationId: opcionesRestablecerClave
+      summary: Métodos admitidos por /api/auth/clave/restablecer.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: POST
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
   /api/auth/registro:
     post:
       tags: [autenticacion]
@@ -1868,6 +1957,75 @@ paths:
       tags: [admin]
       operationId: adminOpcionesUsuarios
       summary: Métodos admitidos por /api/admin/usuarios.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: POST
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/admin/restablecimientos:
+    post:
+      tags: [admin]
+      operationId: adminGenerarRestablecimiento
+      summary: Genera un enlace de restablecimiento de contraseña para una cuenta de comprador o cooperativa.
+      security:
+        - cookieSesion: []
+      description: |
+        Solo rol `admin`. La cuenta debe estar activa y tener rol `comprador` o `cooperativa`; un correo
+        inexistente, inactivo o de otro administrador responde `404 USER_NOT_FOUND`. El token se devuelve
+        **una sola vez**, para que el administrador arme el enlace `#/restablecer?token=…` y se lo entregue
+        al usuario por un canal propio; la base guarda solo su SHA-256 y quién lo generó. Generar un enlace
+        nuevo invalida los anteriores sin usar de esa cuenta. Vence a los 30 minutos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerarRestablecimiento'
+            examples:
+              ejemplo:
+                value:
+                  correo: cliente@example.test
+      responses:
+        '201':
+          description: Enlace generado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaRestablecimiento'
+              example:
+                data:
+                  token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                  expiraEn: 2026-12-16T12:30:00.000Z
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenOProhibido'
+        '404':
+          $ref: '#/components/responses/UsuarioNoEncontrado'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    options:
+      tags: [admin]
+      operationId: adminOpcionesRestablecimientos
+      summary: Métodos admitidos por /api/admin/restablecimientos.
       responses:
         '200':
           description: Métodos admitidos.
@@ -2587,6 +2745,8 @@ components:
         - EMAIL_ALREADY_EXISTS
         - COOPERATIVE_NOT_FOUND
         - COOPERATIVE_NAME_CONFLICT
+        - USER_NOT_FOUND
+        - RESET_TOKEN_INVALID
         - HOST_NOT_ALLOWED
         - ORIGIN_NOT_ALLOWED
         - COOPERATIVE_UNAVAILABLE
@@ -2769,6 +2929,41 @@ components:
           $ref: '#/components/schemas/InicioSesion/properties/clave'
         claveNueva:
           $ref: '#/components/schemas/InicioSesion/properties/clave'
+    RestablecerClave:
+      type: object
+      additionalProperties: false
+      required: [token, claveNueva]
+      properties:
+        token:
+          $ref: '#/components/schemas/TokenRestablecimiento'
+        claveNueva:
+          $ref: '#/components/schemas/InicioSesion/properties/clave'
+    TokenRestablecimiento:
+      type: string
+      description: 32 bytes aleatorios en base64url canónico, sin relleno. Nunca se repite en los errores.
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    GenerarRestablecimiento:
+      type: object
+      additionalProperties: false
+      required: [correo]
+      properties:
+        correo:
+          $ref: '#/components/schemas/InicioSesion/properties/correo'
+    RespuestaRestablecimiento:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [token, expiraEn]
+          properties:
+            token:
+              $ref: '#/components/schemas/TokenRestablecimiento'
+            expiraEn:
+              type: string
+              format: date-time
     RespuestaSesion:
       type: object
       additionalProperties: false
@@ -3334,6 +3529,19 @@ components:
           example:
             code: FORBIDDEN
             message: Esta operación requiere una cuenta de cooperativa.
+    UsuarioNoEncontrado:
+      description: '`USER_NOT_FOUND`: no hay una cuenta activa de comprador o cooperativa con ese correo.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: USER_NOT_FOUND
+          example:
+            code: USER_NOT_FOUND
+            message: No existe una cuenta activa de comprador o cooperativa con ese correo.
     CorreoYaRegistrado:
       description: '`EMAIL_ALREADY_EXISTS`: el correo ya se encuentra registrado.'
       headers:

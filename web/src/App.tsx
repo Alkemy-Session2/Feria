@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { Admin } from './admin/Admin';
 import { Perfil } from './auth/Perfil';
 import { Registro } from './auth/Registro';
+import { Recuperar, Restablecer } from './auth/Restablecer';
+import { tokenDeRuta } from './auth/restablecer.schema';
 import { Login, Salir } from './auth/Sesion';
 import { agregar, clave, recuperar, type Item } from './carrito/carrito';
 import { Carrito } from './carrito/VistaCarrito';
@@ -106,6 +108,8 @@ export function App() {
       cambiarItems([]);
       location.hash = '/confirmacion';
     }}/>;
+    if (ruta === '/recuperar') return <Recuperar/>;
+    if (ruta === '/restablecer' || ruta.startsWith('/restablecer?')) return <Restablecer token={tokenDeRuta(ruta)}/>;
     if (privadaPanel || privadaAdmin || privadaPerfil || privadaMisPedidos || rutaAcceso) {
       if (sesion === undefined) return error ? <button onClick={reintentar}>Reintentar conexión</button> : <p>Verificando sesión…</p>;
       if (!sesion) return ruta === '/registro' ? <Registro entrar={s => cambiar(s)}/> : <Login entrar={s => cambiar(s)}/>;

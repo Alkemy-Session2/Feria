@@ -44,10 +44,27 @@ export type ResultadoCrearUsuarioCooperativa =
   | { readonly tipo: 'cooperativa_inexistente' }
   | { readonly tipo: 'correo_duplicado' };
 
+/** Enlace de restablecimiento a guardar. Solo el SHA-256 del token, nunca el token. */
+export interface CrearRestablecimientoDatos {
+  readonly id: string;
+  readonly correo: string;
+  readonly tokenHash: Buffer;
+  /** Administrador que lo genera. */
+  readonly creadoPor: string;
+  readonly ahora: Date;
+  readonly expiraEn: Date;
+}
+
 /** Persistencia de administración global de cooperativas y sus usuarios. */
 export interface AdminRepository {
   listarCooperativas(): Promise<CooperativaAdmin[]>;
   crearCooperativa(id: string, nombre: string, activa: boolean, ahora: Date): Promise<ResultadoCrearCooperativa>;
   editarCooperativa(id: string, datos: { readonly nombre?: string; readonly activa?: boolean }): Promise<ResultadoEditarCooperativa>;
   crearUsuarioCooperativa(datos: CrearUsuarioCooperativaDatos): Promise<ResultadoCrearUsuarioCooperativa>;
+  /**
+   * En una transacción: busca un usuario activo `comprador` o `cooperativa` con ese correo, borra sus
+   * enlaces sin usar y guarda el nuevo. Un correo inexistente, inactivo o de un `admin` devuelve
+   * `usuario_inexistente` sin escribir nada.
+   */
+  crearRestablecimiento(datos: CrearRestablecimientoDatos): Promise<'creado' | 'usuario_inexistente'>;
 }

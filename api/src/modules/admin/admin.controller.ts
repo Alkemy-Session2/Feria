@@ -1,10 +1,12 @@
 import type { Request, Response } from 'express';
+import { obtenerSesion } from '../auth/sesion.middleware.js';
 import {
   validarConsultaAdmin,
   validarCrearCooperativa,
   validarCrearUsuarioCooperativa,
   validarEditarCooperativa,
   validarIdCooperativa,
+  validarRestablecimiento,
 } from './admin.schemas.js';
 import type { AdminService } from './admin.service.js';
 
@@ -13,6 +15,7 @@ export interface AdminController {
   crearCooperativa(req: Request, res: Response): Promise<void>;
   editarCooperativa(req: Request, res: Response): Promise<void>;
   crearUsuario(req: Request, res: Response): Promise<void>;
+  generarRestablecimiento(req: Request, res: Response): Promise<void>;
 }
 
 export function createAdminController(service: AdminService): AdminController {
@@ -36,6 +39,12 @@ export function createAdminController(service: AdminService): AdminController {
     async crearUsuario(req, res) {
       const usuario = await service.crearUsuarioCooperativa(validarCrearUsuarioCooperativa(req.body));
       res.status(201).json({ data: usuario });
+    },
+
+    async generarRestablecimiento(req, res) {
+      const correo = validarRestablecimiento(req.body);
+      const { token, expiraEn } = await service.generarRestablecimiento(correo, obtenerSesion(res).usuarioId);
+      res.status(201).json({ data: { token, expiraEn: expiraEn.toISOString() } });
     },
   };
 }
