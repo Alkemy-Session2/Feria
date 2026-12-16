@@ -262,7 +262,18 @@ export function createPedidosService({ pedidosRepository, pasarelaPagos, now, ge
 
     async procesarWebhookPago(entrada) {
       pasarelaPagos.verificarFirmaWebhook(entrada);
-      const pagoExterno = await pasarelaPagos.consultarPago(entrada.dataId);
+
+      let pagoExterno;
+
+      try {
+        pagoExterno = await pasarelaPagos.consultarPago(entrada.dataId);
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'PAYMENT_MISMATCH') {
+          console.info('Webhook Mercado Pago ignorado: pago inexistente en pasarela.', { dataId: entrada.dataId });
+          return;
+        }
+        throw error;
+      }
 
       if (pagoExterno.externalReference === null) {
         return;
