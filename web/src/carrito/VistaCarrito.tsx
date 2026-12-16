@@ -1,8 +1,10 @@
-import { Ilustracion } from '../productos/Ilustracion';
+import { useState } from 'react';
+import { ImagenProducto } from '../productos/ImagenProducto';
 import { api } from '../shared/api';
+import { Icono } from '../shared/Icono';
 import { useAccion } from '../shared/useAccion';
 import { pesos, texto } from '../shared/valores';
-import type { Pedido, Sesion } from '../shared/model';
+import type { MedioPago, Pedido, Sesion } from '../shared/model';
 import { cantidadValida, total, type Item } from './carrito';
 
 export function Carrito({ items, sesion, cambiar, confirmar, bloquear }: {
@@ -10,10 +12,16 @@ export function Carrito({ items, sesion, cambiar, confirmar, bloquear }: {
   items: Item[];
   sesion: Sesion | null | undefined;
   cambiar: (items: Item[]) => void;
-  confirmar: (p: Pedido) => void;
+  confirmar: (p: Pedido, redirigiendo?: boolean) => void;
 }) {
   const { ejecutar, ocupado, alerta } = useAccion();
-  if (!items.length) return <section className="caja"><h2>Tu carrito está vacío</h2><a href="#/">Explorar la feria →</a></section>;
+  const [medioPago, setMedioPago] = useState<MedioPago>('efectivo');
+  if (!items.length) return <section className="caja carritoVacio">
+    <span className="carritoVacioIcono" aria-hidden="true"><Icono tipo="bolsa"/></span>
+    <h2>Tu carrito está vacío</h2>
+    <p>Sumá productos regionales de tu cooperativa preferida para armar tu pedido.</p>
+    <a className="botonPrimario" href="#/">Explorar la feria →</a>
+  </section>;
   const bruto = total(items.map(i => ({ ...i, descuentoPb: 0 })));
   const neto = total(items);
   const nombreDefault = sesion ? [sesion.usuario.nombre, sesion.usuario.apellido].filter(Boolean).join(' ') : '';
@@ -27,10 +35,24 @@ export function Carrito({ items, sesion, cambiar, confirmar, bloquear }: {
       ejecutar(async () => {
         const r = await api<{ data: Pedido }>('/pedidos', 'POST', {
           cooperativaId: items[0].cooperativaId,
+          medioPago,
           comprador: { nombre: texto(String(datos.get('nombre'))), contacto: texto(String(datos.get('contacto'))) },
           lineas: items.map(({ id, cantidad }) => ({ productoId: id, cantidad })),
         });
-        confirmar(r.data);
+        if (medioPago === 'mercadopago') {
+          confirmar(r.data, true);
+          try {
+            const pref = await api<{ data: { preferenciaId: string; urlPago: string } }>(
+              `/pedidos/${r.data.id}/pago/preferencia`,
+              'POST',
+            );
+            location.assign(pref.data.urlPago);
+          } catch {
+            location.hash = '/confirmacion/' + r.data.id;
+          }
+        } else {
+          confirmar(r.data);
+        }
       }).finally(() => bloquear(false));
     }}>
       <fieldset disabled={ocupado} className="carrito">
@@ -43,7 +65,7 @@ export function Carrito({ items, sesion, cambiar, confirmar, bloquear }: {
               if (cantidadValida(n)) cambiar(items.map(x => x === i ? { ...i, cantidad: n } : x));
             }
             return <div className="caja articulo" key={i.id}>
-              <Ilustracion nombre={i.nombre}/><div>
+              <ImagenProducto nombre={i.nombre} imagenUrl={i.imagenUrl}/><div>
               <h3>{i.nombre}</h3>
               <p>{pesos(i.precioCentavos)} por unidad · Descuento {i.descuentoPb / 100}%</p></div>
               <div className="fila">
@@ -75,8 +97,39 @@ export function Carrito({ items, sesion, cambiar, confirmar, bloquear }: {
             : <>
               <label>Nombre y apellido<input name="nombre" required autoComplete="off" defaultValue={nombreDefault}/></label>
               <label>Teléfono o correo<input name="contacto" required autoComplete="off" defaultValue={contactoDefault}/></label>
+              <fieldset className="mediosPago">
+                <legend>Medio de pago</legend>
+                <label className="medioOpcion">
+                  <input
+                    type="radio"
+                    name="medioPago"
+                    value="efectivo"
+                    checked={medioPago === 'efectivo'}
+                    onChange={() => setMedioPago('efectivo')}
+                  />
+                  <span>
+                    <strong>Efectivo al retirar</strong>
+                    <small>La cooperativa confirma el pedido manualmente.</small>
+                  </span>
+                </label>
+                <label className="medioOpcion">
+                  <input
+                    type="radio"
+                    name="medioPago"
+                    value="mercadopago"
+                    checked={medioPago === 'mercadopago'}
+                    onChange={() => setMedioPago('mercadopago')}
+                  />
+                  <span>
+                    <strong>Mercado Pago</strong>
+                    <small>Pagás online y se confirma automáticamente al acreditarse.</small>
+                  </span>
+                </label>
+              </fieldset>
               {alerta}
-              <button disabled={ocupado}>{ocupado ? 'Enviando…' : 'Confirmar pedido'}</button>
+              <button disabled={ocupado}>
+                {ocupado ? 'Enviando…' : medioPago === 'mercadopago' ? 'Ir a pagar con Mercado Pago' : 'Confirmar pedido'}
+              </button>
             </>}
         </section>
       </fieldset>

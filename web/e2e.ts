@@ -260,10 +260,20 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await pulsar('Agregar al carrito');
   await ver('2 × Quinua en el carrito');
   await ancho();
+
+  // Compra con Mercado Pago (redirección simulada -> sincronización automática -> pedido confirmado).
+  await pulsar('Carrito');
+  await page.getByLabel(/Mercado Pago/i).check();
+  await page.getByRole('button', { name: 'Ir a pagar con Mercado Pago' }).click();
+  await ver('¡Pago aprobado y pedido confirmado!');
+  await ver('Mercado Pago · aprobado');
+  await ver('confirmado');
+  await ancho();
 }
 
 async function ejecutar() {
   const base = await BaseDePruebas.abrir();
+  const pedidosCreados = new Map<string, number>();
   const app = createApp({
     pedidosRepository: createPedidosPostgresRepository(base.pool),
     productosRepository: createProductosPostgresRepository(base.pool),
@@ -275,6 +285,26 @@ async function ejecutar() {
         assert.ok(buffer.length > 0);
         return `https://res.cloudinary.com/feria-e2e/image/upload/v1/${randomUUID()}.webp`;
       },
+    },
+    pasarelaPagos: {
+      crearPreferencia: async ({ pedidoId, montoCentavos }) => {
+        pedidosCreados.set(pedidoId, montoCentavos);
+        return {
+          preferenciaId: 'pref-e2e-' + pedidoId.slice(0, 8),
+          urlPago: `${origen}/#/confirmacion/${pedidoId}?payment_id=888000111`,
+        };
+      },
+      consultarPago: async (mpPaymentId) => {
+        const entrada = [...pedidosCreados.entries()].at(-1);
+        return {
+          mpPaymentId,
+          estado: 'approved',
+          externalReference: entrada?.[0] ?? null,
+          moneda: 'ARS',
+          montoCentavos: entrada?.[1] ?? null,
+        };
+      },
+      verificarFirmaWebhook: () => {},
     },
     origenesPermitidos: [origen],
     sesionCookieSegura: true, limitadores: crearLimitadoresDePrueba(),
