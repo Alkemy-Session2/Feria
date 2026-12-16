@@ -1,11 +1,6 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import type { ServicioClaves } from '../../shared/security/claves.js';
-import type {
-  AdminRepository,
-  CooperativaAdmin,
-  DashboardAdminDatos,
-  UsuarioCooperativaAdmin,
-} from './admin.repository.js';
+import type { AdminRepository, CooperativaAdmin, UsuarioCooperativaAdmin } from './admin.repository.js';
 import type { CrearCooperativaDto, CrearUsuarioCooperativaDto, EditarCooperativaDto } from './admin.schemas.js';
 
 export interface AdminServiceDependencies {
@@ -17,7 +12,6 @@ export interface AdminServiceDependencies {
 
 export interface AdminService {
   listarCooperativas(): Promise<CooperativaAdmin[]>;
-  obtenerDashboard(cooperativaId: string | null): Promise<DashboardAdminDatos>;
   crearCooperativa(dto: CrearCooperativaDto): Promise<CooperativaAdmin>;
   editarCooperativa(id: string, dto: EditarCooperativaDto): Promise<CooperativaAdmin>;
   crearUsuarioCooperativa(dto: CrearUsuarioCooperativaDto): Promise<UsuarioCooperativaAdmin>;
@@ -30,10 +24,6 @@ export function createAdminService(dependencies: AdminServiceDependencies): Admi
   return {
     listarCooperativas() {
       return adminRepository.listarCooperativas();
-    },
-
-    obtenerDashboard(cooperativaId) {
-      return adminRepository.obtenerDashboard(cooperativaId);
     },
 
     async crearCooperativa(dto) {

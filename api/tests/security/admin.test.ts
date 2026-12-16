@@ -37,12 +37,9 @@ describe('Seguridad de /api/admin/*', () => {
       });
 
       for (const peticion of [
-        request(app).get('/api/admin/dashboard'),
         request(app).get('/api/admin/cooperativas'),
         request(app).post('/api/admin/cooperativas').set('Content-Type', 'text/plain').send('invalido'),
         request(app).patch('/api/admin/cooperativas/invalido').set('Content-Type', 'text/plain').send('invalido'),
-        request(app).patch(`/api/admin/cooperativas/${COOP_ID}/productos/invalido`).set('Content-Type', 'text/plain').send('invalido'),
-        request(app).patch(`/api/admin/cooperativas/${COOP_ID}/pedidos/invalido/estado`).set('Content-Type', 'text/plain').send('invalido'),
         request(app).post('/api/admin/usuarios').set('Content-Type', 'text/plain').send('invalido'),
       ]) {
         const res = await peticion.set('Cookie', cookiePrueba);

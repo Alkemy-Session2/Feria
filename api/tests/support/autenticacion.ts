@@ -25,7 +25,6 @@ export function dependenciasAuthSinUso(): {
   return {
     adminRepository: {
       listarCooperativas: sinUso,
-      obtenerDashboard: sinUso,
       crearCooperativa: sinUso,
       editarCooperativa: sinUso,
       crearUsuarioCooperativa: sinUso,
