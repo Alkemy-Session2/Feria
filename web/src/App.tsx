@@ -6,6 +6,7 @@ import { Registro } from './auth/Registro';
 import { Login, Salir } from './auth/Sesion';
 import { agregar, clave, recuperar, type Item } from './carrito/carrito';
 import { Carrito } from './carrito/VistaCarrito';
+import { Dashboard } from './dashboard/Dashboard';
 import { Catalogo } from './productos/Catalogo';
 import { Productos } from './productos/Productos';
 import { Pedidos, VerPedido } from './pedidos/Pedidos';
@@ -18,6 +19,7 @@ function Panel({ ruta, sesion, salir }: { ruta: string; sesion: Sesion; salir: (
   return <>
     <nav className="panel caja" aria-label="Panel">
       <a href="#/panel"><Icono tipo="feria"/>{cooperativa.nombre}</a>
+      <a href="#/dashboard">Dashboard</a>
       <a href="#/panel/productos">Productos</a>
       <a href="#/panel/pedidos">Pedidos</a>
       <Salir salir={salir}/>
@@ -48,6 +50,7 @@ export function App() {
   const { sesion, cambiar, error, reintentar } = useSesion();
   const privadaPanel = ruta.startsWith('/panel');
   const privadaAdmin = ruta.startsWith('/admin');
+  const privadaDashboard = ruta.startsWith('/dashboard');
   const rutaAcceso = ruta === '/ingresar' || ruta === '/registro';
   useEffect(() => {
     function navegar() {
@@ -59,7 +62,9 @@ export function App() {
   }, []);
   useEffect(() => {
     if (sesion === undefined) return;
-    if (privadaPanel && sesion?.usuario.rol !== 'cooperativa') {
+    if (privadaDashboard && sesion?.usuario.rol === 'comprador') {
+      location.replace('#/');
+    } else if (privadaPanel && sesion?.usuario.rol !== 'cooperativa') {
       location.replace(sesion?.usuario.rol === 'admin' ? '#/admin' : sesion ? '#/' : '#/ingresar');
     } else if (privadaAdmin && sesion?.usuario.rol !== 'admin') {
       location.replace(sesion?.usuario.rol === 'cooperativa' ? '#/panel' : sesion ? '#/' : '#/ingresar');
@@ -70,7 +75,7 @@ export function App() {
           : items.length > 0 ? '#/carrito' : '#/',
       );
     }
-  }, [privadaPanel, privadaAdmin, rutaAcceso, sesion, items.length]);
+  }, [privadaPanel, privadaAdmin, privadaDashboard, rutaAcceso, sesion, items.length]);
   function cambiarItems(nuevos: Item[]) {
     guardar(nuevos);
     try {
@@ -80,13 +85,20 @@ export function App() {
   }
   // Mantener montado el formulario si se navega durante el POST.
   const visible = enviando ? '/carrito' : ruta;
+  if (
+    visible.startsWith('/dashboard')
+    && sesion
+    && (sesion.usuario.rol === 'admin' || sesion.usuario.rol === 'cooperativa')
+  ) {
+    return <Dashboard key={sesion.usuario.id} sesion={sesion} salir={() => cambiar(null, '/ingresar')}/>;
+  }
   function pagina() {
     if (visible === '/carrito') return <Carrito items={items} sesion={sesion} cambiar={cambiarItems} bloquear={bloquear} confirmar={p => {
       recibir(p);
       cambiarItems([]);
       location.hash = '/confirmacion';
     }}/>;
-    if (privadaPanel || privadaAdmin || rutaAcceso) {
+    if (privadaPanel || privadaAdmin || privadaDashboard || rutaAcceso) {
       if (sesion === undefined) return error ? <button onClick={reintentar}>Reintentar conexión</button> : <p>Verificando sesión…</p>;
       if (!sesion) return ruta === '/registro' ? <Registro entrar={s => cambiar(s)}/> : <Login entrar={s => cambiar(s)}/>;
       if (sesion.usuario.rol === 'cooperativa') return <Panel key={sesion.usuario.id} ruta={ruta} sesion={sesion} salir={() => cambiar(null)}/>;
@@ -112,8 +124,14 @@ export function App() {
       <a href="#/carrito"><Icono tipo="bolsa"/>Carrito · {items.reduce((s, i) => s + i.cantidad, 0)}</a>
       <strong className="marca">Feria Andina</strong>
       {sesion ? (
-        sesion.usuario.rol === 'cooperativa' ? <a href="#/panel"><Icono tipo="persona"/>Mi panel</a>
-          : sesion.usuario.rol === 'admin' ? <a href="#/admin"><Icono tipo="persona"/>Administración</a>
+        sesion.usuario.rol === 'cooperativa' ? <>
+          <a href="#/dashboard">Dashboard</a>
+          <a href="#/panel"><Icono tipo="persona"/>Mi panel</a>
+        </>
+          : sesion.usuario.rol === 'admin' ? <>
+            <a href="#/dashboard">Dashboard</a>
+            <a href="#/admin"><Icono tipo="persona"/>Administración</a>
+          </>
           : <span className="cuentaNav">
             <span>{sesion.usuario.nombre || sesion.usuario.correo}</span>
             <Salir salir={() => cambiar(null, '/')}/>
@@ -125,7 +143,7 @@ export function App() {
     </nav></header>
     <main key={visible}>
       {sinGuardar && <p role="alert">No se pudo guardar el carrito en este navegador.</p>}
-      {error && (privadaPanel || privadaAdmin || rutaAcceso) && <p role="alert">{error}</p>}
+      {error && (privadaPanel || privadaAdmin || privadaDashboard || rutaAcceso) && <p role="alert">{error}</p>}
       {pagina()}
     </main>
     <footer>

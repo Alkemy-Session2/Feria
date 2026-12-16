@@ -14,6 +14,7 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ### Added
 
+- Dashboard operativo (`#/dashboard`) con acceso autenticado por rol (`admin` y `cooperativa`), resumen de ventas totales, control de inventario por sucursal (productos en stock y faltantes), reabastecimiento directo con control de versión, gestión de pedidos y envíos con detalle de cliente y líneas solicitadas, y buscador de productos entre sucursales.
 - Endpoints exclusivos para rol `admin`: `GET /api/admin/dashboard` (con filtro opcional `?cooperativaId=`), `PATCH /api/admin/cooperativas/{cooperativaId}/productos/{id}` (reabastecimiento/edición con versión) y `PATCH /api/admin/cooperativas/{cooperativaId}/pedidos/{id}/estado` (transiciones de estado con reposición de stock al cancelar).
 
 - Migración `1796860800007_productos_y_cooperativas_detalle`: agrega `logo_url` en `cooperativas` y `descripcion`, `rubro`, `unidad` e `imagen_url` en `productos`, con restricciones de longitud y dominio exclusivo `https://res.cloudinary.com/...`.

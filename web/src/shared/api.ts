@@ -20,6 +20,7 @@ export function mensaje(error: unknown) {
 export const sesionUrl = '/auth/sesion';
 export const registroUrl = '/auth/registro';
 export const adminCooperativasUrl = '/admin/cooperativas';
+export const adminDashboardUrl = '/admin/dashboard';
 export const adminUsuariosUrl = '/admin/usuarios';
 
 export async function api<T>(ruta: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
