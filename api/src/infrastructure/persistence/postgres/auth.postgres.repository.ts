@@ -2,10 +2,13 @@ import { enTransaccion } from './transaccion.js';
 import type pg from 'pg';
 import { DURACION_BLOQUEO_MS, MAXIMO_INTENTOS, type RolUsuario, type SesionAutenticada, type UsuarioParaInicioSesion } from '../../../modules/auth/auth.model.js';
 import type {
+  ActualizarClaveDatos,
+  ActualizarPerfilDatos,
   AuthRepository,
   CompletarInicioSesion,
   RegistrarComprador,
   ResultadoCompletar,
+  ResultadoPerfil,
   ResultadoRegistro,
   ResultadoReserva,
 } from '../../../modules/auth/auth.repository.js';
@@ -268,6 +271,84 @@ export function createAuthPostgresRepository(pool: pg.Pool): AuthRepository {
         cooperativaNombre: fila.cooperativa_nombre,
         cooperativaLogoUrl: fila.cooperativa_logo_url,
       };
+    },
+
+    async actualizarPerfil(datos: ActualizarPerfilDatos): Promise<ResultadoPerfil> {
+      const { rows } = await pool.query<Omit<FilaSesion, 'sesion_id' | 'expira_en' | 'activo'>>(
+        `WITH actualizada AS (
+           UPDATE usuarios SET
+             nombre = CASE WHEN $2::boolean THEN $3 ELSE nombre END,
+             apellido = CASE WHEN $4::boolean THEN $5 ELSE apellido END,
+             telefono = CASE WHEN $6::boolean THEN $7 ELSE telefono END,
+             actualizado_en = $8
+           WHERE id = $1 AND activo = true
+           RETURNING id, rol, correo, nombre, apellido, telefono, cooperativa_id
+         )
+         SELECT u.id AS usuario_id, u.rol, u.correo, u.nombre, u.apellido, u.telefono,
+                c.id AS cooperativa_id, c.nombre AS cooperativa_nombre, c.logo_url AS cooperativa_logo_url
+         FROM actualizada u
+         LEFT JOIN cooperativas c ON c.id = u.cooperativa_id`,
+        [
+          datos.usuarioId,
+          datos.nombre !== undefined,
+          datos.nombre ?? null,
+          datos.apellido !== undefined,
+          datos.apellido ?? null,
+          datos.telefono !== undefined,
+          datos.telefono ?? null,
+          datos.ahora,
+        ],
+      );
+      const fila = rows[0];
+
+      if (fila === undefined) {
+        return { tipo: 'usuario_no_vigente' };
+      }
+
+      return {
+        tipo: 'actualizado',
+        perfil: {
+          usuarioId: fila.usuario_id,
+          rol: fila.rol,
+          correo: fila.correo,
+          nombre: fila.nombre,
+          apellido: fila.apellido,
+          telefono: fila.telefono,
+          cooperativaId: fila.cooperativa_id,
+          cooperativaNombre: fila.cooperativa_nombre,
+          cooperativaLogoUrl: fila.cooperativa_logo_url,
+        },
+      };
+    },
+
+    async buscarClaveHashPorId(usuarioId: string): Promise<string | undefined> {
+      const { rows } = await pool.query<{ clave_hash: string }>(
+        'SELECT clave_hash FROM usuarios WHERE id = $1 AND activo = true',
+        [usuarioId],
+      );
+      return rows[0]?.clave_hash;
+    },
+
+    async actualizarClave(datos: ActualizarClaveDatos): Promise<'actualizada' | 'usuario_no_vigente'> {
+      return enTransaccion(pool, async (cliente) => {
+        const resultado = await cliente.query(
+          `UPDATE usuarios
+           SET clave_hash = $3, actualizado_en = $4
+           WHERE id = $1 AND activo = true AND clave_hash = $2`,
+          [datos.usuarioId, datos.claveHashAnterior, datos.claveHashNueva, datos.ahora],
+        );
+
+        if ((resultado.rowCount ?? 0) === 0) {
+          return 'usuario_no_vigente';
+        }
+
+        await cliente.query(
+          'DELETE FROM sesiones WHERE usuario_id = $1 AND id <> $2',
+          [datos.usuarioId, datos.sesionActualId],
+        );
+
+        return 'actualizada';
+      });
     },
 
     eliminarSesion: eliminarSesionPorId,

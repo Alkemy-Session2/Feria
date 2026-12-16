@@ -282,3 +282,5 @@ th[scope=row] { max-width: 300px; }
 @media (max-width: 639px) {
   .relacionadosGrilla { grid-template-columns: 1fr; }
 }
+.perfilMeta { font-size: 13px; margin: 8px 0 0; }
+input:disabled { background: #f3eee4; color: var(--muted); }

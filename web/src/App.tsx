@@ -2,6 +2,7 @@ import { Icono } from './shared/Icono';
 import { useSesion } from './auth/useSesion';
 import { useEffect, useState } from 'react';
 import { Admin } from './admin/Admin';
+import { Perfil } from './auth/Perfil';
 import { Registro } from './auth/Registro';
 import { Login, Salir } from './auth/Sesion';
 import { agregar, clave, recuperar, type Item } from './carrito/carrito';
@@ -59,9 +60,10 @@ export function App() {
   const [sinGuardar, advertir] = useState(false);
   const [enviando, bloquear] = useState(false);
   const [pedido, recibir] = useState<Pedido>();
-  const { sesion, cambiar, actualizarCooperativa, error, reintentar } = useSesion();
+  const { sesion, cambiar, actualizarCooperativa, actualizarSesion, error, reintentar } = useSesion();
   const privadaPanel = ruta.startsWith('/panel');
   const privadaAdmin = ruta.startsWith('/admin');
+  const privadaPerfil = ruta === '/perfil';
   const rutaAcceso = ruta === '/ingresar' || ruta === '/registro';
   useEffect(() => {
     function navegar() {
@@ -77,6 +79,8 @@ export function App() {
       location.replace(sesion?.usuario.rol === 'admin' ? '#/admin' : sesion ? '#/' : '#/ingresar');
     } else if (privadaAdmin && sesion?.usuario.rol !== 'admin') {
       location.replace(sesion?.usuario.rol === 'cooperativa' ? '#/panel' : sesion ? '#/' : '#/ingresar');
+    } else if (privadaPerfil && !sesion) {
+      location.replace('#/ingresar');
     } else if (rutaAcceso && sesion) {
       location.replace(
         sesion.usuario.rol === 'cooperativa' ? '#/panel'
@@ -84,7 +88,7 @@ export function App() {
           : items.length > 0 ? '#/carrito' : '#/',
       );
     }
-  }, [privadaPanel, privadaAdmin, rutaAcceso, sesion, items.length]);
+  }, [privadaPanel, privadaAdmin, privadaPerfil, rutaAcceso, sesion, items.length]);
   function cambiarItems(nuevos: Item[]) {
     guardar(nuevos);
     try {
@@ -100,9 +104,10 @@ export function App() {
       cambiarItems([]);
       location.hash = '/confirmacion';
     }}/>;
-    if (privadaPanel || privadaAdmin || rutaAcceso) {
+    if (privadaPanel || privadaAdmin || privadaPerfil || rutaAcceso) {
       if (sesion === undefined) return error ? <button onClick={reintentar}>Reintentar conexión</button> : <p>Verificando sesión…</p>;
       if (!sesion) return ruta === '/registro' ? <Registro entrar={s => cambiar(s)}/> : <Login entrar={s => cambiar(s)}/>;
+      if (privadaPerfil) return <Perfil key={sesion.usuario.id} sesion={sesion} onActualizada={actualizarSesion}/>;
       if (sesion.usuario.rol === 'cooperativa') {
         return <Panel
           key={sesion.usuario.id}
@@ -138,10 +143,17 @@ export function App() {
       <a href="#/carrito"><Icono tipo="bolsa"/>Carrito · {items.reduce((s, i) => s + i.cantidad, 0)}</a>
       <strong className="marca">Feria Andina</strong>
       {sesion ? (
-        sesion.usuario.rol === 'cooperativa' ? <a href="#/panel"><Icono tipo="persona"/>Mi panel</a>
-          : sesion.usuario.rol === 'admin' ? <a href="#/admin"><Icono tipo="persona"/>Administración</a>
+        sesion.usuario.rol === 'cooperativa' ? <>
+          <a href="#/panel"><Icono tipo="persona"/>Mi panel</a>
+          <a href="#/perfil">Mi perfil</a>
+        </>
+          : sesion.usuario.rol === 'admin' ? <>
+            <a href="#/admin"><Icono tipo="persona"/>Administración</a>
+            <a href="#/perfil">Mi perfil</a>
+          </>
           : <span className="cuentaNav">
             <span>{sesion.usuario.nombre || sesion.usuario.correo}</span>
+            <a href="#/perfil">Mi perfil</a>
             <Salir salir={() => cambiar(null, '/')}/>
           </span>
       ) : <>
@@ -151,7 +163,7 @@ export function App() {
     </nav></header>
     <main key={visible}>
       {sinGuardar && <p role="alert">No se pudo guardar el carrito en este navegador.</p>}
-      {error && (privadaPanel || privadaAdmin || rutaAcceso) && <p role="alert">{error}</p>}
+      {error && (privadaPanel || privadaAdmin || privadaPerfil || rutaAcceso) && <p role="alert">{error}</p>}
       {pagina()}
     </main>
     <footer>
@@ -160,7 +172,7 @@ export function App() {
         <section><h3>Compras</h3><a href="#/">Explorar catálogo</a><a href="#/carrito">Mi carrito</a></section>
         <section><h3>Cuentas</h3><a href={sesion?.usuario.rol === 'cooperativa' ? '#/panel' : sesion?.usuario.rol === 'admin' ? '#/admin' : '#/ingresar'}>
           {sesion?.usuario.rol === 'cooperativa' ? 'Ir al panel' : sesion?.usuario.rol === 'admin' ? 'Administración' : 'Iniciar sesión'}
-        </a>{!sesion && <a href="#/registro">Crear cuenta</a>}</section>
+        </a>{sesion ? <a href="#/perfil">Mi perfil</a> : <a href="#/registro">Crear cuenta</a>}</section>
       </div>
       <p>© 2026 Feria Andina · Precios en pesos argentinos</p>
     </footer>

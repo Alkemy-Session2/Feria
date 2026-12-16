@@ -133,6 +133,54 @@ function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
         }
       }
     },
+    async actualizarPerfil(datos) {
+      for (const usuario of usuarios.values()) {
+        if (usuario.id === datos.usuarioId && usuario.activo) {
+          const actualizado: UsuarioParaInicioSesion = {
+            ...usuario,
+            ...(datos.nombre !== undefined ? { nombre: datos.nombre } : {}),
+            ...(datos.apellido !== undefined ? { apellido: datos.apellido } : {}),
+            ...(datos.telefono !== undefined ? { telefono: datos.telefono } : {}),
+          };
+          usuarios.set(usuario.correo, actualizado);
+          return {
+            tipo: 'actualizado',
+            perfil: {
+              usuarioId: actualizado.id,
+              rol: actualizado.rol,
+              correo: actualizado.correo,
+              nombre: actualizado.nombre,
+              apellido: actualizado.apellido,
+              telefono: actualizado.telefono,
+              cooperativaId: actualizado.cooperativaId,
+              cooperativaNombre: actualizado.cooperativaNombre,
+              cooperativaLogoUrl: actualizado.cooperativaLogoUrl,
+            },
+          };
+        }
+      }
+      return { tipo: 'usuario_no_vigente' };
+    },
+    async buscarClaveHashPorId(usuarioId) {
+      for (const usuario of usuarios.values()) {
+        if (usuario.id === usuarioId && usuario.activo) return usuario.claveHash;
+      }
+      return undefined;
+    },
+    async actualizarClave(datos) {
+      for (const usuario of usuarios.values()) {
+        if (usuario.id === datos.usuarioId && usuario.activo && usuario.claveHash === datos.claveHashAnterior) {
+          usuarios.set(usuario.correo, { ...usuario, claveHash: datos.claveHashNueva });
+          for (const [clave, sesion] of sesiones) {
+            if (sesion.usuarioId === datos.usuarioId && sesion.id !== datos.sesionActualId) {
+              sesiones.delete(clave);
+            }
+          }
+          return 'actualizada';
+        }
+      }
+      return 'usuario_no_vigente';
+    },
   };
 
   return {
@@ -513,6 +561,60 @@ describe('Registro público y autorización por roles', () => {
         assert.equal(res.body.code, 'FORBIDDEN');
       }
     }
+  });
+
+  test('PATCH /api/auth/perfil y PATCH /api/auth/clave exigen sesión, Origin válido, rechazan correo/rol y no cachean', async () => {
+    const { app, usuario } = crearEscenario();
+
+    await request(app).patch('/api/auth/perfil').set('Content-Type', 'application/json').send({ nombre: 'Ana' }).expect(401);
+    await request(app).patch('/api/auth/clave').set('Content-Type', 'application/json').send({}).expect(401);
+
+    const login = await iniciarSesion(app);
+    const cookie = cookieEmitida(login.headers['set-cookie']);
+
+    await request(app)
+      .patch('/api/auth/perfil')
+      .set('Origin', 'https://atacante.example')
+      .set('Cookie', cookie)
+      .set('Content-Type', 'application/json')
+      .send({ nombre: 'Ana' })
+      .expect(403);
+
+    const conCorreo = await request(app)
+      .patch('/api/auth/perfil')
+      .set('Cookie', cookie)
+      .set('Content-Type', 'application/json')
+      .send({ nombre: 'Ana', correo: 'otro@example.test' })
+      .expect(400);
+    assert.equal(conCorreo.headers['cache-control'], 'no-store');
+    assert.equal(conCorreo.body.code, 'VALIDATION_ERROR');
+
+    const perfilOk = await request(app)
+      .patch('/api/auth/perfil')
+      .set('Cookie', cookie)
+      .set('Content-Type', 'application/json')
+      .send({ nombre: 'Laura', telefono: '+54 11 4000-0000' })
+      .expect(200);
+    assert.equal(perfilOk.headers['cache-control'], 'no-store');
+    assert.equal(perfilOk.body.data.usuario.nombre, 'Laura');
+    assert.equal(perfilOk.body.data.usuario.correo, usuario.correo);
+
+    const claveMala = await request(app)
+      .patch('/api/auth/clave')
+      .set('Cookie', cookie)
+      .set('Content-Type', 'application/json')
+      .send({ claveActual: 'incorrecta-de-prueba', claveNueva: 'clave-nueva-ficticia-123' })
+      .expect(401);
+    assert.equal(claveMala.headers['cache-control'], 'no-store');
+    assert.equal(claveMala.body.code, 'INVALID_CREDENTIALS');
+
+    const claveOk = await request(app)
+      .patch('/api/auth/clave')
+      .set('Cookie', cookie)
+      .set('Content-Type', 'application/json')
+      .send({ claveActual: CLAVE, claveNueva: 'clave-nueva-ficticia-123' })
+      .expect(204);
+    assert.equal(claveOk.headers['cache-control'], 'no-store');
   });
 });
 

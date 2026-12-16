@@ -1,9 +1,9 @@
 import { AppError } from '../../shared/errors/AppError.js';
 import type { ServicioClaves } from '../../shared/security/claves.js';
 import { generarTokenSesion, hashTokenSesion } from '../../shared/security/tokenSesion.js';
-import { DURACION_SESION_MS, sesionARespuesta, type SesionRespuesta } from './auth.model.js';
+import { DURACION_SESION_MS, sesionARespuesta, type SesionAutenticada, type SesionRespuesta } from './auth.model.js';
 import type { AuthRepository } from './auth.repository.js';
-import type { InicioSesionDto, RegistroDto } from './auth.schemas.js';
+import type { ActualizarPerfilDto, CambiarClaveDto, InicioSesionDto, RegistroDto } from './auth.schemas.js';
 
 export interface AuthServiceDependencies {
   readonly authRepository: AuthRepository;
@@ -23,6 +23,10 @@ export interface AuthService {
   iniciarSesion(dto: InicioSesionDto, tokenHashAnterior?: Buffer): Promise<SesionCreada>;
   /** Registra un usuario `comprador` y crea su sesión inicial. */
   registrarComprador(dto: RegistroDto, tokenHashAnterior?: Buffer): Promise<SesionCreada>;
+  /** Actualiza nombre, apellido y/o teléfono del usuario de la sesión vigente. */
+  actualizarPerfil(sesion: SesionAutenticada, dto: ActualizarPerfilDto): Promise<SesionRespuesta>;
+  /** Cambia la contraseña tras verificar la contraseña actual y revoca otras sesiones. */
+  cambiarClave(sesion: SesionAutenticada, dto: CambiarClaveDto): Promise<void>;
   cerrarSesion(sesionId: string): Promise<void>;
 }
 
@@ -177,6 +181,57 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
           cooperativaLogoUrl: null,
         }),
       };
+    },
+
+    async actualizarPerfil(sesion, dto) {
+      if (sesion.rol === 'comprador') {
+        const errores = [
+          ...(dto.nombre === null ? [{ field: 'nombre', message: 'Campo obligatorio.' }] : []),
+          ...(dto.apellido === null ? [{ field: 'apellido', message: 'Campo obligatorio.' }] : []),
+        ];
+        if (errores.length > 0) {
+          throw new AppError('VALIDATION_ERROR', { details: errores });
+        }
+      }
+
+      const resultado = await authRepository.actualizarPerfil({
+        usuarioId: sesion.usuarioId,
+        ...dto,
+        ahora: now(),
+      });
+
+      if (resultado.tipo === 'usuario_no_vigente') {
+        throw new AppError('AUTHENTICATION_REQUIRED');
+      }
+
+      return sesionARespuesta(resultado.perfil);
+    },
+
+    async cambiarClave(sesion, dto) {
+      const claveHashActual = await authRepository.buscarClaveHashPorId(sesion.usuarioId);
+
+      if (claveHashActual === undefined) {
+        throw new AppError('AUTHENTICATION_REQUIRED');
+      }
+
+      const verificacion = await servicioClaves.verificar(dto.claveActual, claveHashActual);
+
+      if (verificacion !== 'valida') {
+        throw new AppError('INVALID_CREDENTIALS');
+      }
+
+      const claveHashNueva = await servicioClaves.hashear(dto.claveNueva);
+      const resultado = await authRepository.actualizarClave({
+        usuarioId: sesion.usuarioId,
+        sesionActualId: sesion.sesionId,
+        claveHashAnterior: claveHashActual,
+        claveHashNueva,
+        ahora: now(),
+      });
+
+      if (resultado === 'usuario_no_vigente') {
+        throw new AppError('INVALID_CREDENTIALS');
+      }
     },
 
     async cerrarSesion(sesionId) {

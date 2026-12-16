@@ -49,6 +49,26 @@ export type ResultadoRegistro =
   | { readonly tipo: 'creado' }
   | { readonly tipo: 'correo_duplicado' };
 
+export interface ActualizarPerfilDatos {
+  readonly usuarioId: string;
+  readonly nombre?: string | null;
+  readonly apellido?: string | null;
+  readonly telefono?: string | null;
+  readonly ahora: Date;
+}
+
+export type ResultadoPerfil =
+  | { readonly tipo: 'actualizado'; readonly perfil: Omit<SesionAutenticada, 'sesionId'> }
+  | { readonly tipo: 'usuario_no_vigente' };
+
+export interface ActualizarClaveDatos {
+  readonly usuarioId: string;
+  readonly sesionActualId: string;
+  readonly claveHashAnterior: string;
+  readonly claveHashNueva: string;
+  readonly ahora: Date;
+}
+
 /**
  * Persistencia de la autenticación: usuarios, sesiones e `intentos_login`. Cada método es una
  * sentencia atómica o una transacción corta; ninguno se ejecuta durante scrypt.
@@ -78,5 +98,8 @@ export interface AuthRepository {
   registrarComprador(datos: RegistrarComprador): Promise<ResultadoRegistro>;
   /** Sesión vigente de un usuario activo. Una sesión vencida o de un usuario inactivo se borra. */
   buscarSesion(tokenHash: Buffer, ahora: Date): Promise<SesionAutenticada | undefined>;
+  actualizarPerfil(datos: ActualizarPerfilDatos): Promise<ResultadoPerfil>;
+  buscarClaveHashPorId(usuarioId: string): Promise<string | undefined>;
+  actualizarClave(datos: ActualizarClaveDatos): Promise<'actualizada' | 'usuario_no_vigente'>;
   eliminarSesion(sesionId: string): Promise<void>;
 }

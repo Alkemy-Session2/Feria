@@ -219,6 +219,8 @@ const PP = '/api/pedidos';
 const PI = '/api/pedidos/{id}';
 const PE = '/api/pedidos/{id}/estado';
 const PS = '/api/auth/sesion';
+const PPERFIL = '/api/auth/perfil';
+const PCLAVE = '/api/auth/clave';
 const PREG = '/api/auth/registro';
 const PAC = '/api/admin/cooperativas';
 const PACI = '/api/admin/cooperativas/{id}';
@@ -277,6 +279,9 @@ const casos: readonly Caso[] = [
   { ruta: PS, metodo: 'post', estado: 401, descripcion: 'contraseña incorrecta', enviar: () => iniciarSesion(crearAplicacion(), { correo: CORREO_SEED, clave: 'otra-clave-ficticia' }) },
   { ruta: PS, metodo: 'get', estado: 200, descripcion: 'sesión vigente', enviar: async () => request(crearAplicacion()).get(PS).set('Cookie', await cookieDeSesion()) },
   { ruta: PS, metodo: 'delete', estado: 204, descripcion: 'cierra la sesión', enviar: async () => request(crearAplicacion()).delete(PS).set('Cookie', await cookieDeSesion()) },
+  { ruta: PPERFIL, metodo: 'patch', estado: 200, descripcion: 'actualiza perfil propio', enviar: () => request(crearAplicacion()).patch(PPERFIL).set('Cookie', cookieComprador).set('Content-Type', 'application/json').send({ nombre: 'Lucía' }) },
+  { ruta: PCLAVE, metodo: 'patch', estado: 204, descripcion: 'cambia contraseña propia', enviar: async () => request(crearAplicacion()).patch(PCLAVE).set('Cookie', await cookieDeSesion()).set('Content-Type', 'application/json').send({ claveActual: CLAVE_SEED, claveNueva: 'nueva-clave-de-ejemplo-ficticia' }) },
+  { ruta: PCLAVE, metodo: 'patch', estado: 401, descripcion: 'contraseña actual incorrecta', enviar: () => request(crearAplicacion()).patch(PCLAVE).set('Cookie', cookiePropia).set('Content-Type', 'application/json').send({ claveActual: 'incorrecta-de-ejemplo', claveNueva: 'nueva-clave-de-ejemplo-ficticia' }) },
   { ruta: PREG, metodo: 'post', estado: 201, descripcion: 'registro de comprador', enviar: () => request(crearAplicacion()).post(PREG).set('Content-Type', 'application/json').send({ nombre: 'Ana', apellido: 'Pérez', correo: 'nuevo@example.test', clave: CLAVE_SEED }) },
   { ruta: PREG, metodo: 'post', estado: 409, descripcion: 'correo duplicado', enviar: () => request(crearAplicacion()).post(PREG).set('Content-Type', 'application/json').send({ nombre: 'Ana', apellido: 'Pérez', correo: CORREO_SEED, clave: CLAVE_SEED }) },
   { ruta: PAC, metodo: 'get', estado: 200, descripcion: 'admin lista cooperativas', enviar: () => request(crearAplicacion()).get(PAC).set('Cookie', cookieAdmin) },
@@ -393,7 +398,7 @@ describe('OpenAPI: la API real cumple lo documentado', () => {
       assert.equal(respuesta.status, caso.estado);
       cumpleLoDocumentado(caso.ruta, caso.metodo, respuesta);
 
-      if (caso.ruta === PS || caso.ruta === PREG) {
+      if (caso.ruta === PS || caso.ruta === PREG || caso.ruta === PPERFIL || caso.ruta === PCLAVE) {
         // Toda respuesta de autenticación generada por Express, incluidos los errores.
         assert.equal(respuesta.headers['cache-control'], 'no-store');
         assert.ok(respuestaDocumentada(caso.ruta, caso.metodo, String(respuesta.status)).headers?.['Cache-Control'], 'documenta Cache-Control');

@@ -4,8 +4,8 @@ import { validar } from '../../shared/validation.js';
 
 /** Claves que, si llegan como desconocidas, se informan con su nombre (no contienen datos). */
 const NOMBRES_CONOCIDOS: ReadonlySet<string> = new Set([
-  'correo', 'clave', 'nombre', 'apellido', 'telefono', 'rol', 'id', 'usuario', 'usuarioId',
-  'cooperativa', 'cooperativaId', 'token', 'sesion',
+  'correo', 'clave', 'claveActual', 'claveNueva', 'nombre', 'apellido', 'telefono', 'rol', 'id',
+  'usuario', 'usuarioId', 'cooperativa', 'cooperativaId', 'token', 'sesion',
 ]);
 
 const MENSAJE_CORREO = 'Debe ser un correo válido de 3 a 254 caracteres.';
@@ -53,8 +53,29 @@ const registroSchema = z.strictObject({
   clave: claveSchema,
 }, { error: 'Debe ser un objeto JSON.' });
 
+const actualizarPerfilSchema = z.strictObject({
+  nombre: textoPerfil(100).nullable().optional(),
+  apellido: textoPerfil(100).nullable().optional(),
+  telefono: textoPerfil(30).nullable().optional(),
+}, { error: 'Debe ser un objeto JSON.' })
+  .refine((datos) => Object.values(datos).some((valor) => valor !== undefined), {
+    path: ['nombre'],
+    error: 'Debe incluir al menos un campo para modificar.',
+  });
+
+const cambiarClaveSchema = z.strictObject({
+  claveActual: claveSchema,
+  claveNueva: claveSchema,
+}, { error: 'Debe ser un objeto JSON.' })
+  .refine((datos) => datos.claveActual !== datos.claveNueva, {
+    path: ['claveNueva'],
+    error: 'La nueva contraseña debe ser distinta de la actual.',
+  });
+
 export type InicioSesionDto = z.output<typeof inicioSesionSchema>;
 export type RegistroDto = z.output<typeof registroSchema>;
+export type ActualizarPerfilDto = z.output<typeof actualizarPerfilSchema>;
+export type CambiarClaveDto = z.output<typeof cambiarClaveSchema>;
 
 /** Valida el cuerpo de `POST /api/auth/sesion`. Los errores nunca repiten el correo ni la clave. */
 export function validarInicioSesion(cuerpo: unknown): InicioSesionDto {
@@ -64,4 +85,14 @@ export function validarInicioSesion(cuerpo: unknown): InicioSesionDto {
 /** Valida el cuerpo de `POST /api/auth/registro`. Los errores nunca repiten los valores recibidos. */
 export function validarRegistro(cuerpo: unknown): RegistroDto {
   return validar(registroSchema, cuerpo, NOMBRES_CONOCIDOS);
+}
+
+/** Valida el cuerpo de `PATCH /api/auth/perfil`. Rechaza `correo`, `rol` o cualquier clave ajena. */
+export function validarActualizarPerfil(cuerpo: unknown): ActualizarPerfilDto {
+  return validar(actualizarPerfilSchema, cuerpo, NOMBRES_CONOCIDOS);
+}
+
+/** Valida el cuerpo de `PATCH /api/auth/clave`. Los errores nunca repiten las contraseñas. */
+export function validarCambiarClave(cuerpo: unknown): CambiarClaveDto {
+  return validar(cambiarClaveSchema, cuerpo, NOMBRES_CONOCIDOS);
 }

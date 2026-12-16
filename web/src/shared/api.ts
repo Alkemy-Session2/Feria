@@ -19,6 +19,8 @@ export function mensaje(error: unknown) {
 
 export const sesionUrl = '/auth/sesion';
 export const registroUrl = '/auth/registro';
+export const perfilUrl = '/auth/perfil';
+export const cambiarClaveUrl = '/auth/clave';
 export const adminCooperativasUrl = '/admin/cooperativas';
 export const adminUsuariosUrl = '/admin/usuarios';
 export const cooperativaLogoUrl = '/cooperativa/logo';

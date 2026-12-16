@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { validarInicioSesion, validarRegistro } from '../../../src/modules/auth/auth.schemas.js';
+import {
+  validarActualizarPerfil,
+  validarCambiarClave,
+  validarInicioSesion,
+  validarRegistro,
+} from '../../../src/modules/auth/auth.schemas.js';
 import { AppError } from '../../../src/shared/errors/AppError.js';
 
 /*
@@ -88,6 +93,41 @@ describe('validarRegistro', () => {
       (err: unknown) => err instanceof AppError && err.code === 'VALIDATION_ERROR'
         && err.details?.some((d) => d.field === 'nombre' && d.message === 'Debe tener entre 1 y 100 caracteres.')
         && err.details?.some((d) => d.field === 'telefono' && d.message === 'Debe tener entre 1 y 30 caracteres.'),
+    );
+  });
+});
+
+describe('validarActualizarPerfil y validarCambiarClave', () => {
+  test('validarActualizarPerfil recorta valores, permite null y rechaza correo o cuerpo vacío', () => {
+    assert.deepEqual(
+      validarActualizarPerfil({ nombre: ' Ana ', telefono: null }),
+      { nombre: 'Ana', telefono: null },
+    );
+
+    assert.throws(() => validarActualizarPerfil({}), { code: 'VALIDATION_ERROR' });
+    assert.throws(
+      () => validarActualizarPerfil({ nombre: 'Ana', correo: 'otro@example.test' }),
+      { code: 'VALIDATION_ERROR' },
+    );
+    assert.throws(
+      () => validarActualizarPerfil({ nombre: 'Ana', rol: 'admin' }),
+      { code: 'VALIDATION_ERROR' },
+    );
+  });
+
+  test('validarCambiarClave exige contraseñas válidas y distintas entre sí', () => {
+    const nueva = 'otra-clave-de-prueba-ficticia';
+    assert.deepEqual(
+      validarCambiarClave({ claveActual: CLAVE, claveNueva: nueva }),
+      { claveActual: CLAVE, claveNueva: nueva },
+    );
+    assert.throws(
+      () => validarCambiarClave({ claveActual: CLAVE, claveNueva: CLAVE }),
+      { code: 'VALIDATION_ERROR' },
+    );
+    assert.throws(
+      () => validarCambiarClave({ claveActual: 'corta', claveNueva: nueva }),
+      { code: 'VALIDATION_ERROR' },
     );
   });
 });
