@@ -102,6 +102,19 @@ describe('Administración global de cooperativas y usuarios (/api/admin)', () =>
     const cookieCoop = String(login.headers['set-cookie']?.[0] ?? '').split(';')[0] ?? '';
 
     await request(app).post('/api/cooperativa/productos').set('Cookie', cookieCoop)
-      .send({ nombre: 'Papa andina', precioCentavos: 900, stock: 12 }).expect(201);
+      .send({ nombre: 'Papa andina', precioCentavos: 900, stock: 0 }).expect(201);
+
+    const dash = await request(app).get(`/api/admin/dashboard?cooperativaId=${coopId}`)
+      .set('Cookie', cookieAdmin).expect(200);
+    assert.equal(dash.body.data.productos.length, 1);
+    assert.equal(dash.body.data.productos[0].stock, 0);
+    const prodId = dash.body.data.productos[0].id as string;
+
+    const reabastecido = await request(app)
+      .patch(`/api/admin/cooperativas/${coopId}/productos/${prodId}`)
+      .set('Cookie', cookieAdmin)
+      .send({ stock: 20, version: 1 })
+      .expect(200);
+    assert.equal(reabastecido.body.data.stock, 20);
   });
 });

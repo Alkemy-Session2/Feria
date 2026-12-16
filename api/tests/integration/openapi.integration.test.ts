@@ -219,7 +219,10 @@ const PE = '/api/pedidos/{id}/estado';
 const PS = '/api/auth/sesion';
 const PREG = '/api/auth/registro';
 const PAC = '/api/admin/cooperativas';
+const PAD = '/api/admin/dashboard';
 const PACI = '/api/admin/cooperativas/{id}';
+const PACP = '/api/admin/cooperativas/{cooperativaId}/productos/{id}';
+const PACE = '/api/admin/cooperativas/{cooperativaId}/pedidos/{id}/estado';
 const PAU = '/api/admin/usuarios';
 
 const PC = '/api/cooperativas';
@@ -283,6 +286,10 @@ const casos: readonly Caso[] = [
   { ruta: PACI, metodo: 'patch', estado: 404, descripcion: 'cooperativa inexistente', enviar: () => request(crearAplicacion()).patch(`${PAC}/${randomUUID()}`).set('Cookie', cookieAdmin).send({ activa: false }) },
   { ruta: PAU, metodo: 'post', estado: 201, descripcion: 'admin crea usuario de cooperativa', enviar: () => request(crearAplicacion()).post(PAU).set('Cookie', cookieAdmin).send({ cooperativaId: ALTIPLANO, correo: 'otro@example.test', clave: CLAVE_SEED }) },
   { ruta: PAU, metodo: 'post', estado: 404, descripcion: 'cooperativa inexistente', enviar: () => request(crearAplicacion()).post(PAU).set('Cookie', cookieAdmin).send({ cooperativaId: randomUUID(), correo: 'otro@example.test', clave: CLAVE_SEED }) },
+  { ruta: PAD, metodo: 'get', estado: 200, descripcion: 'admin consulta dashboard consolidado', enviar: async () => { await idDePedidoNuevo(); return request(crearAplicacion()).get(PAD).set('Cookie', cookieAdmin); } },
+  { ruta: PAD, metodo: 'get', estado: 403, descripcion: 'cooperativa no accede al dashboard admin', enviar: () => request(crearAplicacion()).get(PAD).set('Cookie', cookiePropia) },
+  { ruta: PACP, metodo: 'patch', estado: 200, descripcion: 'admin reabastece stock de producto', enviar: () => request(crearAplicacion()).patch(`${PAC}/${ALTIPLANO}/productos/${MACA}`).set('Cookie', cookieAdmin).send({ version: 1, stock: 15 }) },
+  { ruta: PACE, metodo: 'patch', estado: 200, descripcion: 'admin cambia estado de pedido', enviar: async () => request(crearAplicacion()).patch(`${PAC}/${ALTIPLANO}/pedidos/${await idDePedidoNuevo()}/estado`).set('Cookie', cookieAdmin).send({ estado: 'confirmado' }) },
 ];
 
 let restaurarNodeEnv: () => void;

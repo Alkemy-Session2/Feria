@@ -81,7 +81,7 @@ export function createApp(dependencies: AppDependencies): Express {
     limiteRegistro: limitePeticiones(limitadores.registro),
     cargarSesion,
   }));
-  app.use(createAdminRouter(createAdminController(adminService), privadaAdmin));
+  app.use(createAdminRouter(createAdminController(adminService, productosService, pedidosService), privadaAdmin));
   app.use(createPedidosRouter(createPedidosController(pedidosService), limitePeticiones(limitadores.pedidos), autenticado, privadaCooperativa));
   app.use(createProductosRouter(
     createProductosController(productosService),
