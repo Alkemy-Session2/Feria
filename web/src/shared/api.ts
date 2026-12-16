@@ -22,7 +22,6 @@ export const registroUrl = '/auth/registro';
 export const perfilUrl = '/auth/perfil';
 export const cambiarClaveUrl = '/auth/clave';
 export const adminCooperativasUrl = '/admin/cooperativas';
-export const adminDashboardUrl = '/admin/dashboard';
 export const adminUsuariosUrl = '/admin/usuarios';
 export const cooperativaLogoUrl = '/cooperativa/logo';
 export const cooperativaImagenesUrl = '/cooperativa/imagenes';

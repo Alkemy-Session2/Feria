@@ -395,7 +395,6 @@ export function Admin({ sesion, salir }: { sesion: Sesion; salir: () => void }) 
   return <>
     <nav className="panel caja" aria-label="Administración">
       <a href="#/admin"><Icono tipo="feria"/>Feria Andina · Administración</a>
-      <a href="#/dashboard">Dashboard</a>
       <Salir salir={salir}/>
     </nav>
     <div className="introduccion">

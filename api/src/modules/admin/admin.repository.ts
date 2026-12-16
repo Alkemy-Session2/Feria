@@ -1,30 +1,9 @@
-import type { Pedido } from '../pedidos/pedido.model.js';
-import type { ProductoPropio } from '../productos/productos.repository.js';
-
 /** Cooperativa tal como la administra el rol `admin`. */
 export interface CooperativaAdmin {
   readonly id: string;
   readonly nombre: string;
   readonly activa: boolean;
   readonly creadaEn: Date;
-}
-
-/** Producto con los datos de su sucursal para el tablero de administración. */
-export interface ProductoDashboardAdmin extends ProductoPropio {
-  readonly cooperativaId: string;
-  readonly cooperativaNombre: string;
-}
-
-/** Pedido con sus líneas y datos del comprador para supervisión en el tablero de administración. */
-export interface PedidoDashboardAdmin extends Pedido {
-  readonly cooperativaNombre: string;
-}
-
-/** Vista consolidada del tablero de administración (todas las sucursales o una filtrada). */
-export interface DashboardAdminDatos {
-  readonly cooperativas: readonly CooperativaAdmin[];
-  readonly productos: readonly ProductoDashboardAdmin[];
-  readonly pedidos: readonly PedidoDashboardAdmin[];
 }
 
 /** Usuario de cooperativa creado desde `/api/admin/usuarios` (sin hash). */
@@ -68,7 +47,6 @@ export type ResultadoCrearUsuarioCooperativa =
 /** Persistencia de administración global de cooperativas y sus usuarios. */
 export interface AdminRepository {
   listarCooperativas(): Promise<CooperativaAdmin[]>;
-  obtenerDashboard(cooperativaId: string | null): Promise<DashboardAdminDatos>;
   crearCooperativa(id: string, nombre: string, activa: boolean, ahora: Date): Promise<ResultadoCrearCooperativa>;
   editarCooperativa(id: string, datos: { readonly nombre?: string; readonly activa?: boolean }): Promise<ResultadoEditarCooperativa>;
   crearUsuarioCooperativa(datos: CrearUsuarioCooperativaDatos): Promise<ResultadoCrearUsuarioCooperativa>;
