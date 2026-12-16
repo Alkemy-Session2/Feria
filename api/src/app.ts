@@ -8,6 +8,7 @@ import type { AuthRepository } from './modules/auth/auth.repository.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { crearCargarSesion, requireAdmin, requireCooperativa, requireSesion } from './modules/auth/sesion.middleware.js';
+import { createDocsRouter } from './modules/docs/docs.routes.js';
 import { createPedidosController } from './modules/pedidos/pedidos.controller.js';
 import type { PedidosRepository } from './modules/pedidos/pedidos.repository.js';
 import { createPedidosRouter } from './modules/pedidos/pedidos.routes.js';
@@ -72,6 +73,7 @@ export function createApp(dependencies: AppDependencies): Express {
   app.use(hostPermitido);
   // Inmediatamente después: un `Origin` no permitido no llega a los parsers ni a las rutas (D-11, CSRF).
   app.use(origenPermitido(dependencies.origenesPermitidos));
+  app.use(createDocsRouter());
   const cargarSesion = crearCargarSesion(dependencies);
   const autenticado = [cargarSesion, requireSesion];
   const privadaCooperativa = [cargarSesion, requireSesion, requireCooperativa];

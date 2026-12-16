@@ -104,10 +104,12 @@ export function leerSesionCookieSegura(env: NodeJS.ProcessEnv): boolean {
   return false;
 }
 
-/** Orígenes de la web en desarrollo (Vite). Cambiar esta lista requiere autorización. */
+/** Orígenes de la web en desarrollo (Vite) y referencia interactiva local (API). Cambiar esta lista requiere autorización. */
 export const ORIGENES_PERMITIDOS_PREDETERMINADOS: readonly string[] = Object.freeze([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
 ]);
 
 /** Motivo por el que una entrada de `ORIGENES_PERMITIDOS` no es válida, sin mostrar su valor. */

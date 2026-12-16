@@ -113,7 +113,7 @@ La API lee las variables del entorno o de `api/.env`, si existe. `api/.env` est�
 | --- | --- | --- |
 | `PORT` | No (predeterminado `3000`) | Puerto de la API, de 1 a 65535. |
 | `DATABASE_URL` | Para `dev`, `start` y `db:*` | Base de desarrollo, `postgres://USUARIO:CLAVE@HOST:PUERTO/BASE`. |
-| `ORIGENES_PERMITIDOS` | No (predeterminado `http://localhost:5173,http://127.0.0.1:5173`) | Orígenes aceptados en `Origin` para los métodos que modifican (protección contra CSRF). Lista separada por comas, sin espacios, de orígenes `http` o `https` exactos. |
+| `ORIGENES_PERMITIDOS` | No (predeterminado `http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000`) | Orígenes aceptados en `Origin` para los métodos que modifican (protección contra CSRF). Lista separada por comas, sin espacios, de orígenes `http` o `https` exactos. |
 | `LIMITE_PEDIDOS_MAXIMO`, `LIMITE_SESION_MAXIMO`, `LIMITE_REGISTRO_MAXIMO`, `LIMITE_IMAGENES_MAXIMO` | No (predeterminado `20`) | Peticiones permitidas por dirección de la conexión en cada ventana, de 1 a 100. |
 | `LIMITE_PEDIDOS_VENTANA_MINUTOS`, `LIMITE_SESION_VENTANA_MINUTOS`, `LIMITE_REGISTRO_VENTANA_MINUTOS`, `LIMITE_IMAGENES_VENTANA_MINUTOS` | No (predeterminado `15`) | Duración de la ventana en minutos, de 1 a 60. |
 | `LIMITE_PEDIDOS_CAPACIDAD`, `LIMITE_SESION_CAPACIDAD`, `LIMITE_REGISTRO_CAPACIDAD`, `LIMITE_IMAGENES_CAPACIDAD` | No (predeterminado `10000`) | Direcciones que cada limitador guarda como máximo, de 1 a 10 000. |
@@ -195,6 +195,8 @@ Los ejemplos de cuerpos, parámetros, errores y respuestas para integrar la web 
 
 | Método y ruta | Uso | Éxito |
 | --- | --- | --- |
+| `GET /api/docs` | Referencia interactiva de la API con Scalar (`/api/openapi.yaml`) | `200` |
+| `GET /api/openapi.yaml` | Especificación OpenAPI 3.1 en YAML | `200` |
 | `GET /api/cooperativas` | Cooperativas activas con `logoUrl`, por nombre e ID | `200` |
 | `GET /api/productos` | Catálogo público por cooperativa y rubro, con paginación y disponibilidad | `200` |
 | `GET /api/productos/{id}` | Ficha pública de un producto activo con datos de su cooperativa | `200` |
