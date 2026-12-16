@@ -7,19 +7,13 @@ import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.reposi
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
-import { gestionSinUso } from '../support/repositorios.js';
+import { gestionSinUso, pedidosSinUso } from '../support/repositorios.js';
 
 const sinPersistencia = (): never => {
   throw new Error('La prueba no usa repositorios.');
 };
 
-const pedidosRepository: PedidosRepository = {
-  crear: sinPersistencia,
-  listar: sinPersistencia,
-  buscarPorId: sinPersistencia,
-  actualizarEstado: sinPersistencia,
-  cancelar: sinPersistencia,
-};
+const pedidosRepository: PedidosRepository = pedidosSinUso;
 
 const productosRepository: ProductosRepository = {
   ...gestionSinUso,

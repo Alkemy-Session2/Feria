@@ -6,7 +6,7 @@ import { createApp } from '../../src/app.js';
 import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/config.js';
 import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
-import { gestionSinUso } from '../support/repositorios.js';
+import { gestionSinUso, pedidosSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 import { dependenciasAuthSinUso } from '../support/autenticacion.js';
 
@@ -15,13 +15,7 @@ const sinPersistencia = (): never => {
   throw new Error('La prueba no usa la persistencia.');
 };
 
-const pedidosRepository: PedidosRepository = {
-  crear: sinPersistencia,
-  listar: sinPersistencia,
-  buscarPorId: sinPersistencia,
-  actualizarEstado: sinPersistencia,
-  cancelar: sinPersistencia,
-};
+const pedidosRepository: PedidosRepository = pedidosSinUso;
 
 const productosRepository: ProductosRepository = {
   ...gestionSinUso,

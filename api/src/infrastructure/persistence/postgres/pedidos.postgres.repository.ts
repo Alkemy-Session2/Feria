@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import type { Cooperativa } from '../../../modules/cooperativas/cooperativa.model.js';
-import type { EstadoPedido, LineaPedido, Pedido } from '../../../modules/pedidos/pedido.model.js';
+import type { EstadoPago, EstadoPedido, LineaPedido, MedioPago, Pedido } from '../../../modules/pedidos/pedido.model.js';
 import type {
   PedidosRepository,
   ResultadoCambioEstado,
@@ -35,7 +35,10 @@ interface FilaProducto {
 interface FilaPedido {
   id: string;
   cooperativa_id: string;
+  comprador_usuario_id: string | null;
   estado: EstadoPedido;
+  medio_pago: MedioPago;
+  estado_pago: EstadoPago;
   comprador_nombre: string;
   comprador_contacto: string;
   total_centavos: string;
@@ -54,8 +57,8 @@ interface FilaLinea {
 
 const COLUMNAS_PRODUCTO = `id, cooperativa_id, nombre, precio_centavos, descuento_pb, stock, activo,
   creado_en, actualizado_en`;
-const COLUMNAS_PEDIDO = `id, cooperativa_id, estado, comprador_nombre, comprador_contacto, total_centavos,
-  creado_en, actualizado_en`;
+const COLUMNAS_PEDIDO = `id, cooperativa_id, comprador_usuario_id, estado, medio_pago, estado_pago,
+  comprador_nombre, comprador_contacto, total_centavos, creado_en, actualizado_en`;
 const COLUMNAS_LINEA = 'id, producto_id, nombre_producto, precio_unitario_centavos, descuento_pb, cantidad';
 
 function aCooperativa(fila: FilaCooperativa): Cooperativa {
@@ -91,7 +94,10 @@ function aPedido(fila: FilaPedido, lineas: readonly FilaLinea[]): Pedido {
   return {
     id: fila.id,
     cooperativaId: fila.cooperativa_id,
+    compradorUsuarioId: fila.comprador_usuario_id,
     estado: fila.estado,
+    medioPago: fila.medio_pago,
+    estadoPago: fila.estado_pago,
     compradorNombre: fila.comprador_nombre,
     compradorContacto: fila.comprador_contacto,
     lineas: lineas.map(aLinea),
@@ -148,9 +154,10 @@ async function leerLineas(ejecutor: pg.Pool | pg.PoolClient, pedidoId: string): 
 
 async function insertarPedido(cliente: pg.PoolClient, pedido: Pedido): Promise<void> {
   await cliente.query(
-    `INSERT INTO pedidos (${COLUMNAS_PEDIDO}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT INTO pedidos (${COLUMNAS_PEDIDO}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
-      pedido.id, pedido.cooperativaId, pedido.estado, pedido.compradorNombre,
+      pedido.id, pedido.cooperativaId, pedido.compradorUsuarioId, pedido.estado,
+      pedido.medioPago, pedido.estadoPago, pedido.compradorNombre,
       pedido.compradorContacto, pedido.totalCentavos, pedido.creadoEn, pedido.actualizadoEn,
     ],
   );
@@ -244,10 +251,10 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
     },
 
     async listar(cooperativaId, { limite, desplazamiento, estado }) {
-      const { rows } = await pool.query<Pick<FilaPedido, 'id' | 'estado' | 'total_centavos' | 'creado_en' | 'actualizado_en'> & {
+      const { rows } = await pool.query<Pick<FilaPedido, 'id' | 'estado' | 'medio_pago' | 'estado_pago' | 'total_centavos' | 'creado_en' | 'actualizado_en'> & {
         cantidad_lineas: number;
       }>(
-        `SELECT p.id, p.estado, p.total_centavos, p.creado_en, p.actualizado_en,
+        `SELECT p.id, p.estado, p.medio_pago, p.estado_pago, p.total_centavos, p.creado_en, p.actualizado_en,
                 (SELECT count(*)::integer FROM lineas_pedido l WHERE l.pedido_id = p.id) AS cantidad_lineas
          FROM pedidos p
          WHERE p.cooperativa_id = $1 AND ($2::text IS NULL OR p.estado = $2)
@@ -257,6 +264,8 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
       return rows.map((fila) => ({
         id: fila.id,
         estado: fila.estado,
+        medioPago: fila.medio_pago,
+        estadoPago: fila.estado_pago,
         totalCentavos: aEnteroSeguro(fila.total_centavos),
         cantidadLineas: fila.cantidad_lineas,
         creadoEn: fila.creado_en,
@@ -272,9 +281,71 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
       return fila === undefined ? null : aPedido(fila, await leerLineas(pool, id));
     },
 
+    async buscarPorIdComprador(id, compradorUsuarioId) {
+      const { rows } = await pool.query<FilaPedido>(
+        `SELECT ${COLUMNAS_PEDIDO} FROM pedidos WHERE id = $1 AND comprador_usuario_id = $2`,
+        [id, compradorUsuarioId],
+      );
+      const fila = rows[0];
+
+      return fila === undefined ? null : aPedido(fila, await leerLineas(pool, id));
+    },
+
+    async buscarPorIdSinFiltro(id) {
+      const { rows } = await pool.query<FilaPedido>(`SELECT ${COLUMNAS_PEDIDO} FROM pedidos WHERE id = $1`, [id]);
+      const fila = rows[0];
+
+      return fila === undefined ? null : aPedido(fila, await leerLineas(pool, id));
+    },
+
+    async registrarPreferenciaPago({ id, pedidoId, preferenciaId, montoCentavos, creadoEn }) {
+      await pool.query(
+        `INSERT INTO pagos_mercadopago (id, pedido_id, preferencia_id, mp_payment_id, estado, monto_centavos, creado_en, actualizado_en)
+         VALUES ($1, $2, $3, NULL, 'preferencia_creada', $4, $5, $5)`,
+        [id, pedidoId, preferenciaId, montoCentavos, creadoEn],
+      );
+    },
+
+    aplicarResultadoPago({ intentoId, pedidoId, mpPaymentId, estadoPago, montoCentavos, confirmarPedido, actualizadoEn }) {
+      return enTransaccion(pool, async (cliente) => {
+        const bloqueo = await cliente.query<FilaPedido>(
+          `SELECT ${COLUMNAS_PEDIDO} FROM pedidos WHERE id = $1 FOR UPDATE`,
+          [pedidoId],
+        );
+
+        if (bloqueo.rows[0] === undefined) {
+          return null;
+        }
+
+        await cliente.query(
+          `INSERT INTO pagos_mercadopago (id, pedido_id, preferencia_id, mp_payment_id, estado, monto_centavos, creado_en, actualizado_en)
+           VALUES ($1, $2, 'directo', $3, $4, $5, $6, $6)
+           ON CONFLICT (mp_payment_id) DO UPDATE
+             SET estado = CASE WHEN pagos_mercadopago.estado = 'aprobado' THEN 'aprobado' ELSE EXCLUDED.estado END,
+                 actualizado_en = EXCLUDED.actualizado_en`,
+          [intentoId, pedidoId, mpPaymentId, estadoPago, montoCentavos, actualizadoEn],
+        );
+
+        const { rows } = await cliente.query<FilaPedido>(
+          `UPDATE pedidos
+           SET estado_pago = CASE WHEN estado_pago = 'aprobado' THEN 'aprobado' ELSE $2 END,
+               estado = CASE WHEN $3::boolean AND estado = 'pendiente' THEN 'confirmado' ELSE estado END,
+               actualizado_en = $4
+           WHERE id = $1
+           RETURNING ${COLUMNAS_PEDIDO}`,
+          [pedidoId, estadoPago, confirmarPedido, actualizadoEn],
+        );
+
+        return aPedido(rows[0], await leerLineas(cliente, pedidoId));
+      });
+    },
+
     async actualizarEstado(id, estadoEsperado, estadoNuevo, actualizadoEn, cooperativaId): Promise<ResultadoCambioEstado> {
       const { rows } = await pool.query<FilaPedido>(
-        `UPDATE pedidos SET estado = $3, actualizado_en = $4
+        `UPDATE pedidos
+         SET estado = $3,
+             estado_pago = CASE WHEN $3 = 'entregado' AND medio_pago = 'efectivo' THEN 'aprobado' ELSE estado_pago END,
+             actualizado_en = $4
          WHERE id = $1 AND estado = $2 AND cooperativa_id = $5
          RETURNING ${COLUMNAS_PEDIDO}`,
         [id, estadoEsperado, estadoNuevo, actualizadoEn, cooperativaId],

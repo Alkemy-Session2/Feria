@@ -1,7 +1,7 @@
 import type { FiltroPedidos } from './pedidos.schemas.js';
 import type { Cooperativa } from '../cooperativas/cooperativa.model.js';
 import type { Producto } from '../productos/producto.model.js';
-import type { EstadoPedido, Pedido } from './pedido.model.js';
+import type { EstadoPago, EstadoPedido, Pedido } from './pedido.model.js';
 
 /** Datos que la implementación debe leer y bloquear antes de construir el pedido. */
 export interface SolicitudCreacion {
@@ -37,9 +37,27 @@ export type ResultadoCambioEstado =
 /** Estados a los que se llega con `actualizarEstado`; la cancelación usa `cancelar`. */
 export type EstadoActualizable = Exclude<EstadoPedido, 'cancelado'>;
 
-export type ResumenPedido = Pick<Pedido, 'id' | 'estado' | 'totalCentavos' | 'creadoEn' | 'actualizadoEn'> & {
+export type ResumenPedido = Pick<Pedido, 'id' | 'estado' | 'medioPago' | 'estadoPago' | 'totalCentavos' | 'creadoEn' | 'actualizadoEn'> & {
   cantidadLineas: number;
 };
+
+export interface RegistrarPreferenciaEntrada {
+  readonly id: string;
+  readonly pedidoId: string;
+  readonly preferenciaId: string;
+  readonly montoCentavos: number;
+  readonly creadoEn: Date;
+}
+
+export interface AplicarResultadoPagoEntrada {
+  readonly intentoId: string;
+  readonly pedidoId: string;
+  readonly mpPaymentId: string;
+  readonly estadoPago: EstadoPago;
+  readonly montoCentavos: number;
+  readonly confirmarPedido: boolean;
+  readonly actualizadoEn: Date;
+}
 
 /** Acceso a los pedidos. Cada operación de escritura es atómica: se aplica completa o no se aplica. */
 export interface PedidosRepository {
@@ -57,6 +75,20 @@ export interface PedidosRepository {
 
   /** Devuelve el pedido con sus líneas, en su orden, y los datos del comprador (detalle propio), o `null`. */
   buscarPorId(id: string, cooperativaId: string): Promise<Pedido | null>;
+
+  /** Devuelve el pedido únicamente si pertenece al usuario comprador indicado, o `null`. */
+  buscarPorIdComprador(id: string, compradorUsuarioId: string): Promise<Pedido | null>;
+
+  /** Uso interno del webhook verificado: busca el pedido por su `id`. */
+  buscarPorIdSinFiltro(id: string): Promise<Pedido | null>;
+
+  registrarPreferenciaPago(entrada: RegistrarPreferenciaEntrada): Promise<void>;
+
+  /**
+   * Registra/actualiza el pago de Mercado Pago de forma idempotente y, si `confirmarPedido` es
+   * verdadero y el pedido sigue en `pendiente`, lo confirma en la misma transacción.
+   */
+  aplicarResultadoPago(entrada: AplicarResultadoPagoEntrada): Promise<Pedido | null>;
 
   /**
    * Cambia el estado solo si el actual sigue siendo `estadoEsperado`.

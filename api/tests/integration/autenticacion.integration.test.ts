@@ -190,9 +190,15 @@ function crearAplicacion(opciones: { servicioClaves?: ServicioClaves; now?: () =
         registro: limitadores.registro,
         pedidos: limitadores.pedidos,
         imagenes: limitadores.imagenes,
+        pagos: limitadores.pagos,
       },
     authRepository: createAuthPostgresRepository(base.pool),
     servicioClaves: opciones.servicioClaves ?? claves,
+    pasarelaPagos: {
+      crearPreferencia: async () => { throw new Error('Sin uso'); },
+      consultarPago: async () => { throw new Error('Sin uso'); },
+      verificarFirmaWebhook: () => { throw new Error('Sin uso'); },
+    },
     servicioImagenes: { subirImagenCooperativa: async () => 'https://res.cloudinary.com/feria-test/image/upload/v1/demo.webp' },
     sesionCookieSegura: true,
   });

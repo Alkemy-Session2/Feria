@@ -163,6 +163,20 @@ function crearAplicacion() {
     authRepository: createAuthPostgresRepository(base.pool),
     servicioClaves: clavesDePrueba,
     servicioImagenes: { subirImagenCooperativa: async () => 'https://res.cloudinary.com/feria-test/image/upload/v1/demo.webp' },
+    pasarelaPagos: {
+      crearPreferencia: async ({ pedidoId }) => ({
+        preferenciaId: 'pref-openapi-1',
+        urlPago: `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-openapi-1&pedido=${pedidoId}`,
+      }),
+      consultarPago: async (mpPaymentId) => ({
+        mpPaymentId,
+        estado: 'approved',
+        externalReference: null,
+        moneda: 'ARS',
+        montoCentavos: null,
+      }),
+      verificarFirmaWebhook: () => {},
+    },
     sesionCookieSegura: true,
   });
 }

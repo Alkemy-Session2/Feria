@@ -3,6 +3,16 @@ export const ESTADOS_PEDIDO = ['pendiente', 'confirmado', 'entregado', 'cancelad
 
 export type EstadoPedido = typeof ESTADOS_PEDIDO[number];
 
+/** Medios de pago admitidos al crear un pedido. */
+export const MEDIOS_PAGO = ['efectivo', 'mercadopago'] as const;
+
+export type MedioPago = typeof MEDIOS_PAGO[number];
+
+/** Estados del cobro del pedido. */
+export const ESTADOS_PAGO = ['pendiente', 'aprobado', 'rechazado'] as const;
+
+export type EstadoPago = typeof ESTADOS_PAGO[number];
+
 /** Producto dentro de un pedido, con los datos vigentes al crearlo (R3). */
 export interface LineaPedido {
   /** UUID en minúsculas. */
@@ -25,7 +35,10 @@ export interface Pedido {
   /** UUID en minúsculas. */
   readonly id: string;
   readonly cooperativaId: string;
+  readonly compradorUsuarioId: string | null;
   readonly estado: EstadoPedido;
+  readonly medioPago: MedioPago;
+  readonly estadoPago: EstadoPago;
   /** Dato personal: solo para el detalle propio, nunca en logs (D-05). */
   readonly compradorNombre: string;
   /** Dato personal: solo para el detalle propio, nunca en logs (D-05). */

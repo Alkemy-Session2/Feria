@@ -1,4 +1,4 @@
-import type { EstadoPedido, Pedido } from './pedido.model.js';
+import type { EstadoPago, EstadoPedido, MedioPago, Pedido } from './pedido.model.js';
 
 /** Línea en la representación pública: sin su `id` interno. */
 export interface LineaPedidoRespuesta {
@@ -14,6 +14,8 @@ export interface PedidoRespuesta {
   id: string;
   cooperativaId: string;
   estado: EstadoPedido;
+  medioPago: MedioPago;
+  estadoPago: EstadoPago;
   lineas: LineaPedidoRespuesta[];
   totalCentavos: number;
   moneda: 'ARS';
@@ -27,6 +29,8 @@ export function pedidoARespuesta(pedido: Pedido): PedidoRespuesta {
     id: pedido.id,
     cooperativaId: pedido.cooperativaId,
     estado: pedido.estado,
+    medioPago: pedido.medioPago,
+    estadoPago: pedido.estadoPago,
     lineas: pedido.lineas.map((linea) => ({
       productoId: linea.productoId,
       nombreProducto: linea.nombreProducto,

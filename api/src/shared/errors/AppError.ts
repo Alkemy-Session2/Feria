@@ -31,6 +31,10 @@ export type ErrorCode =
   | 'TOO_MANY_REQUESTS'
   | 'SERVICE_BUSY'
   | 'IMAGE_STORAGE_UNAVAILABLE'
+  | 'PAYMENT_GATEWAY_UNAVAILABLE'
+  | 'INVALID_PAYMENT_STATE'
+  | 'PAYMENT_MISMATCH'
+  | 'INVALID_WEBHOOK_SIGNATURE'
   | 'INTERNAL_ERROR';
 
 /** Detalle de un error de validación. Nunca contiene el valor recibido. */
@@ -68,6 +72,10 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   TOO_MANY_REQUESTS: 'Demasiadas solicitudes. Probá de nuevo más tarde.',
   SERVICE_BUSY: 'El servicio está ocupado. Probá de nuevo en unos segundos.',
   IMAGE_STORAGE_UNAVAILABLE: 'El servicio de almacenamiento de imágenes no está disponible.',
+  PAYMENT_GATEWAY_UNAVAILABLE: 'La pasarela de pagos no está disponible.',
+  INVALID_PAYMENT_STATE: 'El pedido no admite esta operación de pago en su estado actual.',
+  PAYMENT_MISMATCH: 'El pago informado no coincide con el pedido o su monto.',
+  INVALID_WEBHOOK_SIGNATURE: 'La firma de la notificación de pago no es válida.',
   INTERNAL_ERROR: 'Ocurrió un error inesperado.',
 };
 

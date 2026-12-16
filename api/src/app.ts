@@ -25,6 +25,7 @@ import { origenPermitido } from './shared/middlewares/origenPermitido.js';
 import type { ServicioClaves } from './shared/security/claves.js';
 import type { LimitadorPeticiones } from './shared/security/limitadorPeticiones.js';
 import type { ServicioImagenes } from './infrastructure/cloudinary/cloudinary.service.js';
+import type { PasarelaPagos } from './infrastructure/mercadopago/mercadopago.service.js';
 
 /** Dependencias que `server.ts` (o una prueba) inyecta en la aplicación. */
 export interface AppDependencies {
@@ -45,12 +46,15 @@ export interface AppDependencies {
     readonly registro: LimitadorPeticiones;
     readonly pedidos: LimitadorPeticiones;
     readonly imagenes: LimitadorPeticiones;
+    readonly pagos: LimitadorPeticiones;
   };
   readonly authRepository: AuthRepository;
   /** Servicio de contraseñas con la única instancia del limitador de scrypt de la composición. */
   readonly servicioClaves: ServicioClaves;
   /** Servicio para subir imágenes de cooperativas y productos. */
   readonly servicioImagenes: ServicioImagenes;
+  /** Pasarela de pagos (Mercado Pago) inyectada para permitir dobles en pruebas. */
+  readonly pasarelaPagos: PasarelaPagos;
   /** `Secure` en la cookie de sesión (D-04); también elige su nombre. */
   readonly sesionCookieSegura: boolean;
 }
@@ -64,8 +68,8 @@ export function createApp(dependencies: AppDependencies): Express {
   const adminService = createAdminService(dependencies);
   const { limitadores } = dependencies;
 
-  if (new Set([limitadores.sesion, limitadores.registro, limitadores.pedidos, limitadores.imagenes]).size !== 4) {
-    throw new Error('Los limitadores de sesión, registro, pedidos e imágenes deben ser instancias distintas.');
+  if (new Set([limitadores.sesion, limitadores.registro, limitadores.pedidos, limitadores.imagenes, limitadores.pagos]).size !== 5) {
+    throw new Error('Los limitadores de sesión, registro, pedidos, imágenes y pagos deben ser instancias distintas.');
   }
 
   app.disable('x-powered-by');
@@ -84,7 +88,13 @@ export function createApp(dependencies: AppDependencies): Express {
     cargarSesion,
   }));
   app.use(createAdminRouter(createAdminController(adminService), privadaAdmin));
-  app.use(createPedidosRouter(createPedidosController(pedidosService), limitePeticiones(limitadores.pedidos), autenticado, privadaCooperativa));
+  app.use(createPedidosRouter(
+    createPedidosController(pedidosService),
+    limitePeticiones(limitadores.pedidos),
+    limitePeticiones(limitadores.pagos),
+    autenticado,
+    privadaCooperativa,
+  ));
   app.use(createProductosRouter(
     createProductosController(productosService),
     privadaCooperativa,
