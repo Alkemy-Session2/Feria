@@ -4,7 +4,7 @@ import { parametro, SIN_NOMBRES_CONOCIDOS } from '../../shared/paginacion.js';
 import { claveSchema, correoSchema, textoPerfil } from '../auth/auth.schemas.js';
 
 const NOMBRES_CONOCIDOS: ReadonlySet<string> = new Set([
-  'id', 'nombre', 'activa', 'cooperativaId', 'correo', 'clave', 'apellido', 'telefono', 'rol',
+  'id', 'nombre', 'activa', 'cooperativaId', 'correo', 'clave', 'apellido', 'telefono', 'rol', 'token',
 ]);
 
 const uuid = z.string({ error: 'Debe ser un UUID válido.' })
@@ -79,4 +79,11 @@ export function validarEditarCooperativa(cuerpo: unknown): EditarCooperativaDto 
 
 export function validarCrearUsuarioCooperativa(cuerpo: unknown): CrearUsuarioCooperativaDto {
   return validar(crearUsuarioCooperativaSchema, cuerpo, NOMBRES_CONOCIDOS);
+}
+
+const restablecimientoSchema = z.strictObject({ correo: correoSchema }, { error: 'Debe ser un objeto JSON.' });
+
+/** Valida el cuerpo de `POST /api/admin/restablecimientos` y devuelve el correo normalizado. */
+export function validarRestablecimiento(cuerpo: unknown): string {
+  return validar(restablecimientoSchema, cuerpo, NOMBRES_CONOCIDOS).correo;
 }

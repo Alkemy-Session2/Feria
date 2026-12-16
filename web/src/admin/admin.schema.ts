@@ -17,6 +17,15 @@ function textoOpcional(maximo: number) {
     .refine((valor) => !CARACTER_DE_CONTROL.test(valor), 'No puede contener caracteres de control.');
 }
 
+export const restablecimientoSchema = z.object({
+  correo: z.string()
+    .refine((valor) => {
+      const normalizado = valor.toLowerCase();
+      const longitud = [...normalizado].length;
+      return longitud >= 3 && longitud <= 254 && z.email().safeParse(normalizado).success;
+    }, 'Ingresá un correo electrónico válido.'),
+});
+
 export const crearCooperativaSchema = z.object({
   nombre: textoRequerido('El nombre de la cooperativa', 100),
   activa: z.boolean(),
@@ -50,3 +59,4 @@ export const crearUsuarioCooperativaSchema = z.object({
 export type CrearCooperativaValores = z.infer<typeof crearCooperativaSchema>;
 export type EditarCooperativaValores = z.infer<typeof editarCooperativaSchema>;
 export type CrearUsuarioCooperativaValores = z.infer<typeof crearUsuarioCooperativaSchema>;
+export type RestablecimientoValores = z.infer<typeof restablecimientoSchema>;

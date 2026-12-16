@@ -352,5 +352,47 @@ export function createAuthPostgresRepository(pool: pg.Pool): AuthRepository {
     },
 
     eliminarSesion: eliminarSesionPorId,
+
+    async restablecimientoVigente(tokenHash, ahora) {
+      const { rows } = await pool.query(
+        `SELECT 1 FROM restablecimientos_clave r
+         JOIN usuarios u ON u.id = r.usuario_id
+         WHERE r.token_hash = $1 AND r.usado_en IS NULL AND r.expira_en > $2 AND u.activo = true`,
+        [tokenHash, ahora],
+      );
+      return rows.length > 0;
+    },
+
+    restablecerClave(datos) {
+      return enTransaccion(pool, async (cliente) => {
+        // FOR UPDATE OF r: una petición simultánea con el mismo token espera y, al volver a evaluar
+        // `usado_en IS NULL`, ya no encuentra el enlace. Así el enlace se usa una sola vez.
+        const { rows } = await cliente.query<{ usuario_id: string; correo: string }>(
+          `SELECT r.usuario_id, u.correo FROM restablecimientos_clave r
+           JOIN usuarios u ON u.id = r.usuario_id
+           WHERE r.token_hash = $1 AND r.usado_en IS NULL AND r.expira_en > $2 AND u.activo = true
+           FOR UPDATE OF r`,
+          [datos.tokenHash, datos.ahora],
+        );
+        const fila = rows[0];
+
+        if (fila === undefined) {
+          return 'token_invalido';
+        }
+
+        await cliente.query(
+          'UPDATE restablecimientos_clave SET usado_en = $2 WHERE token_hash = $1',
+          [datos.tokenHash, datos.ahora],
+        );
+        await cliente.query(
+          'UPDATE usuarios SET clave_hash = $2, actualizado_en = $3 WHERE id = $1',
+          [fila.usuario_id, datos.claveHashNueva, datos.ahora],
+        );
+        await cliente.query('DELETE FROM sesiones WHERE usuario_id = $1', [fila.usuario_id]);
+        await cliente.query('DELETE FROM intentos_login WHERE correo = $1', [fila.correo]);
+
+        return 'restablecida';
+      });
+    },
   };
 }

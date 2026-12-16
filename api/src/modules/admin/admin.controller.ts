@@ -4,6 +4,7 @@ import { validarCambioEstado } from '../pedidos/pedidos.schemas.js';
 import type { PedidosService } from '../pedidos/pedidos.service.js';
 import { validarEdicionProducto } from '../productos/productos.schemas.js';
 import type { ProductosService } from '../productos/productos.service.js';
+import { obtenerSesion } from '../auth/sesion.middleware.js';
 import {
   validarConsultaAdmin,
   validarCrearCooperativa,
@@ -12,6 +13,7 @@ import {
   validarFiltroDashboardAdmin,
   validarIdCooperativa,
   validarIdsRecursoCooperativa,
+  validarRestablecimiento,
 } from './admin.schemas.js';
 import type { AdminService } from './admin.service.js';
 
@@ -23,6 +25,7 @@ export interface AdminController {
   crearUsuario(req: Request, res: Response): Promise<void>;
   editarProductoCooperativa(req: Request, res: Response): Promise<void>;
   cambiarEstadoPedidoCooperativa(req: Request, res: Response): Promise<void>;
+  generarRestablecimiento(req: Request, res: Response): Promise<void>;
 }
 
 export function createAdminController(
@@ -79,6 +82,12 @@ export function createAdminController(
       const { estado } = validarCambioEstado(req.body);
       const pedido = await pedidosService.cambiarEstado(id, estado, cooperativaId);
       res.json({ data: pedidoARespuesta(pedido) });
+    },
+
+    async generarRestablecimiento(req, res) {
+      const correo = validarRestablecimiento(req.body);
+      const { token, expiraEn } = await service.generarRestablecimiento(correo, obtenerSesion(res).usuarioId);
+      res.status(201).json({ data: { token, expiraEn: expiraEn.toISOString() } });
     },
   };
 }

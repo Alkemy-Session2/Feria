@@ -181,6 +181,8 @@ function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
       }
       return 'usuario_no_vigente';
     },
+    restablecimientoVigente: sinPersistencia,
+    restablecerClave: sinPersistencia,
   };
 
   return {

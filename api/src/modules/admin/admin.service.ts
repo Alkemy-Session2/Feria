@@ -6,6 +6,8 @@ import type {
   DashboardAdminDatos,
   UsuarioCooperativaAdmin,
 } from './admin.repository.js';
+import { generarTokenSesion, hashTokenSesion } from '../../shared/security/tokenSesion.js';
+import { DURACION_RESTABLECIMIENTO_MS } from '../auth/auth.model.js';
 import type { CrearCooperativaDto, CrearUsuarioCooperativaDto, EditarCooperativaDto } from './admin.schemas.js';
 
 export interface AdminServiceDependencies {
@@ -21,6 +23,16 @@ export interface AdminService {
   crearCooperativa(dto: CrearCooperativaDto): Promise<CooperativaAdmin>;
   editarCooperativa(id: string, dto: EditarCooperativaDto): Promise<CooperativaAdmin>;
   crearUsuarioCooperativa(dto: CrearUsuarioCooperativaDto): Promise<UsuarioCooperativaAdmin>;
+  /**
+   * Genera un enlace de restablecimiento de un solo uso para la cuenta `correo`. El token se devuelve
+   * una sola vez (para que el administrador se lo entregue al usuario) y solo se guarda su SHA-256.
+   */
+  generarRestablecimiento(correo: string, adminId: string): Promise<RestablecimientoGenerado>;
+}
+
+export interface RestablecimientoGenerado {
+  readonly token: string;
+  readonly expiraEn: Date;
 }
 
 /** Casos de uso de administración global. No conoce Express ni PostgreSQL. */
@@ -85,6 +97,26 @@ export function createAdminService(dependencies: AdminServiceDependencies): Admi
       }
 
       return resultado.usuario;
+    },
+
+    async generarRestablecimiento(correo, adminId) {
+      const token = generarTokenSesion();
+      const ahora = now();
+      const expiraEn = new Date(ahora.getTime() + DURACION_RESTABLECIMIENTO_MS);
+      const resultado = await adminRepository.crearRestablecimiento({
+        id: generateId(),
+        correo,
+        tokenHash: hashTokenSesion(token),
+        creadoPor: adminId,
+        ahora,
+        expiraEn,
+      });
+
+      if (resultado === 'usuario_inexistente') {
+        throw new AppError('USER_NOT_FOUND');
+      }
+
+      return { token, expiraEn };
     },
   };
 }

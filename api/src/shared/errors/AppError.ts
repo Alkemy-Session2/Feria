@@ -21,6 +21,8 @@ export type ErrorCode =
   | 'EMAIL_ALREADY_EXISTS'
   | 'COOPERATIVE_NOT_FOUND'
   | 'COOPERATIVE_NAME_CONFLICT'
+  | 'USER_NOT_FOUND'
+  | 'RESET_TOKEN_INVALID'
   | 'HOST_NOT_ALLOWED'
   | 'ORIGIN_NOT_ALLOWED'
   | 'COOPERATIVE_UNAVAILABLE'
@@ -62,6 +64,8 @@ const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   EMAIL_ALREADY_EXISTS: 'Ya existe una cuenta con ese correo.',
   COOPERATIVE_NOT_FOUND: 'No existe una cooperativa con ese identificador.',
   COOPERATIVE_NAME_CONFLICT: 'Ya existe una cooperativa con ese nombre.',
+  USER_NOT_FOUND: 'No existe una cuenta activa de comprador o cooperativa con ese correo.',
+  RESET_TOKEN_INVALID: 'El enlace para restablecer la contraseña no es válido, ya se usó o venció.',
   HOST_NOT_ALLOWED: 'El host de la petición no está permitido.',
   ORIGIN_NOT_ALLOWED: 'El origen de la petición no está permitido.',
   COOPERATIVE_UNAVAILABLE: 'La cooperativa no existe o no está activa.',

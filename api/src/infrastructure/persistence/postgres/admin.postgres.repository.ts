@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { enTransaccion } from './transaccion.js';
 import type {
   AdminRepository,
   CooperativaAdmin,
@@ -266,6 +267,34 @@ export function createAdminPostgresRepository(pool: pg.Pool): AdminRepository {
         }
         throw error;
       }
+    },
+
+    crearRestablecimiento(datos) {
+      return enTransaccion(pool, async (cliente) => {
+        const { rows } = await cliente.query<{ id: string }>(
+          `SELECT id FROM usuarios
+           WHERE correo = $1 AND activo = true AND rol IN ('comprador', 'cooperativa')
+           FOR UPDATE`,
+          [datos.correo],
+        );
+        const usuario = rows[0];
+
+        if (usuario === undefined) {
+          return 'usuario_inexistente';
+        }
+
+        // Un enlace nuevo invalida los anteriores que no se usaron.
+        await cliente.query(
+          'DELETE FROM restablecimientos_clave WHERE usuario_id = $1 AND usado_en IS NULL',
+          [usuario.id],
+        );
+        await cliente.query(
+          `INSERT INTO restablecimientos_clave (id, usuario_id, creado_por, token_hash, creado_en, expira_en)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [datos.id, usuario.id, datos.creadoPor, datos.tokenHash, datos.ahora, datos.expiraEn],
+        );
+        return 'creado';
+      });
     },
   };
 }
