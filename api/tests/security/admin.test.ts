@@ -7,21 +7,13 @@ import type { PedidosRepository } from '../../src/modules/pedidos/pedidos.reposi
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
 import { conSesionDeRol, cookiePrueba } from '../support/autenticacion.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
-import { adminSinUso, gestionSinUso } from '../support/repositorios.js';
+import { adminSinUso, gestionSinUso, pedidosSinUso } from '../support/repositorios.js';
 
 const sinPersistencia = (): never => {
   throw new Error('No debe llegar al repositorio.');
 };
 
-const pedidosRepository: PedidosRepository = {
-  crear: sinPersistencia,
-  listar: sinPersistencia,
-  listarDelComprador: sinPersistencia,
-  buscarDelComprador: sinPersistencia,
-  buscarPorId: sinPersistencia,
-  actualizarEstado: sinPersistencia,
-  cancelar: sinPersistencia,
-};
+const pedidosRepository: PedidosRepository = pedidosSinUso;
 
 const productosRepository: ProductosRepository = {
   ...gestionSinUso,

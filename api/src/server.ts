@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
 import { crearServicioImagenes } from './infrastructure/cloudinary/cloudinary.service.js';
+import { crearServicioMercadoPago } from './infrastructure/mercadopago/mercadopago.service.js';
 import { loadConfig, type Config } from './infrastructure/config.js';
 import { createAuthPostgresRepository } from './infrastructure/persistence/postgres/auth.postgres.repository.js';
 import { createPedidosPostgresRepository } from './infrastructure/persistence/postgres/pedidos.postgres.repository.js';
@@ -37,6 +38,7 @@ function crearLimitador(limite: Config['limitesPeticiones']['pedidos']) {
 /** Única instancia del limitador de scrypt (2 activas, 8 en cola), compartida por todo hash. */
 const servicioClaves = crearServicioClaves({ limitador: crearLimitadorConcurrencia(LIMITES_SCRYPT) });
 const servicioImagenes = crearServicioImagenes(config.cloudinary);
+const pasarelaPagos = crearServicioMercadoPago(config.mercadoPago);
 
 const app = createApp({
   pedidosRepository: createPedidosPostgresRepository(pool),
@@ -50,10 +52,12 @@ const app = createApp({
     registro: crearLimitador(config.limitesPeticiones.registro),
     pedidos: crearLimitador(config.limitesPeticiones.pedidos),
     imagenes: crearLimitador(config.limitesPeticiones.imagenes),
+    pagos: crearLimitador(config.limitesPeticiones.pagos),
   },
   authRepository: createAuthPostgresRepository(pool),
   servicioClaves,
   servicioImagenes,
+  pasarelaPagos,
   sesionCookieSegura: config.sesionCookieSegura,
 });
 

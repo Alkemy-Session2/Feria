@@ -5,6 +5,7 @@ import { Consulta, Paginador } from '../shared/ui';
 import { useAccion } from '../shared/useAccion';
 import { pesos } from '../shared/valores';
 import { Recibo } from './Recibo';
+import { etiquetaPago } from './pago';
 
 export function Pedidos() {
   const [estado, elegir] = useState('');
@@ -22,7 +23,11 @@ export function Pedidos() {
       {!data.length && <p>No hay pedidos para esta selección.</p>}
       {data.map(p => <a className="fila caja" href={'#/panel/pedidos/' + p.id} key={p.id}>
         <div><h3>Pedido {p.id.slice(0, 8)}</h3>{new Date(p.creadoEn).toLocaleString('es-AR')}</div>
-        <span className={p.estado}>{p.estado}</span><strong>{pesos(p.totalCentavos)} →</strong>
+        <div className="etiquetasPedido">
+          <span className={'pago ' + p.estadoPago}>{etiquetaPago(p.medioPago, p.estadoPago)}</span>
+          <span className={p.estado}>{p.estado}</span>
+          <strong>{pesos(p.totalCentavos)} →</strong>
+        </div>
       </a>)}
       <Paginador pagina={paginacion} ir={ir}/>
     </>}</Consulta>

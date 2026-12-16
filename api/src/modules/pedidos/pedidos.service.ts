@@ -1,7 +1,8 @@
 import { AppError } from '../../shared/errors/AppError.js';
+import type { PasarelaPagos, PreferenciaCreada } from '../../infrastructure/mercadopago/mercadopago.service.js';
 import type { Producto } from '../productos/producto.model.js';
 import { calcularTotalCentavos } from './pedido.calculation.js';
-import { puedeTransicionar, type EstadoPedido, type LineaPedido, type Pedido } from './pedido.model.js';
+import { puedeTransicionar, type EstadoPago, type EstadoPedido, type LineaPedido, type Pedido } from './pedido.model.js';
 import type {
   CatalogoBloqueado, PedidoDelComprador, PedidosRepository, ResumenPedido, ResumenPedidoComprador,
 } from './pedidos.repository.js';
@@ -10,6 +11,7 @@ import type { CrearPedidoDto, FiltroPedidos } from './pedidos.schemas.js';
 
 export interface PedidosServiceDependencies {
   readonly pedidosRepository: PedidosRepository;
+  readonly pasarelaPagos: PasarelaPagos;
   /** Reloj inyectado. */
   readonly now: () => Date;
   /** Generador de UUID en minúsculas. */
@@ -17,15 +19,22 @@ export interface PedidosServiceDependencies {
 }
 
 export interface PedidosService {
-  /** Crea el pedido a nombre de `usuarioId`, la cuenta de la sesión. */
-  crearPedido(dto: CrearPedidoDto, usuarioId: string): Promise<Pedido>;
+  crearPedido(dto: CrearPedidoDto, usuarioId?: string | null): Promise<Pedido>;
   listar(cooperativaId: string, filtro: FiltroPedidos): Promise<Pagina<ResumenPedido>>;
   /** Pedidos creados por `usuarioId`. */
   listarDelComprador(usuarioId: string, filtro: FiltroPedidos): Promise<Pagina<ResumenPedidoComprador>>;
   /** Pedido propio del comprador. Uno ajeno o inexistente lanza `ORDER_NOT_FOUND`. */
   obtenerDelComprador(id: string, usuarioId: string): Promise<PedidoDelComprador>;
   obtenerPedido(id: string, cooperativaId: string): Promise<Pedido>;
+  obtenerComprobanteComprador(id: string, compradorUsuarioId: string): Promise<Pedido>;
   cambiarEstado(id: string, estadoNuevo: EstadoPedido, cooperativaId: string): Promise<Pedido>;
+  crearPreferenciaPago(pedidoId: string, compradorUsuarioId: string): Promise<PreferenciaCreada>;
+  sincronizarPagoComprador(pedidoId: string, compradorUsuarioId: string, paymentId: string): Promise<Pedido>;
+  procesarWebhookPago(entrada: {
+    readonly signatureHeader: string | undefined;
+    readonly requestIdHeader: string | undefined;
+    readonly dataId: string;
+  }): Promise<void>;
 }
 
 function comprobarSinDuplicados(dto: CrearPedidoDto): void {
@@ -62,8 +71,28 @@ function productosDeLasLineas(dto: CrearPedidoDto, catalogo: CatalogoBloqueado):
   return disponibles;
 }
 
-/** Crea el service de pedidos con las reglas R1 a R11 y R13. No depende de Express ni de la persistencia. */
-export function createPedidosService({ pedidosRepository, now, generateId }: PedidosServiceDependencies): PedidosService {
+function mapearEstadoPagoExterno(estadoExterno: string): {
+  readonly estadoPago: EstadoPago;
+  readonly confirmarPedido: boolean;
+} {
+  if (estadoExterno === 'approved') {
+    return { estadoPago: 'aprobado', confirmarPedido: true };
+  }
+
+  if (
+    estadoExterno === 'rejected' ||
+    estadoExterno === 'cancelled' ||
+    estadoExterno === 'refunded' ||
+    estadoExterno === 'charged_back'
+  ) {
+    return { estadoPago: 'rechazado', confirmarPedido: false };
+  }
+
+  return { estadoPago: 'pendiente', confirmarPedido: false };
+}
+
+/** Crea el service de pedidos con las reglas R1 a R11, R13 y cobros con Mercado Pago. */
+export function createPedidosService({ pedidosRepository, pasarelaPagos, now, generateId }: PedidosServiceDependencies): PedidosService {
   async function buscarExistente(id: string, cooperativaId: string): Promise<Pedido> {
     const pedido = await pedidosRepository.buscarPorId(id, cooperativaId);
 
@@ -74,8 +103,51 @@ export function createPedidosService({ pedidosRepository, now, generateId }: Ped
     return pedido;
   }
 
+  async function buscarDelComprador(id: string, usuarioId: string): Promise<Pedido> {
+    const pedido = await pedidosRepository.buscarPorIdComprador(id, usuarioId);
+
+    if (pedido === null || pedido.usuarioId !== usuarioId) {
+      throw new AppError('ORDER_NOT_FOUND');
+    }
+
+    return pedido;
+  }
+
+  async function aplicarPagoVerificado(pedido: Pedido, paymentId: string): Promise<Pedido> {
+    if (pedido.medioPago !== 'mercadopago') {
+      throw new AppError('INVALID_PAYMENT_STATE');
+    }
+
+    const pagoExterno = await pasarelaPagos.consultarPago(paymentId);
+
+    if (
+      pagoExterno.externalReference !== pedido.id ||
+      pagoExterno.moneda !== 'ARS' ||
+      pagoExterno.montoCentavos !== pedido.totalCentavos
+    ) {
+      throw new AppError('PAYMENT_MISMATCH');
+    }
+
+    const { estadoPago, confirmarPedido } = mapearEstadoPagoExterno(pagoExterno.estado);
+    const actualizado = await pedidosRepository.aplicarResultadoPago({
+      intentoId: generateId(),
+      pedidoId: pedido.id,
+      mpPaymentId: pagoExterno.mpPaymentId,
+      estadoPago,
+      montoCentavos: pedido.totalCentavos,
+      confirmarPedido,
+      actualizadoEn: now(),
+    });
+
+    if (actualizado === null) {
+      throw new AppError('ORDER_NOT_FOUND');
+    }
+
+    return actualizado;
+  }
+
   return {
-    async crearPedido(dto, usuarioId) {
+    async crearPedido(dto, usuarioId = null) {
       comprobarSinDuplicados(dto);
 
       const pedidoId = generateId();
@@ -100,6 +172,8 @@ export function createPedidosService({ pedidosRepository, now, generateId }: Ped
           cooperativaId: dto.cooperativaId,
           usuarioId,
           estado: 'pendiente',
+          medioPago: dto.medioPago ?? 'efectivo',
+          estadoPago: 'pendiente',
           compradorNombre: dto.comprador.nombre,
           compradorContacto: dto.comprador.contacto,
           lineas,
@@ -145,12 +219,22 @@ export function createPedidosService({ pedidosRepository, now, generateId }: Ped
       return buscarExistente(id, cooperativaId);
     },
 
+    obtenerComprobanteComprador(id, compradorUsuarioId) {
+      return buscarDelComprador(id, compradorUsuarioId);
+    },
+
     async cambiarEstado(id, estadoNuevo, cooperativaId) {
       const pedido = await buscarExistente(id, cooperativaId);
 
       if (!puedeTransicionar(pedido.estado, estadoNuevo)) {
         throw new AppError('INVALID_STATE_TRANSITION', {
           message: `No se puede pasar de ${pedido.estado} a ${estadoNuevo}.`,
+        });
+      }
+
+      if (estadoNuevo === 'cancelado' && pedido.estadoPago === 'aprobado') {
+        throw new AppError('INVALID_STATE_TRANSITION', {
+          message: 'No se puede cancelar un pedido cuyo pago ya fue aprobado.',
         });
       }
 
@@ -166,6 +250,82 @@ export function createPedidosService({ pedidosRepository, now, generateId }: Ped
       }
 
       return resultado.pedido;
+    },
+
+    async crearPreferenciaPago(pedidoId, compradorUsuarioId) {
+      const pedido = await buscarDelComprador(pedidoId, compradorUsuarioId);
+
+      if (pedido.medioPago !== 'mercadopago' || pedido.estado !== 'pendiente' || pedido.estadoPago === 'aprobado') {
+        throw new AppError('INVALID_PAYMENT_STATE');
+      }
+
+      const preferencia = await pasarelaPagos.crearPreferencia({
+        pedidoId: pedido.id,
+        titulo: `Feria Andina · Pedido ${pedido.id.slice(0, 8)}`,
+        montoCentavos: pedido.totalCentavos,
+      });
+
+      await pedidosRepository.registrarPreferenciaPago({
+        id: generateId(),
+        pedidoId: pedido.id,
+        preferenciaId: preferencia.preferenciaId,
+        montoCentavos: pedido.totalCentavos,
+        creadoEn: now(),
+      });
+
+      return preferencia;
+    },
+
+    async sincronizarPagoComprador(pedidoId, compradorUsuarioId, paymentId) {
+      const pedido = await buscarDelComprador(pedidoId, compradorUsuarioId);
+      return aplicarPagoVerificado(pedido, paymentId);
+    },
+
+    async procesarWebhookPago(entrada) {
+      pasarelaPagos.verificarFirmaWebhook(entrada);
+
+      let pagoExterno;
+
+      try {
+        pagoExterno = await pasarelaPagos.consultarPago(entrada.dataId);
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'PAYMENT_MISMATCH') {
+          console.info('Webhook Mercado Pago ignorado: pago inexistente en pasarela.', { dataId: entrada.dataId });
+          return;
+        }
+        throw error;
+      }
+
+      if (pagoExterno.externalReference === null) {
+        return;
+      }
+
+      const pedido = await pedidosRepository.buscarPorIdSinFiltro(pagoExterno.externalReference);
+
+      if (pedido === null || pedido.medioPago !== 'mercadopago') {
+        return;
+      }
+
+      if (pagoExterno.moneda !== 'ARS' || pagoExterno.montoCentavos !== pedido.totalCentavos) {
+        return;
+      }
+
+      const { estadoPago, confirmarPedido } = mapearEstadoPagoExterno(pagoExterno.estado);
+      await pedidosRepository.aplicarResultadoPago({
+        intentoId: generateId(),
+        pedidoId: pedido.id,
+        mpPaymentId: pagoExterno.mpPaymentId,
+        estadoPago,
+        montoCentavos: pedido.totalCentavos,
+        confirmarPedido,
+        actualizadoEn: now(),
+      });
+      console.info('Webhook Mercado Pago aplicado:', {
+        pedidoId: pedido.id,
+        mpPaymentId: pagoExterno.mpPaymentId,
+        estadoPago,
+        confirmarPedido,
+      });
     },
   };
 }

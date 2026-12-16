@@ -13,7 +13,7 @@ import { AppError } from '../../src/shared/errors/AppError.js';
 import { crearServicioClaves, type ServicioClaves } from '../../src/shared/security/claves.js';
 import type { OpcionesLimitadorPeticiones } from '../../src/shared/security/limitadorPeticiones.js';
 import { conSesionDeRol, cookiePrueba } from '../support/autenticacion.js';
-import { adminSinUso } from '../support/repositorios.js';
+import { adminSinUso, pasarelaPagosSinUso, pedidosSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 import { cambiarNodeEnv } from '../support/nodeEnv.js';
 
@@ -195,7 +195,7 @@ function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
 const sinPersistencia = (): never => {
   throw new Error('La prueba no usa pedidos ni productos.');
 };
-const pedidosRepository: PedidosRepository = { crear: sinPersistencia, listar: sinPersistencia, listarDelComprador: sinPersistencia, buscarDelComprador: sinPersistencia, buscarPorId: sinPersistencia, actualizarEstado: sinPersistencia, cancelar: sinPersistencia };
+const pedidosRepository: PedidosRepository = pedidosSinUso;
 const productosRepository: ProductosRepository = {
   listarCooperativas: sinPersistencia,
   verificarCooperativaActiva: sinPersistencia,
@@ -244,10 +244,12 @@ function crearEscenario(opciones: OpcionesEscenario = {}) {
         registro: limitadores.registro,
         pedidos: limitadores.pedidos,
         imagenes: limitadores.imagenes,
+        pagos: limitadores.pagos,
       },
     authRepository: memoria.repositorio,
     servicioClaves: opciones.servicioClaves ?? claves,
     servicioImagenes: { subirImagenCooperativa: sinPersistencia },
+    pasarelaPagos: pasarelaPagosSinUso,
     sesionCookieSegura: opciones.sesionCookieSegura ?? true,
   });
 

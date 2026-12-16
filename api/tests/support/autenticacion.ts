@@ -4,6 +4,7 @@ import type { RolUsuario } from '../../src/modules/auth/auth.model.js';
 import type { AuthRepository } from '../../src/modules/auth/auth.repository.js';
 import type { ServicioClaves } from '../../src/shared/security/claves.js';
 import type { ServicioImagenes } from '../../src/infrastructure/cloudinary/cloudinary.service.js';
+import type { PasarelaPagos } from '../../src/infrastructure/mercadopago/mercadopago.service.js';
 
 const sinUso = (): never => {
   throw new Error('La prueba no usa la autenticación.');
@@ -18,6 +19,7 @@ export function dependenciasAuthSinUso(): {
   readonly authRepository: AuthRepository;
   readonly servicioClaves: ServicioClaves;
   readonly servicioImagenes: ServicioImagenes;
+  readonly pasarelaPagos: PasarelaPagos;
   readonly sesionCookieSegura: boolean;
 } {
   return {
@@ -41,6 +43,7 @@ export function dependenciasAuthSinUso(): {
     },
     servicioClaves: { hashear: sinUso, verificar: sinUso, verificarSinUsuario: sinUso },
     servicioImagenes: { subirImagenCooperativa: sinUso },
+    pasarelaPagos: { crearPreferencia: sinUso, consultarPago: sinUso, verificarFirmaWebhook: sinUso },
     sesionCookieSegura: true,
   };
 }

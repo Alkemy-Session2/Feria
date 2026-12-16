@@ -95,6 +95,8 @@ describe('POST /api/pedidos: pruebas obligatorias', () => {
       id: pedido.id,
       cooperativaId: C1,
       estado: 'pendiente',
+      medioPago: 'efectivo',
+      estadoPago: 'pendiente',
       lineas: [
         { productoId: P1, nombreProducto: 'Quinua real 1 kg', precioUnitarioCentavos: 1999, descuentoPb: 1500, cantidad: 3 },
         { productoId: P2, nombreProducto: 'Miel de altura 500 g', precioUnitarioCentavos: 550, descuentoPb: 1000, cantidad: 1 },
@@ -361,7 +363,7 @@ describe('Consulta de pedidos de la cooperativa', () => {
     const pagina = await listar({ limite: 1, estado: 'pendiente' }).expect(200);
     assert.deepEqual(pagina.body, {
       data: [{
-        id: ids[0], estado: 'pendiente', totalCentavos: 3398, moneda: 'ARS', cantidadLineas: 1,
+        id: ids[0], estado: 'pendiente', medioPago: 'efectivo', estadoPago: 'pendiente', totalCentavos: 3398, moneda: 'ARS', cantidadLineas: 1,
         creadoEn: AHORA.toISOString(), actualizadoEn: AHORA.toISOString(),
       }],
       paginacion: { limite: 1, desplazamiento: 0, siguienteDesplazamiento: 1 },
@@ -443,7 +445,7 @@ describe('Pedidos del comprador (/api/mis-pedidos)', () => {
     assert.equal(lista.headers['cache-control'], 'no-store');
     assert.deepEqual(lista.body, {
       data: [{
-        id, cooperativaId: C1, cooperativaNombre: 'Cooperativa Altiplano', estado: 'pendiente', totalCentavos: 3398,
+        id, cooperativaId: C1, cooperativaNombre: 'Cooperativa Altiplano', estado: 'pendiente', medioPago: 'efectivo', estadoPago: 'pendiente', totalCentavos: 3398,
         moneda: 'ARS', cantidadLineas: 1, creadoEn: AHORA.toISOString(), actualizadoEn: AHORA.toISOString(),
       }],
       paginacion: { limite: 20, desplazamiento: 0, siguienteDesplazamiento: null },
@@ -454,6 +456,8 @@ describe('Pedidos del comprador (/api/mis-pedidos)', () => {
       id,
       cooperativaId: C1,
       estado: 'pendiente',
+      medioPago: 'efectivo',
+      estadoPago: 'pendiente',
       lineas: [{ productoId: P1, nombreProducto: 'Quinua real 1 kg', precioUnitarioCentavos: 1999, descuentoPb: 1500, cantidad: 2 }],
       totalCentavos: 3398,
       moneda: 'ARS',

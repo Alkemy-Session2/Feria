@@ -18,3 +18,23 @@ export const adminSinUso = {
   editarCooperativa: sinUso,
   crearUsuarioCooperativa: sinUso,
 };
+
+export const pedidosSinUso = {
+  crear: sinUso,
+  listar: sinUso,
+  listarDelComprador: sinUso,
+  buscarDelComprador: sinUso,
+  buscarPorId: sinUso,
+  buscarPorIdComprador: sinUso,
+  buscarPorIdSinFiltro: sinUso,
+  registrarPreferenciaPago: sinUso,
+  aplicarResultadoPago: sinUso,
+  actualizarEstado: sinUso,
+  cancelar: sinUso,
+};
+
+export const pasarelaPagosSinUso = {
+  crearPreferencia: sinUso,
+  consultarPago: sinUso,
+  verificarFirmaWebhook: sinUso,
+};

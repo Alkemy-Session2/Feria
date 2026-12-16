@@ -14,7 +14,8 @@ import { LogoPanel } from './productos/LogoPanel';
 import { Productos } from './productos/Productos';
 import { MisPedidos, VerMiPedido } from './pedidos/MisPedidos';
 import { Pedidos, VerPedido } from './pedidos/Pedidos';
-import { Recibo } from './pedidos/Recibo';
+import { Confirmacion } from './pedidos/Confirmacion';
+import { parsearRetornoConfirmacion } from './pedidos/pago';
 import type { Cooperativa, Pedido, Publico, Sesion } from './shared/model';
 
 function Panel({
@@ -30,11 +31,14 @@ function Panel({
 }) {
   const { cooperativa } = sesion;
   if (!cooperativa) return null;
+  const panelInicio = ruta === '/panel';
+  const panelProductos = ruta === '/panel/productos';
+  const panelPedidos = ruta.startsWith('/panel/pedidos');
   return <>
     <nav className="panel caja" aria-label="Panel">
-      <a href="#/panel"><LogoCooperativa nombre={cooperativa.nombre} logoUrl={cooperativa.logoUrl}/>{cooperativa.nombre}</a>
-      <a href="#/panel/productos">Productos</a>
-      <a href="#/panel/pedidos">Pedidos</a>
+      <a href="#/panel" aria-current={panelInicio ? 'page' : undefined}><LogoCooperativa nombre={cooperativa.nombre} logoUrl={cooperativa.logoUrl}/>{cooperativa.nombre}</a>
+      <a href="#/panel/productos" aria-current={panelProductos ? 'page' : undefined}>Productos</a>
+      <a href="#/panel/pedidos" aria-current={panelPedidos ? 'page' : undefined}>Pedidos</a>
       <Salir salir={salir}/>
     </nav>
     {ruta === '/panel/productos' ? <Productos id={cooperativa.id}/> :
@@ -101,10 +105,12 @@ export function App() {
   // Mantener montado el formulario si se navega durante el POST.
   const visible = enviando ? '/carrito' : ruta;
   function pagina() {
-    if (visible === '/carrito') return <Carrito items={items} sesion={sesion} cambiar={cambiarItems} bloquear={bloquear} confirmar={p => {
+    if (visible === '/carrito') return <Carrito items={items} sesion={sesion} cambiar={cambiarItems} bloquear={bloquear} confirmar={(p, redirigiendo) => {
       recibir(p);
       cambiarItems([]);
-      location.hash = '/confirmacion';
+      if (!redirigiendo) {
+        location.hash = '/confirmacion/' + p.id;
+      }
     }}/>;
     if (privadaPanel || privadaAdmin || privadaPerfil || privadaMisPedidos || rutaAcceso) {
       if (sesion === undefined) return error ? <button onClick={reintentar}>Reintentar conexión</button> : <p>Verificando sesión…</p>;
@@ -128,12 +134,15 @@ export function App() {
       }
       return null;
     }
-    if (ruta === '/confirmacion') return <section className="estrecha caja">
-      {pedido ? <><h2>¡Pedido recibido!</h2><Recibo pedido={pedido}/></> :
-        <p>El comprobante solo está disponible durante la compra. Podés consultarlo en Mis pedidos.</p>}
-      <a href={pedido ? '#/mis-pedidos/' + pedido.id : '#/mis-pedidos'}>Ver en Mis pedidos</a>
-      <a href="#/">Volver a la feria</a>
-    </section>;
+    const confirmacion = parsearRetornoConfirmacion(ruta, typeof window === 'undefined' ? '' : location.search);
+    if (confirmacion.esConfirmacion) {
+      return <Confirmacion
+        key={`${confirmacion.pedidoId ?? ''}:${confirmacion.paymentId ?? ''}`}
+        pedidoId={confirmacion.pedidoId}
+        paymentId={confirmacion.paymentId}
+        pedidoInicial={pedido}
+      />;
+    }
     const sumarProducto = (p: Publico, cantidad = 1) => {
       const nuevos = agregar(items, p, () => confirm('Tu carrito contiene productos de otra cooperativa. ¿Reemplazarlo?'), cantidad);
       if (items !== nuevos) cambiarItems(nuevos);
@@ -144,31 +153,77 @@ export function App() {
     }
     return <Catalogo filtro={ruta.startsWith('/catalogo/') ? ruta.slice(10) : ''} sumar={sumarProducto}/>;
   }
+  const cantidadCarrito = items.reduce((s, i) => s + i.cantidad, 0);
+  const esCatalogo = visible === '/' || visible.startsWith('/catalogo/') || visible.startsWith('/producto/');
+  const esCarrito = visible === '/carrito';
+  const nombreCuenta = sesion ? (sesion.usuario.nombre || sesion.usuario.correo) : '';
   return <>
-    <header inert={enviando}><nav>
-      <a href="#/"><Icono tipo="feria"/>Catálogo</a>
-      <a href="#/carrito"><Icono tipo="bolsa"/>Carrito · {items.reduce((s, i) => s + i.cantidad, 0)}</a>
-      <strong className="marca">Feria Andina</strong>
-      {sesion ? (
-        sesion.usuario.rol === 'cooperativa' ? <>
-          <a href="#/panel"><Icono tipo="persona"/>Mi panel</a>
-          <a href="#/perfil">Mi perfil</a>
-        </>
-          : sesion.usuario.rol === 'admin' ? <>
-            <a href="#/admin"><Icono tipo="persona"/>Administración</a>
-            <a href="#/perfil">Mi perfil</a>
-          </>
-          : <span className="cuentaNav">
-            <span>{sesion.usuario.nombre || sesion.usuario.correo}</span>
-            <a href="#/mis-pedidos">Mis pedidos</a>
-            <a href="#/perfil">Mi perfil</a>
-            <Salir salir={() => cambiar(null, '/')}/>
+    <header inert={enviando}>
+      <nav aria-label="Principal">
+        <a className="marca" href="#/">
+          <span className="marcaIcono" aria-hidden="true"><Icono tipo="feria"/></span>
+          <span className="marcaTexto">
+            <strong>Feria Andina</strong>
+            <small>Mercado cooperativo</small>
           </span>
-      ) : <>
-        <a href="#/ingresar"><Icono tipo="persona"/>Ingresar</a>
-        <a href="#/registro">Registrarse</a>
-      </>}
-    </nav></header>
+        </a>
+        <div className="navEnlaces">
+          <a href="#/" className="navLink" aria-current={esCatalogo ? 'page' : undefined}>
+            <Icono tipo="feria"/>Catálogo
+          </a>
+          {sesion?.usuario.rol === 'comprador' && (
+            <a href="#/mis-pedidos" className="navLink" aria-current={privadaMisPedidos ? 'page' : undefined}>
+              <Icono tipo="pedidos"/>Mis pedidos
+            </a>
+          )}
+          {sesion?.usuario.rol === 'cooperativa' && (
+            <a href="#/panel" className="navLink" aria-current={privadaPanel ? 'page' : undefined}>
+              <Icono tipo="caja"/>Mi panel
+            </a>
+          )}
+          {sesion?.usuario.rol === 'admin' && (
+            <a href="#/admin" className="navLink" aria-current={privadaAdmin ? 'page' : undefined}>
+              <Icono tipo="persona"/>Administración
+            </a>
+          )}
+        </div>
+        <div className="navAcciones">
+          <a
+            href="#/carrito"
+            className={cantidadCarrito > 0 ? 'navCarrito navCarritoActivo' : 'navCarrito'}
+            aria-current={esCarrito ? 'page' : undefined}
+          >
+            <Icono tipo="bolsa"/>
+            <span>Carrito · {cantidadCarrito}</span>
+          </a>
+          {sesion ? (
+            <div className="cuentaNav">
+              {sesion.usuario.rol === 'comprador' && (
+                <span className="cuentaUsuario">
+                  <span className="cuentaAvatar" aria-hidden="true">
+                    {nombreCuenta.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="cuentaNombre">{nombreCuenta}</span>
+                </span>
+              )}
+              <a href="#/perfil" className="navLink" aria-current={privadaPerfil ? 'page' : undefined}>
+                <Icono tipo="persona"/>Mi perfil
+              </a>
+              {sesion.usuario.rol === 'comprador' && <Salir salir={() => cambiar(null, '/')}/>}
+            </div>
+          ) : (
+            <div className="accesoNav">
+              <a href="#/ingresar" className="navLink" aria-current={ruta === '/ingresar' ? 'page' : undefined}>
+                <Icono tipo="persona"/>Ingresar
+              </a>
+              <a href="#/registro" className="navCta" aria-current={ruta === '/registro' ? 'page' : undefined}>
+                Registrarse
+              </a>
+            </div>
+          )}
+        </div>
+      </nav>
+    </header>
     <main key={visible}>
       {sinGuardar && <p role="alert">No se pudo guardar el carrito en este navegador.</p>}
       {error && (privadaPanel || privadaAdmin || privadaPerfil || privadaMisPedidos || rutaAcceso) && <p role="alert">{error}</p>}

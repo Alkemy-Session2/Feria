@@ -67,10 +67,14 @@ export const acciones = {
   cancelado: [],
 } as const;
 export type Estado = keyof typeof acciones;
+export type MedioPago = 'efectivo' | 'mercadopago';
+export type EstadoPago = 'pendiente' | 'aprobado' | 'rechazado';
 export interface Resumen {
   id: string;
   totalCentavos: number;
   estado: Estado;
+  medioPago: MedioPago;
+  estadoPago: EstadoPago;
   creadoEn: string;
 }
 export interface Pedido extends Resumen {

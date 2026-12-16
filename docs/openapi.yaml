@@ -783,6 +783,8 @@ paths:
                 data:
                   - id: c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
                     estado: pendiente
+                    medioPago: efectivo
+                    estadoPago: pendiente
                     totalCentavos: 5592
                     moneda: ARS
                     cantidadLineas: 2
@@ -1073,6 +1075,148 @@ paths:
           $ref: '#/components/responses/ErrorDeValidacion'
         '421':
           $ref: '#/components/responses/HostNoPermitido'
+  /api/pedidos/{id}/comprobante:
+    get:
+      security:
+        - cookieSesion: []
+      tags: [pedidos]
+      operationId: obtenerComprobanteComprador
+      summary: Obtiene el comprobante de un pedido propio del comprador autenticado.
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      responses:
+        '200':
+          description: Comprobante del pedido sin datos personales del comprador.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaPedido'
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '404':
+          $ref: '#/components/responses/PedidoNoEncontrado'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+  /api/pedidos/{id}/pago/preferencia:
+    post:
+      security:
+        - cookieSesion: []
+      tags: [pedidos]
+      operationId: crearPreferenciaPago
+      summary: Crea una preferencia de pago en Mercado Pago (Checkout Pro) para un pedido pendiente.
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      responses:
+        '201':
+          description: Preferencia creada en Mercado Pago con URL de redirección.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PreferenciaPago'
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitido'
+        '404':
+          $ref: '#/components/responses/PedidoNoEncontrado'
+        '409':
+          $ref: '#/components/responses/TransicionNoPermitida'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudes'
+        '503':
+          $ref: '#/components/responses/ServicioOcupado'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+  /api/pedidos/{id}/pago/sincronizar:
+    post:
+      security:
+        - cookieSesion: []
+      tags: [pedidos]
+      operationId: sincronizarPagoPedido
+      summary: Verifica un pago de Mercado Pago al retornar del checkout y actualiza el pedido.
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SincronizarPagoEntrada'
+      responses:
+        '200':
+          description: Pedido actualizado tras verificar el pago en Mercado Pago.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaPedido'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitido'
+        '404':
+          $ref: '#/components/responses/PedidoNoEncontrado'
+        '409':
+          $ref: '#/components/responses/TransicionNoPermitida'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudes'
+        '503':
+          $ref: '#/components/responses/ServicioOcupado'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+  /api/pagos/webhook:
+    post:
+      tags: [pedidos]
+      operationId: recibirWebhookMercadoPago
+      summary: Recibe notificaciones firmadas de pagos desde Mercado Pago.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookPagoEntrada'
+      responses:
+        '200':
+          description: Notificación procesada de forma idempotente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookPagoRespuesta'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudes'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
   /api/mis-pedidos:
     get:
       tags: [pedidos]
@@ -1104,6 +1248,8 @@ paths:
                     cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
                     cooperativaNombre: Cooperativa Altiplano
                     estado: confirmado
+                    medioPago: efectivo
+                    estadoPago: pendiente
                     totalCentavos: 5592
                     moneda: ARS
                     cantidadLineas: 2
@@ -2002,6 +2148,8 @@ components:
       properties:
         cooperativaId:
           $ref: '#/components/schemas/Uuid'
+        medioPago:
+          $ref: '#/components/schemas/MedioPago'
         comprador:
           type: object
           description: Datos personales del comprador. Solo se devuelven en el detalle privado.
@@ -2056,10 +2204,60 @@ components:
           description: Descuento al crear el pedido.
         cantidad:
           $ref: '#/components/schemas/EnteroSeguroPositivo'
+    MedioPago:
+      type: string
+      enum: [efectivo, mercadopago]
+    EstadoPago:
+      type: string
+      enum: [pendiente, aprobado, rechazado]
+    PreferenciaPago:
+      type: object
+      additionalProperties: false
+      required: [preferenciaId, urlPago]
+      properties:
+        preferenciaId:
+          type: string
+        urlPago:
+          type: string
+          format: uri
+    SincronizarPagoEntrada:
+      type: object
+      additionalProperties: false
+      required: [paymentId]
+      properties:
+        paymentId:
+          type: string
+          pattern: '^[0-9]{1,30}$'
+    WebhookPagoEntrada:
+      type: object
+      properties:
+        type:
+          type: string
+        topic:
+          type: string
+        data:
+          type: object
+          properties:
+            id:
+              oneOf:
+                - type: string
+                - type: integer
+    WebhookPagoRespuesta:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [procesado]
+          properties:
+            procesado:
+              type: boolean
     Pedido:
       type: object
       additionalProperties: false
-      required: [id, cooperativaId, estado, lineas, totalCentavos, moneda, creadoEn, actualizadoEn]
+      required: [id, cooperativaId, estado, medioPago, estadoPago, lineas, totalCentavos, moneda, creadoEn, actualizadoEn]
       properties:
         id:
           $ref: '#/components/schemas/UuidRespuesta'
@@ -2067,6 +2265,10 @@ components:
           $ref: '#/components/schemas/UuidRespuesta'
         estado:
           $ref: '#/components/schemas/EstadoPedido'
+        medioPago:
+          $ref: '#/components/schemas/MedioPago'
+        estadoPago:
+          $ref: '#/components/schemas/EstadoPago'
         lineas:
           type: array
           minItems: 1
@@ -2406,6 +2608,8 @@ components:
       required:
         - id
         - estado
+        - medioPago
+        - estadoPago
         - totalCentavos
         - moneda
         - cantidadLineas
@@ -2416,6 +2620,10 @@ components:
           $ref: "#/components/schemas/UuidRespuesta"
         estado:
           $ref: "#/components/schemas/EstadoPedido"
+        medioPago:
+          $ref: "#/components/schemas/MedioPago"
+        estadoPago:
+          $ref: "#/components/schemas/EstadoPago"
         totalCentavos:
           $ref: "#/components/schemas/EnteroSeguroNoNegativo"
         moneda:
@@ -2454,6 +2662,8 @@ components:
             - id
             - cooperativaId
             - estado
+            - medioPago
+            - estadoPago
             - lineas
             - totalCentavos
             - moneda
@@ -2467,6 +2677,10 @@ components:
               $ref: "#/components/schemas/Pedido/properties/cooperativaId"
             estado:
               $ref: "#/components/schemas/Pedido/properties/estado"
+            medioPago:
+              $ref: "#/components/schemas/Pedido/properties/medioPago"
+            estadoPago:
+              $ref: "#/components/schemas/Pedido/properties/estadoPago"
             lineas:
               $ref: "#/components/schemas/Pedido/properties/lineas"
             totalCentavos:
@@ -2487,6 +2701,8 @@ components:
         - cooperativaId
         - cooperativaNombre
         - estado
+        - medioPago
+        - estadoPago
         - totalCentavos
         - moneda
         - cantidadLineas
@@ -2501,6 +2717,10 @@ components:
           $ref: "#/components/schemas/Texto"
         estado:
           $ref: "#/components/schemas/EstadoPedido"
+        medioPago:
+          $ref: "#/components/schemas/MedioPago"
+        estadoPago:
+          $ref: "#/components/schemas/EstadoPago"
         totalCentavos:
           $ref: "#/components/schemas/EnteroSeguroNoNegativo"
         moneda:
@@ -2540,6 +2760,8 @@ components:
             - cooperativaId
             - cooperativaNombre
             - estado
+            - medioPago
+            - estadoPago
             - lineas
             - totalCentavos
             - moneda
@@ -2555,6 +2777,10 @@ components:
               $ref: "#/components/schemas/Texto"
             estado:
               $ref: "#/components/schemas/Pedido/properties/estado"
+            medioPago:
+              $ref: "#/components/schemas/Pedido/properties/medioPago"
+            estadoPago:
+              $ref: "#/components/schemas/Pedido/properties/estadoPago"
             lineas:
               $ref: "#/components/schemas/Pedido/properties/lineas"
             totalCentavos:
@@ -3445,6 +3671,8 @@ components:
           id: c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
           cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
           estado: pendiente
+          medioPago: efectivo
+          estadoPago: pendiente
           lineas:
             - productoId: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
               nombreProducto: Quinua real 1 kg
@@ -3467,6 +3695,8 @@ components:
           cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
           cooperativaNombre: Cooperativa Altiplano
           estado: confirmado
+          medioPago: efectivo
+          estadoPago: pendiente
           lineas:
             - productoId: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
               nombreProducto: Quinua real 1 kg
@@ -3491,6 +3721,8 @@ components:
           id: c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
           cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
           estado: pendiente
+          medioPago: efectivo
+          estadoPago: pendiente
           lineas:
             - productoId: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
               nombreProducto: Quinua real 1 kg

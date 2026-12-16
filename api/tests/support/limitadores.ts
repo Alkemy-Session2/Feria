@@ -21,11 +21,13 @@ export function crearLimitadoresDePrueba(pedidos: Partial<OpcionesLimitadorPetic
   readonly registro: LimitadorPeticiones;
   readonly pedidos: LimitadorPeticiones;
   readonly imagenes: LimitadorPeticiones;
+  readonly pagos: LimitadorPeticiones;
 } {
   return {
     sesion: crearLimitadorPeticiones(OPCIONES_LIMITE_PREDETERMINADAS),
     registro: crearLimitadorPeticiones(OPCIONES_LIMITE_PREDETERMINADAS),
     pedidos: crearLimitadorPeticiones({ ...OPCIONES_LIMITE_PREDETERMINADAS, ...pedidos }),
     imagenes: crearLimitadorPeticiones(OPCIONES_LIMITE_PREDETERMINADAS),
+    pagos: crearLimitadorPeticiones(OPCIONES_LIMITE_PREDETERMINADAS),
   };
 }

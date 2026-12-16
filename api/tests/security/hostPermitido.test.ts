@@ -7,7 +7,7 @@ import { ORIGENES_PERMITIDOS_PREDETERMINADOS } from '../../src/infrastructure/co
 import type { Pedido } from '../../src/modules/pedidos/pedido.model.js';
 import type { PedidosRepository, ResultadoCambioEstado, ResultadoCrearPedido } from '../../src/modules/pedidos/pedidos.repository.js';
 import type { ProductosRepository } from '../../src/modules/productos/productos.repository.js';
-import { gestionSinUso } from '../support/repositorios.js';
+import { gestionSinUso, pedidosSinUso } from '../support/repositorios.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 import { conSesionDePrueba, cookiePrueba } from '../support/autenticacion.js';
 
@@ -30,6 +30,8 @@ const pedido: Pedido = {
   cooperativaId: COOPERATIVA_ID,
   usuarioId: null,
   estado: 'pendiente',
+  medioPago: 'efectivo',
+  estadoPago: 'pendiente',
   compradorNombre: 'Ana Ejemplo',
   compradorContacto: 'ana@example.com',
   lineas: [{
@@ -54,10 +56,9 @@ const cuerpoPedido = {
 /** App con un repositorio falso que responde como si todo existiera y cuenta sus llamadas. */
 function crearEscenario() {
   const repositorio = {
+    ...pedidosSinUso,
     crear: mock.fn<PedidosRepository['crear']>(async (): Promise<ResultadoCrearPedido> => ({ tipo: 'creado', pedido })),
     listar: async () => [],
-    listarDelComprador: async () => [],
-    buscarDelComprador: async () => null,
     buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(async () => pedido),
     actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(
       async (): Promise<ResultadoCambioEstado> => ({ tipo: 'actualizado', pedido: { ...pedido, estado: 'confirmado' } }),

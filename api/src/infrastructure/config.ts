@@ -5,6 +5,14 @@ export interface CloudinaryConfig {
   readonly apiSecret: string;
 }
 
+/** Configuración de Mercado Pago (Checkout Pro) leída de las variables de entorno. */
+export interface MercadoPagoConfig {
+  readonly accessToken: string;
+  readonly webhookSecret: string | null;
+  readonly urlRetornoBase: string;
+  readonly modoSandbox: boolean;
+}
+
 /** Configuración de la API, leída de las variables de entorno. */
 export interface Config {
   readonly port: number;
@@ -20,9 +28,12 @@ export interface Config {
     readonly registro: LimitePeticiones;
     readonly pedidos: LimitePeticiones;
     readonly imagenes: LimitePeticiones;
+    readonly pagos: LimitePeticiones;
   };
   /** Credenciales de Cloudinary, o `null` cuando ninguna está definida. */
   readonly cloudinary: CloudinaryConfig | null;
+  /** Credenciales de Mercado Pago, o `null` cuando ninguna está definida. */
+  readonly mercadoPago: MercadoPagoConfig | null;
 }
 
 /** Límite de un limitador de peticiones, tal como se configura. */
@@ -72,7 +83,7 @@ function leerEnteroEnRango(env: NodeJS.ProcessEnv, nombre: string, rango: RangoE
 }
 
 /** Lee `LIMITE_<prefijo>_MAXIMO`, `_VENTANA_MINUTOS` y `_CAPACIDAD`. */
-export function leerLimitePeticiones(env: NodeJS.ProcessEnv, prefijo: 'SESION' | 'REGISTRO' | 'PEDIDOS' | 'IMAGENES'): LimitePeticiones {
+export function leerLimitePeticiones(env: NodeJS.ProcessEnv, prefijo: 'SESION' | 'REGISTRO' | 'PEDIDOS' | 'IMAGENES' | 'PAGOS'): LimitePeticiones {
   return {
     maximo: leerEnteroEnRango(env, `LIMITE_${prefijo}_MAXIMO`, RANGOS_LIMITE_PETICIONES.maximo),
     ventanaMinutos: leerEnteroEnRango(env, `LIMITE_${prefijo}_VENTANA_MINUTOS`, RANGOS_LIMITE_PETICIONES.ventanaMinutos),
@@ -203,6 +214,57 @@ export function leerCloudinaryConfig(env: NodeJS.ProcessEnv): CloudinaryConfig |
 }
 
 /**
+ * Lee las variables de Mercado Pago. Si ninguna está definida devuelve `null` (pasarela deshabilitada);
+ * si falta `MP_ACCESS_TOKEN` o alguna tiene un valor inválido, falla nombrando la variable sin mostrar su valor.
+ */
+export function leerMercadoPagoConfig(env: NodeJS.ProcessEnv): MercadoPagoConfig | null {
+  const nombres = ['MP_ACCESS_TOKEN', 'MP_WEBHOOK_SECRET', 'MP_URL_RETORNO_BASE', 'MP_MODO_SANDBOX'] as const;
+  const presentes = nombres.filter((nombre) => env[nombre] !== undefined);
+
+  if (presentes.length === 0) {
+    return null;
+  }
+
+  const accessToken = env.MP_ACCESS_TOKEN;
+
+  if (accessToken === undefined || accessToken.trim() === '') {
+    throw new Error('MP_ACCESS_TOKEN es obligatoria y no puede estar vacía cuando se configura Mercado Pago.');
+  }
+
+  let webhookSecret: string | null = null;
+
+  if (env.MP_WEBHOOK_SECRET !== undefined) {
+    if (env.MP_WEBHOOK_SECRET.trim() === '') {
+      throw new Error('MP_WEBHOOK_SECRET no puede estar vacía si se define.');
+    }
+    webhookSecret = env.MP_WEBHOOK_SECRET.trim();
+  }
+
+  const urlRetornoBase = env.MP_URL_RETORNO_BASE ?? 'http://127.0.0.1:5173';
+
+  if (motivoDeOrigenInvalido(urlRetornoBase) !== undefined) {
+    throw new Error('MP_URL_RETORNO_BASE debe ser un origen http o https canónico.');
+  }
+
+  let modoSandbox = false;
+
+  if (env.MP_MODO_SANDBOX !== undefined) {
+    if (env.MP_MODO_SANDBOX === 'true') {
+      modoSandbox = true;
+    } else if (env.MP_MODO_SANDBOX !== 'false') {
+      throw new Error('MP_MODO_SANDBOX debe ser true o false.');
+    }
+  }
+
+  return {
+    accessToken: accessToken.trim(),
+    webhookSecret,
+    urlRetornoBase,
+    modoSandbox,
+  };
+}
+
+/**
  * Valida y devuelve la configuración. Los mensajes de error nombran la variable,
  * pero nunca incluyen su valor.
  */
@@ -226,8 +288,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     registro: leerLimitePeticiones(env, 'REGISTRO'),
     pedidos: leerLimitePeticiones(env, 'PEDIDOS'),
     imagenes: leerLimitePeticiones(env, 'IMAGENES'),
+    pagos: leerLimitePeticiones(env, 'PAGOS'),
   };
   const cloudinary = leerCloudinaryConfig(env);
+  const mercadoPago = leerMercadoPagoConfig(env);
 
-  return { port, databaseUrl, origenesPermitidos, sesionCookieSegura, limitesPeticiones, cloudinary };
+  return { port, databaseUrl, origenesPermitidos, sesionCookieSegura, limitesPeticiones, cloudinary, mercadoPago };
 }

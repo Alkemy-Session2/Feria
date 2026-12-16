@@ -9,7 +9,7 @@ import { AppError } from '../../src/shared/errors/AppError.js';
 import { LIMITE_IMAGEN_BYTES } from '../../src/shared/security/validarImagenBinaria.js';
 import { conSesionDePrueba, conSesionDeRol, cookiePrueba } from '../support/autenticacion.js';
 import { crearLimitadoresDePrueba } from '../support/limitadores.js';
-import { gestionSinUso } from '../support/repositorios.js';
+import { gestionSinUso, pedidosSinUso } from '../support/repositorios.js';
 
 const COOPERATIVA_ID = '6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23';
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP')]);
@@ -19,15 +19,7 @@ const sinUso = (): never => {
   throw new Error('La prueba no llega a esta operación.');
 };
 
-const pedidosRepository: PedidosRepository = {
-  crear: sinUso,
-  listar: sinUso,
-  listarDelComprador: sinUso,
-  buscarDelComprador: sinUso,
-  buscarPorId: sinUso,
-  actualizarEstado: sinUso,
-  cancelar: sinUso,
-};
+const pedidosRepository: PedidosRepository = pedidosSinUso;
 
 function crearEscenario(opciones: {
   rol?: 'cooperativa' | 'comprador' | 'admin';

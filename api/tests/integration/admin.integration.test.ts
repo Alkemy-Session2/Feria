@@ -13,6 +13,7 @@ import { crearLimitadoresDePrueba } from '../support/limitadores.js';
 import { cambiarNodeEnv } from '../support/nodeEnv.js';
 import { sesionDeRol } from '../support/sesionPostgres.js';
 import { BaseDePruebas } from '../support/testDatabase.js';
+import { pasarelaPagosSinUso } from '../support/repositorios.js';
 
 const AHORA = new Date('2026-12-15T12:00:00.000Z');
 const CLAVE = 'clave-de-prueba-ficticia';
@@ -34,6 +35,7 @@ function crearAplicacion() {
     limitadores: crearLimitadoresDePrueba(),
     servicioClaves: claves,
     servicioImagenes: { subirImagenCooperativa: async () => 'https://res.cloudinary.com/feria-test/image/upload/v1/demo.webp' },
+    pasarelaPagos: pasarelaPagosSinUso,
     sesionCookieSegura: true,
   });
 }

@@ -6,6 +6,7 @@ import type { Pedido } from '../../../src/modules/pedidos/pedido.model.js';
 import type { PedidosRepository, ResultadoCambioEstado } from '../../../src/modules/pedidos/pedidos.repository.js';
 import { validarCrearPedido } from '../../../src/modules/pedidos/pedidos.schemas.js';
 import { createPedidosService } from '../../../src/modules/pedidos/pedidos.service.js';
+import { pasarelaPagosSinUso, pedidosSinUso } from '../../support/repositorios.js';
 
 const AHORA = new Date('2026-12-10T12:00:00.000Z');
 const COOPERATIVA_ID = '6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23';
@@ -18,6 +19,8 @@ const pedidoPendiente: Pedido = {
   cooperativaId: COOPERATIVA_ID,
   usuarioId: null,
   estado: 'pendiente',
+  medioPago: 'efectivo',
+  estadoPago: 'pendiente',
   compradorNombre: 'Ana Ejemplo',
   compradorContacto: 'ana@example.com',
   lineas: [{
@@ -35,18 +38,13 @@ const pedidoPendiente: Pedido = {
 
 /** Doble del repositorio: cada método falla salvo que la prueba lo reemplace. */
 function crearRepositorio(metodos: Partial<PedidosRepository>) {
-  const noUsado = (): never => {
-    throw new Error('Método del repositorio no esperado en esta prueba.');
-  };
-
   return {
-    crear: mock.fn<PedidosRepository['crear']>(metodos.crear ?? noUsado),
-    listar: noUsado,
-    listarDelComprador: noUsado,
-    buscarDelComprador: mock.fn<PedidosRepository['buscarDelComprador']>(metodos.buscarDelComprador ?? noUsado),
-    buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(metodos.buscarPorId ?? noUsado),
-    actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(metodos.actualizarEstado ?? noUsado),
-    cancelar: mock.fn<PedidosRepository['cancelar']>(metodos.cancelar ?? noUsado),
+    ...pedidosSinUso,
+    crear: mock.fn<PedidosRepository['crear']>(metodos.crear ?? pedidosSinUso.crear),
+    buscarDelComprador: mock.fn<PedidosRepository['buscarDelComprador']>(metodos.buscarDelComprador ?? pedidosSinUso.buscarDelComprador),
+    buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(metodos.buscarPorId ?? pedidosSinUso.buscarPorId),
+    actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(metodos.actualizarEstado ?? pedidosSinUso.actualizarEstado),
+    cancelar: mock.fn<PedidosRepository['cancelar']>(metodos.cancelar ?? pedidosSinUso.cancelar),
   };
 }
 
@@ -55,6 +53,7 @@ function crearService(repositorio: PedidosRepository) {
 
   return createPedidosService({
     pedidosRepository: repositorio,
+    pasarelaPagos: pasarelaPagosSinUso,
     now: () => AHORA,
     generateId: () => `00000000-0000-4000-8000-${String(++secuencia).padStart(12, '0')}`,
   });
