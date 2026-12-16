@@ -31,8 +31,8 @@ beforeEach(async () => {
     [PROD, COOP, AHORA],
   );
   await base.pool.query(
-    `INSERT INTO usuarios (id, correo, clave_hash, rol, cooperativa_id, activo, creado_en)
-     VALUES ($1, 'comprador.pagos@example.test', 'hash', 'comprador', NULL, true, $2)`,
+    `INSERT INTO usuarios (id, correo, clave_hash, rol, cooperativa_id, activo, creado_en, actualizado_en)
+     VALUES ($1, 'comprador.pagos@example.test', 'hash', 'comprador', NULL, true, $2, $2)`,
     [COMPRADOR, AHORA],
   );
 });

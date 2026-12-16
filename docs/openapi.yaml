@@ -783,6 +783,8 @@ paths:
                 data:
                   - id: c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
                     estado: pendiente
+                    medioPago: efectivo
+                    estadoPago: pendiente
                     totalCentavos: 5592
                     moneda: ARS
                     cantidadLineas: 2
