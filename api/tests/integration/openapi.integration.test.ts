@@ -213,6 +213,8 @@ interface Caso {
 
 const P = '/api/productos';
 const PD = '/api/productos/{id}';
+const PDOCS = '/api/docs';
+const POAS = '/api/openapi.yaml';
 const PP = '/api/pedidos';
 const PI = '/api/pedidos/{id}';
 const PE = '/api/pedidos/{id}/estado';
@@ -243,6 +245,8 @@ function listado(ruta: string, privado: boolean): Caso {
 }
 
 const casos: readonly Caso[] = [
+  { ruta: PDOCS, metodo: 'get', estado: 200, descripcion: 'referencia interactiva Scalar', enviar: () => request(crearAplicacion()).get(PDOCS) },
+  { ruta: POAS, metodo: 'get', estado: 200, descripcion: 'especificación OpenAPI YAML', enviar: () => request(crearAplicacion()).get(POAS) },
   listado(PC, false),
   listado(PR, true),
   listado(PP, true),

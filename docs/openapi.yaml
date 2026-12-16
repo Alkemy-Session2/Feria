@@ -59,11 +59,15 @@ info:
   license:
     name: Privado
 servers:
+  - url: /
+    description: Servidor actual (permite probar peticiones desde /api/docs en :3000 o :5173 con cookies).
   - url: http://127.0.0.1:3000
     description: Desarrollo local (puerto predeterminado; se cambia con la variable PORT).
   - url: http://localhost:3000
     description: Desarrollo local, por nombre.
 tags:
+  - name: documentacion
+    description: Especificación OpenAPI y referencia interactiva con Scalar.
   - name: autenticacion
     description: Inicio, consulta y cierre de la sesión de un usuario de cooperativa.
   - name: pedidos
@@ -73,6 +77,72 @@ tags:
   - name: admin
     description: Administración global de cooperativas y alta de usuarios de cooperativa.
 paths:
+  /api/docs:
+    get:
+      tags: [documentacion]
+      operationId: referenciaInteractivaApi
+      summary: Interfaz interactiva de la API con Scalar.
+      security: []
+      responses:
+        '200':
+          description: Documento HTML con la referencia interactiva de Scalar.
+          content:
+            text/html:
+              schema:
+                type: string
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+    head:
+      tags: [documentacion]
+      operationId: encabezadosReferenciaApi
+      summary: Igual que GET /api/docs, sin cuerpo.
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpo'
+        '421':
+          $ref: '#/components/responses/SinCuerpo'
+    options:
+      tags: [documentacion]
+      operationId: opcionesReferenciaApi
+      summary: Métodos admitidos por /api/docs.
+      responses:
+        '200':
+          $ref: '#/components/responses/OpcionesGetHead'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/openapi.yaml:
+    get:
+      tags: [documentacion]
+      operationId: especificacionOpenApi
+      summary: Devuelve la especificación OpenAPI 3.1 vigente en YAML.
+      security: []
+      responses:
+        '200':
+          description: Documento OpenAPI 3.1 en YAML.
+          content:
+            application/yaml:
+              schema:
+                type: string
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+    head:
+      tags: [documentacion]
+      operationId: encabezadosEspecificacionOpenApi
+      summary: Igual que GET /api/openapi.yaml, sin cuerpo.
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpo'
+        '421':
+          $ref: '#/components/responses/SinCuerpo'
+    options:
+      tags: [documentacion]
+      operationId: opcionesEspecificacionOpenApi
+      summary: Métodos admitidos por /api/openapi.yaml.
+      responses:
+        '200':
+          $ref: '#/components/responses/OpcionesGetHead'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
   /api/productos:
     get:
       tags: [productos]
