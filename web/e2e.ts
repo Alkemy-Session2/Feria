@@ -273,6 +273,11 @@ async function recorrido(page: Page, base: BaseDePruebas) {
 
   // Compra con Mercado Pago (redirección simulada -> sincronización automática -> pedido confirmado).
   await page.locator('a[href="#/carrito"]').first().click();
+  await page.locator('.avisoAcceso').getByText('Ingresar', { exact: true }).click();
+  await escribir('Correo electrónico', 'comprador@example.test');
+  await escribir('Contraseña', nuevaClave);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await ver('Ir a pagar con Mercado Pago').catch(() => {});
   await page.getByLabel(/Mercado Pago/i).check();
   await page.getByRole('button', { name: 'Ir a pagar con Mercado Pago' }).click();
   await ver('¡Pago aprobado y pedido confirmado!');
