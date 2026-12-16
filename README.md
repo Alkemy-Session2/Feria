@@ -84,7 +84,8 @@ Para ingresar al panel con las cuentas ficticias, definir `SEED_USUARIOS_CLAVE` 
 | `#/`, `#/catalogo/:id` | Catálogo paginado y filtro por cooperativa y rubro |
 | `#/producto/:id` | Ficha pública del producto con descripción, selector de cantidad y productos de la cooperativa |
 | `#/carrito`, `#/confirmacion` | Cantidades, compra y comprobante temporal. Guardar el número antes de recargar |
-| `#/ingresar` | Acceso de cooperativas |
+| `#/ingresar`, `#/registro` | Acceso e inscripción de cuentas |
+| `#/perfil` | Edición de datos personales propios y cambio de contraseña |
 | `#/panel`, `#/panel/productos` | Inicio privado y catálogo propio. El filtro de estado opera sobre la página visible |
 | `#/panel/pedidos`, `#/panel/pedidos/:id` | Filtro de estado en el servidor, detalle autorizado y acciones |
 
@@ -210,6 +211,8 @@ Los ejemplos de cuerpos, parámetros, errores y respuestas para integrar la web 
 | `GET /api/pedidos/{id}` | Detalle propio con líneas históricas y comprador | `200` |
 | `PATCH /api/pedidos/{id}/estado` | Confirma, entrega o cancela un pedido; cancelar repone el stock | `200` |
 | `POST /api/auth/registro` | Registra un usuario comprador y abre sesión | `201`, con `Set-Cookie` |
+| `PATCH /api/auth/perfil` | Actualiza nombre, apellido o teléfono del usuario autenticado | `200` |
+| `PATCH /api/auth/clave` | Cambia la contraseña actual y revoca otras sesiones | `204` |
 | `POST /api/auth/sesion` | Inicia la sesión de un usuario (`comprador`, `cooperativa` o `admin`); el token viaja solo en la cookie | `201`, con `Set-Cookie` |
 | `GET /api/auth/sesion` | Usuario y cooperativa de la sesión actual | `200` |
 | `DELETE /api/auth/sesion` | Cierra la sesión actual | `204`, con la cookie vencida |

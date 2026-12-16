@@ -54,5 +54,8 @@ export function useSesion() {
   function actualizarCooperativa(cooperativa: Cooperativa) {
     guardar((actual) => (actual ? { ...actual, cooperativa } : actual));
   }
-  return { sesion, cambiar, actualizarCooperativa, error, reintentar() { avisar(''); repetir(intento + 1); } };
+  function actualizarSesion(actualizada: Sesion) {
+    guardar(actualizada);
+  }
+  return { sesion, cambiar, actualizarCooperativa, actualizarSesion, error, reintentar() { avisar(''); repetir(intento + 1); } };
 }

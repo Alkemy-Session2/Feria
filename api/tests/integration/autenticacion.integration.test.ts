@@ -809,4 +809,64 @@ describe('Registro público y roles en PostgreSQL', () => {
     await request(app).get('/api/cooperativa/productos').set('Cookie', cookieAdmin).expect(403);
     await request(app).get('/api/pedidos').set('Cookie', cookieAdmin).expect(403);
   });
+
+  test('PATCH /api/auth/perfil actualiza datos propios sin tocar correo ni rol', async () => {
+    const app = crearAplicacion();
+    const registro = await request(app).post('/api/auth/registro').set('Content-Type', 'application/json').send({
+      nombre: 'Ana',
+      apellido: 'Pérez',
+      correo: 'perfil@example.test',
+      clave: CLAVE,
+    }).expect(201);
+    const cookie = conCookie(tokenDe(registro));
+
+    const actualizado = await request(app)
+      .patch('/api/auth/perfil')
+      .set('Cookie', cookie)
+      .set('Content-Type', 'application/json')
+      .send({ nombre: 'Lucía', telefono: '+54 9 11 1234-5678' })
+      .expect(200);
+
+    assert.equal(actualizado.body.data.usuario.nombre, 'Lucía');
+    assert.equal(actualizado.body.data.usuario.apellido, 'Pérez');
+    assert.equal(actualizado.body.data.usuario.telefono, '+54 9 11 1234-5678');
+    assert.equal(actualizado.body.data.usuario.correo, 'perfil@example.test');
+    assert.equal(actualizado.body.data.usuario.rol, 'comprador');
+
+    await request(app)
+      .patch('/api/auth/perfil')
+      .set('Cookie', cookie)
+      .set('Content-Type', 'application/json')
+      .send({ nombre: null })
+      .expect(400);
+  });
+
+  test('PATCH /api/auth/clave verifica clave actual, cambia el hash y revoca otras sesiones', async () => {
+    const app = crearAplicacion();
+    await crearUsuario(U1, C1, CORREO);
+
+    const s1 = await iniciarSesion(app, CORREO, CLAVE).expect(201);
+    const s2 = await iniciarSesion(app, CORREO, CLAVE).expect(201);
+    const cookie1 = conCookie(tokenDe(s1));
+    const cookie2 = conCookie(tokenDe(s2));
+
+    await request(app)
+      .patch('/api/auth/clave')
+      .set('Cookie', cookie1)
+      .set('Content-Type', 'application/json')
+      .send({ claveActual: 'clave-incorrecta-123', claveNueva: 'clave-nueva-ficticia-123' })
+      .expect(401);
+
+    await request(app)
+      .patch('/api/auth/clave')
+      .set('Cookie', cookie1)
+      .set('Content-Type', 'application/json')
+      .send({ claveActual: CLAVE, claveNueva: 'clave-nueva-ficticia-123' })
+      .expect(204);
+
+    await request(app).get(RUTA).set('Cookie', cookie1).expect(200);
+    await request(app).get(RUTA).set('Cookie', cookie2).expect(401);
+    await iniciarSesion(app, CORREO, CLAVE).expect(401);
+    await iniciarSesion(app, CORREO, 'clave-nueva-ficticia-123').expect(201);
+  });
 });

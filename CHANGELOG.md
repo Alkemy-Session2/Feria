@@ -14,6 +14,7 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ### Added
 
+- Perfil propio editable (`#/perfil` en web, `PATCH /api/auth/perfil` y `PATCH /api/auth/clave` en API): permite actualizar `nombre`, `apellido` y `telefono` manteniendo el correo en solo lectura, y cambiar la contraseña exigiendo la actual con revocación de sesiones secundarias.
 - Documentación interactiva de la API con Scalar (`GET /api/docs`) y especificación en vivo (`GET /api/openapi.yaml`), habilitando también `http://localhost:3000` y `http://127.0.0.1:3000` en `ORIGENES_PERMITIDOS_PREDETERMINADOS`.
 - Página pública de detalle de producto (`#/producto/:id`) con productos relacionados de la misma cooperativa, filtro por rubro en el catálogo, subida de logo por cooperativa e imágenes y atributos (`descripcion`, `rubro`, `unidad`) en el editor de productos (`react-hook-form` + `zod`).
 - Migración `1796860800007_productos_y_cooperativas_detalle`: agrega `logo_url` en `cooperativas` y `descripcion`, `rubro`, `unidad` e `imagen_url` en `productos`, con restricciones de longitud y dominio exclusivo `https://res.cloudinary.com/...`.

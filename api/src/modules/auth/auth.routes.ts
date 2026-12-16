@@ -1,6 +1,6 @@
 import express, { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { requireJson } from '../../shared/middlewares/requireJson.js';
-import { RUTA_REGISTRO, RUTA_SESION, type AuthController } from './auth.controller.js';
+import { RUTA_CLAVE, RUTA_PERFIL, RUTA_REGISTRO, RUTA_SESION, type AuthController } from './auth.controller.js';
 import { requireSesion } from './sesion.middleware.js';
 
 /** Parser de inicio de sesión y registro: mismo límite y opciones que el resto de la API. */
@@ -35,6 +35,12 @@ export function createAuthRouter(controller: AuthController, options: AuthRouter
 
   router.use(RUTA_REGISTRO, sinCache);
   router.post(RUTA_REGISTRO, options.limiteRegistro, requireJson, jsonParser, controller.registrar);
+
+  router.use(RUTA_PERFIL, sinCache);
+  router.patch(RUTA_PERFIL, options.cargarSesion, requireSesion, requireJson, jsonParser, controller.actualizarPerfil);
+
+  router.use(RUTA_CLAVE, sinCache);
+  router.patch(RUTA_CLAVE, options.limiteInicioSesion, options.cargarSesion, requireSesion, requireJson, jsonParser, controller.cambiarClave);
 
   return router;
 }

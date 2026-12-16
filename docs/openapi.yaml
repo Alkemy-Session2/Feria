@@ -1266,6 +1266,165 @@ paths:
                 const: DELETE, GET, HEAD, POST
         '421':
           $ref: '#/components/responses/HostNoPermitidoSesion'
+  /api/auth/perfil:
+    patch:
+      tags: [autenticacion]
+      operationId: actualizarPerfilPropio
+      summary: Actualiza nombre, apellido o teléfono del usuario autenticado.
+      security:
+        - cookieSesion: []
+      description: |
+        El usuario proviene siempre de la sesión vigente. El correo electrónico y el rol no son
+        editables (`400 VALIDATION_ERROR`). Para rol `comprador`, `nombre` y `apellido` no pueden
+        quedar nulos. Todas las respuestas llevan `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActualizarPerfil'
+            examples:
+              ejemplo:
+                value:
+                  nombre: Lucía
+                  apellido: Gómez
+                  telefono: '+54 9 11 5555-0000'
+      responses:
+        '200':
+          description: Perfil actualizado.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaSesion'
+              examples:
+                comprador:
+                  $ref: '#/components/examples/SesionComprador'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpoSesion'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitidoSesion'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrandeSesion'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitidoSesion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+    options:
+      tags: [autenticacion]
+      operationId: opcionesPerfil
+      summary: Métodos admitidos por /api/auth/perfil.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: PATCH
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: PATCH
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+  /api/auth/clave:
+    patch:
+      tags: [autenticacion]
+      operationId: cambiarClavePropia
+      summary: Cambia la contraseña del usuario autenticado exigiendo su contraseña actual.
+      security:
+        - cookieSesion: []
+      description: |
+        Verifica `claveActual`, actualiza el hash con scrypt y revoca el resto de las sesiones
+        abiertas del usuario, conservando únicamente la sesión actual. Todas las respuestas llevan
+        `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambiarClave'
+            examples:
+              ejemplo:
+                value:
+                  claveActual: clave-de-ejemplo-ficticia
+                  claveNueva: clave-nueva-de-ejemplo-ficticia
+      responses:
+        '204':
+          description: Contraseña actualizada.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpoSesion'
+        '401':
+          description: Sin sesión vigente (`AUTHENTICATION_REQUIRED`) o contraseña actual incorrecta (`INVALID_CREDENTIALS`).
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ErrorSinDetalles'
+                  - properties:
+                      code:
+                        enum: [AUTHENTICATION_REQUIRED, INVALID_CREDENTIALS]
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitidoSesion'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrandeSesion'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitidoSesion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudesSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+        '503':
+          $ref: '#/components/responses/ServicioOcupado'
+    options:
+      tags: [autenticacion]
+      operationId: opcionesClave
+      summary: Métodos admitidos por /api/auth/clave.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: PATCH
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: PATCH
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
   /api/auth/registro:
     post:
       tags: [autenticacion]
@@ -2348,6 +2507,32 @@ components:
           description: Contraseña, de 12 a 128 puntos de código Unicode. No se recorta ni se repite en los errores.
           minLength: 12
           maxLength: 128
+    ActualizarPerfil:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        nombre:
+          oneOf:
+            - $ref: '#/components/schemas/Texto'
+            - type: 'null'
+        apellido:
+          oneOf:
+            - $ref: '#/components/schemas/Texto'
+            - type: 'null'
+        telefono:
+          oneOf:
+            - $ref: '#/components/schemas/RegistroComprador/properties/telefono'
+            - type: 'null'
+    CambiarClave:
+      type: object
+      additionalProperties: false
+      required: [claveActual, claveNueva]
+      properties:
+        claveActual:
+          $ref: '#/components/schemas/InicioSesion/properties/clave'
+        claveNueva:
+          $ref: '#/components/schemas/InicioSesion/properties/clave'
     RespuestaSesion:
       type: object
       additionalProperties: false

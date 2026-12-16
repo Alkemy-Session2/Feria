@@ -50,6 +50,22 @@ function crearEscenario(opciones: Opciones = {}) {
     completarInicioSesion: mock.fn<AuthRepository['completarInicioSesion']>(async () => opciones.completar ?? { tipo: 'creada' }),
     registrarComprador: mock.fn<AuthRepository['registrarComprador']>(async () => ({ tipo: opciones.registro ?? 'creado' })),
     buscarSesion: mock.fn<AuthRepository['buscarSesion']>(async () => undefined),
+    actualizarPerfil: mock.fn<AuthRepository['actualizarPerfil']>(async (datos) => ({
+      tipo: 'actualizado',
+      perfil: {
+        usuarioId: datos.usuarioId,
+        rol: 'comprador',
+        correo: DTO.correo,
+        nombre: datos.nombre ?? 'Ana',
+        apellido: datos.apellido ?? 'Prueba',
+        telefono: datos.telefono ?? null,
+        cooperativaId: null,
+        cooperativaNombre: null,
+        cooperativaLogoUrl: null,
+      },
+    })),
+    buscarClaveHashPorId: mock.fn<AuthRepository['buscarClaveHashPorId']>(async () => HASH),
+    actualizarClave: mock.fn<AuthRepository['actualizarClave']>(async () => 'actualizada'),
     eliminarSesion: mock.fn<AuthRepository['eliminarSesion']>(async () => undefined),
   };
   const claves = {
@@ -116,5 +132,39 @@ describe('AuthService.registrarComprador', () => {
       duplicado.service.registrarComprador({ nombre: 'Ana', apellido: 'Pérez', correo: DTO.correo, clave: DTO.clave }),
       'EMAIL_ALREADY_EXISTS',
     );
+  });
+});
+
+describe('AuthService.perfil y cambio de clave', () => {
+  const sesionComprador = {
+    sesionId: 's1',
+    usuarioId: 'u1',
+    rol: 'comprador' as const,
+    correo: DTO.correo,
+    nombre: 'Ana',
+    apellido: 'Pérez',
+    telefono: null,
+    cooperativaId: null,
+    cooperativaNombre: null,
+    cooperativaLogoUrl: null,
+  };
+
+  test('rechaza limpiar nombre o apellido para rol comprador', async () => {
+    const { service, repositorio } = crearEscenario();
+    await assert.rejects(
+      () => service.actualizarPerfil(sesionComprador, { nombre: null }),
+      { code: 'VALIDATION_ERROR' },
+    );
+    assert.equal(repositorio.actualizarPerfil.mock.callCount(), 0);
+  });
+
+  test('cambiarClave rechaza clave actual incorrecta sin hashear ni escribir', async () => {
+    const { service, repositorio, claves } = crearEscenario({ verificacion: async () => 'invalida' });
+    await assert.rejects(
+      () => service.cambiarClave(sesionComprador, { claveActual: DTO.clave, claveNueva: 'nueva-clave-segura' }),
+      { code: 'INVALID_CREDENTIALS' },
+    );
+    assert.equal(claves.hashear.mock.callCount(), 0);
+    assert.equal(repositorio.actualizarClave.mock.callCount(), 0);
   });
 });

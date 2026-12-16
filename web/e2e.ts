@@ -89,6 +89,26 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await ver('¡Pedido recibido!');
   await ver('Carrito · 0');
   assert.ok(await page.evaluate(() => !JSON.stringify(localStorage).includes('example.test')));
+  // Comprador edita su perfil y cambia su contraseña con verificación de clave actual.
+  await pulsar('Mi perfil');
+  await ver('Datos personales');
+  assert.equal(await page.getByLabel('Correo electrónico', { exact: true }).isDisabled(), true);
+  await escribir('Nombre', 'Cliente Editado');
+  await escribir('Teléfono (opcional)', '+54 9 11 4444-1111');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await ver('Perfil actualizado.');
+  const nuevaClave = `${clave}-2`;
+  await escribir('Contraseña actual', 'clave-incorrecta-123');
+  await escribir('Nueva contraseña', nuevaClave);
+  await escribir('Confirmar nueva contraseña', nuevaClave);
+  await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+  await ver('La contraseña actual no es correcta.');
+  await escribir('Contraseña actual', clave);
+  await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+  await ver('Contraseña actualizada.');
+  await page.reload();
+  assert.equal(await page.getByLabel('Nombre', { exact: true }).inputValue(), 'Cliente Editado');
+  await ancho();
   // Comprador no accede al panel de cooperativa.
   await page.goto(origen + '/#/panel');
   assert.equal(await page.locator('.panel').count(), 0);
