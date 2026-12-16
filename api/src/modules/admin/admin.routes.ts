@@ -9,9 +9,12 @@ export function createAdminRouter(controller: AdminController, privadaAdmin: Req
   const router = Router();
   const cooperativas = '/api/admin/cooperativas';
 
+  router.get('/api/admin/dashboard', ...privadaAdmin, controller.obtenerDashboard);
   router.get(cooperativas, ...privadaAdmin, controller.listarCooperativas);
   router.post(cooperativas, ...privadaAdmin, requireJson, jsonParser, controller.crearCooperativa);
   router.patch(`${cooperativas}/:id`, ...privadaAdmin, requireJson, jsonParser, controller.editarCooperativa);
+  router.patch(`${cooperativas}/:cooperativaId/productos/:id`, ...privadaAdmin, requireJson, jsonParser, controller.editarProductoCooperativa);
+  router.patch(`${cooperativas}/:cooperativaId/pedidos/:id/estado`, ...privadaAdmin, requireJson, jsonParser, controller.cambiarEstadoPedidoCooperativa);
   router.post('/api/admin/usuarios', ...privadaAdmin, requireJson, jsonParser, controller.crearUsuario);
 
   return router;
