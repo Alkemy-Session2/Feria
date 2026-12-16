@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { total } from '../carrito/carrito';
+import paisaje from '../paisaje.svg';
 import { Icono } from '../shared/Icono';
 import {
   type Cooperativa,
@@ -32,10 +33,11 @@ function CatalogoContenido({
     return <>
       {coopActiva && <div className="caja coopCabecera">
         <LogoCooperativa nombre={coopActiva.nombre} logoUrl={coopActiva.logoUrl}/>
-        <div>
+        <div className="coopCabeceraTexto">
           <h3>{coopActiva.nombre}</h3>
           <p>Productos disponibles de esta cooperativa</p>
         </div>
+        <a className="botonSecundario coopVerTodas" href="#/">Ver todas</a>
       </div>}
       <div className="catalogo">
         <section className="filtros caja">
@@ -57,9 +59,22 @@ function CatalogoContenido({
               {RUBROS_PRODUCTO.map(r => <option key={r} value={r}>{ETIQUETAS_RUBRO[r]}</option>)}
             </select>
           </label>
+          {(filtro || rubro) && (
+            <button
+              type="button"
+              className="simple limpiarFiltros"
+              onClick={() => {
+                elegirRubro('');
+                ir(0);
+                if (filtro) location.hash = '/';
+              }}
+            >
+              Limpiar filtros
+            </button>
+          )}
         </section>
         <div><Consulta<Pagina<Publico>> ruta={'/productos?' + params}>{({ data, paginacion }) => <>
-          {!data.length && <p>No hay productos en esta selección.</p>}
+          {!data.length && <div className="caja estadoVacio"><p>No hay productos en esta selección.</p></div>}
           <div className="grilla">{data.map(p => <article className="tarjeta" key={p.id}>
             <a className="enlaceTarjeta" href={'#/producto/' + p.id} aria-label={`Ver ${p.nombre}`}>
               <ImagenProducto nombre={p.nombre} imagenUrl={p.imagenUrl}/>
@@ -88,9 +103,20 @@ function CatalogoContenido({
 
 export function Catalogo({ filtro, sumar }: { filtro: string; sumar: (p: Publico) => boolean }) {
   return <>
-    <section className="introduccion">
-      <h1>Feria Andina</h1>
-      <p>Catálogo de productos de cooperativas locales</p>
+    <section className="heroFeria">
+      <div className="heroTexto">
+        <span className="heroEtiqueta">Directo de productores</span>
+        <h1>Feria Andina</h1>
+        <p>Catálogo de productos de cooperativas locales</p>
+        <div className="heroSellos" aria-label="Valores de la feria">
+          <span>Producción regional</span>
+          <span>Trato directo</span>
+          <span>Precios transparentes</span>
+        </div>
+      </div>
+      <div className="heroArte" aria-hidden="true">
+        <img src={paisaje} alt=""/>
+      </div>
     </section>
     <CatalogoContenido key={filtro} filtro={filtro} sumar={sumar}/>
   </>;
