@@ -428,3 +428,86 @@ test('D5: dos cambios incompatibles con el mismo estado esperado solo se aplican
   assert.equal(pedido?.estado, resultados[0].tipo === 'actualizado' ? 'confirmado' : 'cancelado');
   assert.equal(await base.stockDe(P1), pedido?.estado === 'cancelado' ? 10 : 8);
 });
+
+describe('Pedidos del comprador (/api/mis-pedidos)', () => {
+  test('asocia el pedido a la cuenta de la sesión y solo se lo muestra a ella', async () => {
+    const app = crearAplicacion();
+    const { body: { data: { id } } } = await crearPedido([{ productoId: P1, cantidad: 2 }], app).expect(201);
+    const { rows } = await base.pool.query(
+      `SELECT p.usuario_id = u.id AS propio FROM pedidos p, usuarios u WHERE p.id = $1 AND u.rol = 'comprador'`,
+      [id],
+    );
+    assert.deepEqual(rows, [{ propio: true }]);
+
+    const lista = await request(app).get('/api/mis-pedidos').set('Cookie', cookieComprador).expect(200);
+    assert.equal(lista.headers['cache-control'], 'no-store');
+    assert.deepEqual(lista.body, {
+      data: [{
+        id, cooperativaId: C1, cooperativaNombre: 'Cooperativa Altiplano', estado: 'pendiente', totalCentavos: 3398,
+        moneda: 'ARS', cantidadLineas: 1, creadoEn: AHORA.toISOString(), actualizadoEn: AHORA.toISOString(),
+      }],
+      paginacion: { limite: 20, desplazamiento: 0, siguienteDesplazamiento: null },
+    });
+
+    const detalle = await request(app).get(`/api/mis-pedidos/${id}`).set('Cookie', cookieComprador).expect(200);
+    assert.deepEqual(detalle.body.data, {
+      id,
+      cooperativaId: C1,
+      estado: 'pendiente',
+      lineas: [{ productoId: P1, nombreProducto: 'Quinua real 1 kg', precioUnitarioCentavos: 1999, descuentoPb: 1500, cantidad: 2 }],
+      totalCentavos: 3398,
+      moneda: 'ARS',
+      creadoEn: AHORA.toISOString(),
+      actualizadoEn: AHORA.toISOString(),
+      cooperativaNombre: 'Cooperativa Altiplano',
+      comprador: COMPRADOR,
+    });
+
+    // El cambio de estado de la cooperativa se ve en el detalle del comprador.
+    await cambiarEstado(id, 'confirmado', app).expect(200);
+    const confirmado = await request(app).get(`/api/mis-pedidos/${id}`).set('Cookie', cookieComprador).expect(200);
+    assert.equal(confirmado.body.data.estado, 'confirmado');
+    const filtrado = await request(app).get('/api/mis-pedidos').query({ estado: 'pendiente' }).set('Cookie', cookieComprador).expect(200);
+    assert.deepEqual(filtrado.body.data, []);
+  });
+
+  test('otra cuenta no ve el pedido: lista vacía y 404 igual al de un pedido inexistente', async () => {
+    const app = crearAplicacion();
+    const { body: { data: { id } } } = await crearPedido([{ productoId: P1, cantidad: 1 }], app).expect(201);
+    const otroComprador = await sesionDeRol(base, 'comprador', AHORA);
+
+    for (const ajena of [otroComprador, cookie]) {
+      const lista = await request(app).get('/api/mis-pedidos').set('Cookie', ajena).expect(200);
+      assert.deepEqual(lista.body.data, []);
+      const inexistente = await request(app).get(`/api/mis-pedidos/${randomUUID()}`).set('Cookie', ajena).expect(404);
+      const detalle = await request(app).get(`/api/mis-pedidos/${id}`).set('Cookie', ajena).expect(404);
+      assert.deepEqual(detalle.body, inexistente.body);
+    }
+
+    const repo = createPedidosPostgresRepository(base.pool);
+    assert.equal(await repo.buscarDelComprador(id, randomUUID()), null);
+  });
+
+  test('sin sesión responde 401 y valida el filtro y el id', async () => {
+    const app = crearAplicacion();
+    await request(app).get('/api/mis-pedidos').expect(401);
+    await request(app).get(`/api/mis-pedidos/${randomUUID()}`).expect(401);
+    await request(app).get('/api/mis-pedidos').query({ estado: 'desconocido' }).set('Cookie', cookieComprador).expect(400);
+    await request(app).get('/api/mis-pedidos/no-es-uuid').set('Cookie', cookieComprador).expect(400);
+  });
+
+  test('pagina con el mismo orden que el listado de la cooperativa', async () => {
+    const app = crearAplicacion();
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      ids.push((await crearPedido([{ productoId: P1, cantidad: 1 }], app).expect(201)).body.data.id);
+    }
+    ids.sort();
+    const primera = await request(app).get('/api/mis-pedidos').query({ limite: 2 }).set('Cookie', cookieComprador).expect(200);
+    assert.deepEqual(primera.body.data.map((pedido: { id: string }) => pedido.id), ids.slice(0, 2));
+    assert.equal(primera.body.paginacion.siguienteDesplazamiento, 2);
+    const segunda = await request(app).get('/api/mis-pedidos').query({ limite: 2, desplazamiento: 2 }).set('Cookie', cookieComprador).expect(200);
+    assert.deepEqual(segunda.body.data.map((pedido: { id: string }) => pedido.id), [ids[2]]);
+    assert.equal(segunda.body.paginacion.siguienteDesplazamiento, null);
+  });
+});

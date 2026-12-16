@@ -24,7 +24,7 @@ function crearPedidoBase(sobreescribir: Partial<Pedido> = {}): Pedido {
   return {
     id: PEDIDO_ID,
     cooperativaId: COOP_ID,
-    compradorUsuarioId: COMPRADOR_A,
+    usuarioId: COMPRADOR_A,
     estado: 'pendiente',
     medioPago: 'mercadopago',
     estadoPago: 'pendiente',
@@ -75,7 +75,7 @@ function crearEscenario(opciones: {
     ...pedidosSinUso,
     buscarPorId: async (id, coopId) => (estadoPedido.id === id && estadoPedido.cooperativaId === coopId ? estadoPedido : null),
     buscarPorIdComprador: async (id, usuarioId) => (
-      estadoPedido.id === id && estadoPedido.compradorUsuarioId === usuarioId ? estadoPedido : null
+      estadoPedido.id === id && estadoPedido.usuarioId === usuarioId ? estadoPedido : null
     ),
     buscarPorIdSinFiltro: async (id) => (estadoPedido.id === id ? estadoPedido : null),
     registrarPreferenciaPago: mock.fn(async () => {}),

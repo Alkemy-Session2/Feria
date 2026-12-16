@@ -22,6 +22,8 @@ export const adminSinUso = {
 export const pedidosSinUso = {
   crear: sinUso,
   listar: sinUso,
+  listarDelComprador: sinUso,
+  buscarDelComprador: sinUso,
   buscarPorId: sinUso,
   buscarPorIdComprador: sinUso,
   buscarPorIdSinFiltro: sinUso,

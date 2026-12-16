@@ -3,7 +3,9 @@ import type { PasarelaPagos, PreferenciaCreada } from '../../infrastructure/merc
 import type { Producto } from '../productos/producto.model.js';
 import { calcularTotalCentavos } from './pedido.calculation.js';
 import { puedeTransicionar, type EstadoPago, type EstadoPedido, type LineaPedido, type Pedido } from './pedido.model.js';
-import type { CatalogoBloqueado, PedidosRepository, ResumenPedido } from './pedidos.repository.js';
+import type {
+  CatalogoBloqueado, PedidoDelComprador, PedidosRepository, ResumenPedido, ResumenPedidoComprador,
+} from './pedidos.repository.js';
 import { paginar, type Pagina } from '../../shared/paginacion.js';
 import type { CrearPedidoDto, FiltroPedidos } from './pedidos.schemas.js';
 
@@ -17,8 +19,12 @@ export interface PedidosServiceDependencies {
 }
 
 export interface PedidosService {
-  crearPedido(dto: CrearPedidoDto, compradorUsuarioId?: string | null): Promise<Pedido>;
+  crearPedido(dto: CrearPedidoDto, usuarioId?: string | null): Promise<Pedido>;
   listar(cooperativaId: string, filtro: FiltroPedidos): Promise<Pagina<ResumenPedido>>;
+  /** Pedidos creados por `usuarioId`. */
+  listarDelComprador(usuarioId: string, filtro: FiltroPedidos): Promise<Pagina<ResumenPedidoComprador>>;
+  /** Pedido propio del comprador. Uno ajeno o inexistente lanza `ORDER_NOT_FOUND`. */
+  obtenerDelComprador(id: string, usuarioId: string): Promise<PedidoDelComprador>;
   obtenerPedido(id: string, cooperativaId: string): Promise<Pedido>;
   obtenerComprobanteComprador(id: string, compradorUsuarioId: string): Promise<Pedido>;
   cambiarEstado(id: string, estadoNuevo: EstadoPedido, cooperativaId: string): Promise<Pedido>;
@@ -97,10 +103,10 @@ export function createPedidosService({ pedidosRepository, pasarelaPagos, now, ge
     return pedido;
   }
 
-  async function buscarDelComprador(id: string, compradorUsuarioId: string): Promise<Pedido> {
-    const pedido = await pedidosRepository.buscarPorIdComprador(id, compradorUsuarioId);
+  async function buscarDelComprador(id: string, usuarioId: string): Promise<Pedido> {
+    const pedido = await pedidosRepository.buscarPorIdComprador(id, usuarioId);
 
-    if (pedido === null || pedido.compradorUsuarioId !== compradorUsuarioId) {
+    if (pedido === null || pedido.usuarioId !== usuarioId) {
       throw new AppError('ORDER_NOT_FOUND');
     }
 
@@ -141,7 +147,7 @@ export function createPedidosService({ pedidosRepository, pasarelaPagos, now, ge
   }
 
   return {
-    async crearPedido(dto, compradorUsuarioId = null) {
+    async crearPedido(dto, usuarioId = null) {
       comprobarSinDuplicados(dto);
 
       const pedidoId = generateId();
@@ -164,7 +170,7 @@ export function createPedidosService({ pedidosRepository, pasarelaPagos, now, ge
         return {
           id: pedidoId,
           cooperativaId: dto.cooperativaId,
-          compradorUsuarioId,
+          usuarioId,
           estado: 'pendiente',
           medioPago: dto.medioPago ?? 'efectivo',
           estadoPago: 'pendiente',
@@ -192,6 +198,21 @@ export function createPedidosService({ pedidosRepository, pasarelaPagos, now, ge
     async listar(cooperativaId, filtro) {
       const filas = await pedidosRepository.listar(cooperativaId, { ...filtro, limite: filtro.limite + 1 });
       return paginar(filas, filtro);
+    },
+
+    async listarDelComprador(usuarioId, filtro) {
+      const filas = await pedidosRepository.listarDelComprador(usuarioId, { ...filtro, limite: filtro.limite + 1 });
+      return paginar(filas, filtro);
+    },
+
+    async obtenerDelComprador(id, usuarioId) {
+      const resultado = await pedidosRepository.buscarDelComprador(id, usuarioId);
+
+      if (resultado === null || resultado.pedido.usuarioId !== usuarioId) {
+        throw new AppError('ORDER_NOT_FOUND');
+      }
+
+      return resultado;
     },
 
     obtenerPedido(id, cooperativaId) {

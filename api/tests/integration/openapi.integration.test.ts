@@ -242,6 +242,8 @@ const PCOMP = '/api/pedidos/{id}/comprobante';
 const PPREF = '/api/pedidos/{id}/pago/preferencia';
 const PSYNC = '/api/pedidos/{id}/pago/sincronizar';
 const PWH = '/api/pagos/webhook';
+const PMP = '/api/mis-pedidos';
+const PMPI = '/api/mis-pedidos/{id}';
 const PS = '/api/auth/sesion';
 const PPERFIL = '/api/auth/perfil';
 const PCLAVE = '/api/auth/clave';
@@ -336,6 +338,17 @@ const casos: readonly Caso[] = [
       return request(crearAplicacion()).post(PWH).send({ type: 'payment', data: { id: '987654322' } });
     },
   },
+  { ruta: PMP, metodo: 'get', estado: 200, descripcion: 'pedidos propios del comprador', enviar: async () => { await idDePedidoNuevo(); return request(crearAplicacion()).get(PMP).set('Cookie', cookieComprador); } },
+  { ruta: PMP, metodo: 'get', estado: 400, descripcion: 'estado desconocido', enviar: () => request(crearAplicacion()).get(`${PMP}?estado=otro`).set('Cookie', cookieComprador) },
+  { ruta: PMP, metodo: 'get', estado: 401, descripcion: 'sin sesión', enviar: () => request(crearAplicacion()).get(PMP) },
+  { ruta: PMP, metodo: 'head', estado: 200, descripcion: 'pedidos propios sin cuerpo', enviar: () => request(crearAplicacion()).head(PMP).set('Cookie', cookieComprador) },
+  { ruta: PMP, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(PMP) },
+  { ruta: PMPI, metodo: 'get', estado: 200, descripcion: 'pedido propio del comprador', enviar: async () => request(crearAplicacion()).get(`${PMP}/${await idDePedidoNuevo()}`).set('Cookie', cookieComprador) },
+  { ruta: PMPI, metodo: 'get', estado: 400, descripcion: 'id inválido', enviar: () => request(crearAplicacion()).get(`${PMP}/no-es-uuid`).set('Cookie', cookieComprador) },
+  { ruta: PMPI, metodo: 'get', estado: 401, descripcion: 'sin sesión', enviar: () => request(crearAplicacion()).get(`${PMP}/${randomUUID()}`) },
+  { ruta: PMPI, metodo: 'get', estado: 404, descripcion: 'pedido de otra cuenta', enviar: async () => request(crearAplicacion()).get(`${PMP}/${await idDePedidoNuevo()}`).set('Cookie', cookieAdmin) },
+  { ruta: PMPI, metodo: 'head', estado: 404, descripcion: 'pedido inexistente sin cuerpo', enviar: () => request(crearAplicacion()).head(`${PMP}/${randomUUID()}`).set('Cookie', cookieComprador) },
+  { ruta: PMPI, metodo: 'options', estado: 200, descripcion: 'métodos admitidos', enviar: () => request(crearAplicacion()).options(`${PMP}/cualquiera`) },
   { ruta: PS, metodo: 'post', estado: 201, descripcion: 'ejemplo del documento', enviar: () => iniciarSesion() },
   { ruta: PS, metodo: 'post', estado: 401, descripcion: 'contraseña incorrecta', enviar: () => iniciarSesion(crearAplicacion(), { correo: CORREO_SEED, clave: 'otra-clave-ficticia' }) },
   { ruta: PS, metodo: 'get', estado: 200, descripcion: 'sesión vigente', enviar: async () => request(crearAplicacion()).get(PS).set('Cookie', await cookieDeSesion()) },

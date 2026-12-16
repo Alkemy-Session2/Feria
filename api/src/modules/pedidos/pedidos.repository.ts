@@ -59,6 +59,18 @@ export interface AplicarResultadoPagoEntrada {
   readonly actualizadoEn: Date;
 }
 
+/** Resumen de un pedido propio del comprador, con la cooperativa a la que compró. */
+export type ResumenPedidoComprador = ResumenPedido & {
+  cooperativaId: string;
+  cooperativaNombre: string;
+};
+
+/** Pedido propio del comprador con el nombre de la cooperativa. */
+export interface PedidoDelComprador {
+  readonly pedido: Pedido;
+  readonly cooperativaNombre: string;
+}
+
 /** Acceso a los pedidos. Cada operación de escritura es atómica: se aplica completa o no se aplica. */
 export interface PedidosRepository {
   /**
@@ -72,6 +84,12 @@ export interface PedidosRepository {
   crear(solicitud: SolicitudCreacion, construir: ConstruirPedido): Promise<ResultadoCrearPedido>;
 
   listar(cooperativaId: string, filtro: FiltroPedidos): Promise<ResumenPedido[]>;
+
+  /** Resúmenes de los pedidos creados por `usuarioId`, con el mismo orden y filtros que `listar`. */
+  listarDelComprador(usuarioId: string, filtro: FiltroPedidos): Promise<ResumenPedidoComprador[]>;
+
+  /** Pedido `id` solo si lo creó `usuarioId`, o `null` (un pedido ajeno no se distingue de uno inexistente). */
+  buscarDelComprador(id: string, usuarioId: string): Promise<PedidoDelComprador | null>;
 
   /** Devuelve el pedido con sus líneas, en su orden, y los datos del comprador (detalle propio), o `null`. */
   buscarPorId(id: string, cooperativaId: string): Promise<Pedido | null>;

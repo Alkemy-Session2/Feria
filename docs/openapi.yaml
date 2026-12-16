@@ -71,7 +71,7 @@ tags:
   - name: autenticacion
     description: Inicio, consulta y cierre de la sesión de un usuario de cooperativa.
   - name: pedidos
-    description: Creación, consulta y cambio de estado de pedidos.
+    description: Creación, consulta y cambio de estado de pedidos, y pedidos propios del comprador.
   - name: productos
     description: Catálogo, cooperativas y gestión de productos.
   - name: admin
@@ -1213,10 +1213,158 @@ paths:
           $ref: '#/components/responses/HostNoPermitido'
         '429':
           $ref: '#/components/responses/DemasiadasSolicitudes'
-        '503':
-          $ref: '#/components/responses/ServicioOcupado'
         '500':
           $ref: '#/components/responses/ErrorInterno'
+  /api/mis-pedidos:
+    get:
+      tags: [pedidos]
+      operationId: listarMisPedidos
+      summary: Lista los pedidos creados por la cuenta de la sesión.
+      description: |
+        Cualquier rol con sesión vigente. Solo incluye los pedidos que creó esa cuenta (los anteriores a que la
+        compra exigiera sesión no tienen cuenta asociada y no aparecen). Orden por `creadoEn` descendente e ID
+        ascendente. Sin líneas ni comprador. Se rechazan filtros desconocidos o repetidos.
+      security:
+        - cookieSesion: []
+      parameters:
+        - name: estado
+          in: query
+          schema:
+            $ref: "#/components/schemas/EstadoPedido"
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          description: Resúmenes de los pedidos propios del comprador.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PedidosDelComprador"
+              example:
+                data:
+                  - id: c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
+                    cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+                    cooperativaNombre: Cooperativa Altiplano
+                    estado: confirmado
+                    medioPago: efectivo
+                    estadoPago: pendiente
+                    totalCentavos: 5592
+                    moneda: ARS
+                    cantidadLineas: 2
+                    creadoEn: 2026-12-09T19:30:00.000Z
+                    actualizadoEn: 2026-12-09T20:00:00.000Z
+                paginacion:
+                  limite: 20
+                  desplazamiento: 0
+                  siguienteDesplazamiento: null
+        "400":
+          $ref: "#/components/responses/ErrorDeValidacion"
+        "401":
+          $ref: "#/components/responses/AutenticacionRequerida"
+        "421":
+          $ref: "#/components/responses/HostNoPermitido"
+        "500":
+          $ref: "#/components/responses/ErrorInterno"
+    head:
+      tags: [pedidos]
+      operationId: encabezadosMisPedidos
+      summary: Igual que GET /api/mis-pedidos, sin cuerpo.
+      security:
+        - cookieSesion: []
+      parameters:
+        - name: estado
+          in: query
+          schema:
+            $ref: "#/components/schemas/EstadoPedido"
+        - $ref: "#/components/parameters/Limite"
+        - $ref: "#/components/parameters/Desplazamiento"
+      responses:
+        "200":
+          $ref: "#/components/responses/SinCuerpo"
+        "400":
+          $ref: "#/components/responses/SinCuerpo"
+        "401":
+          $ref: "#/components/responses/SinCuerpo"
+        "421":
+          $ref: "#/components/responses/SinCuerpo"
+        "500":
+          $ref: "#/components/responses/SinCuerpo"
+    options:
+      tags: [pedidos]
+      operationId: opcionesMisPedidos
+      summary: Métodos admitidos por /api/mis-pedidos.
+      responses:
+        '200':
+          $ref: '#/components/responses/OpcionesGetHead'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/mis-pedidos/{id}:
+    get:
+      security:
+        - cookieSesion: []
+      tags: [pedidos]
+      operationId: obtenerMiPedido
+      summary: Consulta un pedido creado por la cuenta de la sesión. Uno ajeno responde 404.
+      description: |
+        Incluye las líneas, el nombre de la cooperativa y los datos de contacto que el propio comprador
+        ingresó al comprar. Un pedido de otra cuenta responde igual que uno inexistente.
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      responses:
+        '200':
+          description: El pedido propio, con sus líneas en el orden en que se pidieron.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetallePedidoComprador'
+              examples:
+                confirmado:
+                  $ref: '#/components/examples/PedidoDelComprador'
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '404':
+          $ref: '#/components/responses/PedidoNoEncontrado'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    head:
+      security:
+        - cookieSesion: []
+      tags: [pedidos]
+      operationId: obtenerMiPedidoEncabezados
+      summary: Igual que GET /api/mis-pedidos/{id}, sin cuerpo.
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpo'
+        '400':
+          $ref: '#/components/responses/SinCuerpo'
+        '401':
+          $ref: '#/components/responses/SinCuerpo'
+        '404':
+          $ref: '#/components/responses/SinCuerpo'
+        '421':
+          $ref: '#/components/responses/SinCuerpo'
+        '500':
+          $ref: '#/components/responses/SinCuerpo'
+    options:
+      tags: [pedidos]
+      operationId: opcionesMiPedido
+      summary: Métodos admitidos por /api/mis-pedidos/{id}.
+      description: No valida el formato de `id`; solo una codificación porcentual inválida responde `400`.
+      parameters:
+        - $ref: '#/components/parameters/IdSinValidar'
+      responses:
+        '200':
+          $ref: '#/components/responses/OpcionesGetHead'
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
   /api/auth/sesion:
     post:
       tags: [autenticacion]
@@ -2543,6 +2691,106 @@ components:
               $ref: "#/components/schemas/Pedido/properties/actualizadoEn"
             comprador:
               $ref: "#/components/schemas/CrearPedido/properties/comprador"
+    ResumenPedidoComprador:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - cooperativaId
+        - cooperativaNombre
+        - estado
+        - medioPago
+        - estadoPago
+        - totalCentavos
+        - moneda
+        - cantidadLineas
+        - creadoEn
+        - actualizadoEn
+      properties:
+        id:
+          $ref: "#/components/schemas/UuidRespuesta"
+        cooperativaId:
+          $ref: "#/components/schemas/UuidRespuesta"
+        cooperativaNombre:
+          $ref: "#/components/schemas/Texto"
+        estado:
+          $ref: "#/components/schemas/EstadoPedido"
+        medioPago:
+          $ref: "#/components/schemas/MedioPago"
+        estadoPago:
+          $ref: "#/components/schemas/EstadoPago"
+        totalCentavos:
+          $ref: "#/components/schemas/EnteroSeguroNoNegativo"
+        moneda:
+          $ref: "#/components/schemas/Moneda"
+        cantidadLineas:
+          $ref: "#/components/schemas/EnteroSeguroPositivo"
+        creadoEn:
+          type: string
+          format: date-time
+        actualizadoEn:
+          type: string
+          format: date-time
+    PedidosDelComprador:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - paginacion
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResumenPedidoComprador"
+        paginacion:
+          $ref: "#/components/schemas/Paginacion"
+    DetallePedidoComprador:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - cooperativaId
+            - cooperativaNombre
+            - estado
+            - medioPago
+            - estadoPago
+            - lineas
+            - totalCentavos
+            - moneda
+            - creadoEn
+            - actualizadoEn
+            - comprador
+          properties:
+            id:
+              $ref: "#/components/schemas/Pedido/properties/id"
+            cooperativaId:
+              $ref: "#/components/schemas/Pedido/properties/cooperativaId"
+            cooperativaNombre:
+              $ref: "#/components/schemas/Texto"
+            estado:
+              $ref: "#/components/schemas/Pedido/properties/estado"
+            medioPago:
+              $ref: "#/components/schemas/Pedido/properties/medioPago"
+            estadoPago:
+              $ref: "#/components/schemas/Pedido/properties/estadoPago"
+            lineas:
+              $ref: "#/components/schemas/Pedido/properties/lineas"
+            totalCentavos:
+              $ref: "#/components/schemas/Pedido/properties/totalCentavos"
+            moneda:
+              $ref: "#/components/schemas/Pedido/properties/moneda"
+            creadoEn:
+              $ref: "#/components/schemas/Pedido/properties/creadoEn"
+            actualizadoEn:
+              $ref: "#/components/schemas/Pedido/properties/actualizadoEn"
+            comprador:
+              $ref: "#/components/schemas/CrearPedido/properties/comprador"
     CodigoError:
       type: string
       enum:
@@ -2960,7 +3208,7 @@ components:
                 code: PRODUCT_NAME_CONFLICT
                 message: La cooperativa ya tiene un producto con ese nombre.
     PedidoNoEncontrado:
-      description: '`ORDER_NOT_FOUND`: pedido inexistente o de otra cooperativa.'
+      description: '`ORDER_NOT_FOUND`: pedido inexistente, de otra cooperativa o, en `/api/mis-pedidos`, de otra cuenta.'
       content:
         application/json:
           schema:
@@ -3438,6 +3686,33 @@ components:
           moneda: ARS
           creadoEn: '2026-12-09T19:30:00.000Z'
           actualizadoEn: '2026-12-09T19:30:00.000Z'
+    PedidoDelComprador:
+      value:
+        data:
+          id: c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07
+          cooperativaId: 6f1c2b8e-4a3d-4e7b-9c1a-2d5e8f0a1b23
+          cooperativaNombre: Cooperativa Altiplano
+          estado: confirmado
+          medioPago: efectivo
+          estadoPago: pendiente
+          lineas:
+            - productoId: 0b7e9a4c-1d2f-4a6b-8c3e-5f7a9b1c2d34
+              nombreProducto: Quinua real 1 kg
+              precioUnitarioCentavos: 1999
+              descuentoPb: 1500
+              cantidad: 3
+            - productoId: 9d4a1e7b-3c5f-4b2a-a6d8-1e3f5a7b9c45
+              nombreProducto: Miel de altura 500 g
+              precioUnitarioCentavos: 550
+              descuentoPb: 1000
+              cantidad: 1
+          totalCentavos: 5592
+          moneda: ARS
+          creadoEn: 2026-12-09T19:30:00.000Z
+          actualizadoEn: 2026-12-09T20:00:00.000Z
+          comprador:
+            nombre: Cliente de prueba
+            contacto: cliente@example.test
     PedidoConComprador:
       value:
         data:

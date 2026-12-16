@@ -47,7 +47,7 @@ describe('Persistencia PostgreSQL de pagos con Mercado Pago', () => {
       () => ({
         id: pedidoId,
         cooperativaId: COOP,
-        compradorUsuarioId: COMPRADOR,
+        usuarioId: COMPRADOR,
         estado: 'pendiente',
         medioPago: 'mercadopago',
         estadoPago: 'pendiente',
@@ -118,7 +118,7 @@ describe('Persistencia PostgreSQL de pagos con Mercado Pago', () => {
       () => ({
         id: pedidoId,
         cooperativaId: COOP,
-        compradorUsuarioId: COMPRADOR,
+        usuarioId: COMPRADOR,
         estado: 'pendiente',
         medioPago: 'efectivo',
         estadoPago: 'pendiente',

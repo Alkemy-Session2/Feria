@@ -33,7 +33,7 @@ const MENSAJE = 'El origen de la petición no está permitido.';
 const pedido: Pedido = {
   id: PEDIDO_ID,
   cooperativaId: COOPERATIVA_ID,
-  compradorUsuarioId: null,
+  usuarioId: null,
   estado: 'pendiente',
   medioPago: 'efectivo',
   estadoPago: 'pendiente',

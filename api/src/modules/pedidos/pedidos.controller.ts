@@ -15,6 +15,9 @@ import type { PedidosService } from './pedidos.service.js';
 export const RUTA_PEDIDOS = '/api/pedidos';
 export const RUTA_WEBHOOK_PAGOS = '/api/pagos/webhook';
 
+/** Pedidos propios de la cuenta de la sesión (comprador). */
+export const RUTA_MIS_PEDIDOS = '/api/mis-pedidos';
+
 export interface PedidosController {
   crear(req: Request, res: Response): Promise<void>;
   listar(req: Request, res: Response): Promise<void>;
@@ -24,6 +27,8 @@ export interface PedidosController {
   crearPreferencia(req: Request, res: Response): Promise<void>;
   sincronizarPago(req: Request, res: Response): Promise<void>;
   recibirWebhook(req: Request, res: Response): Promise<void>;
+  listarMios(req: Request, res: Response): Promise<void>;
+  obtenerMio(req: Request, res: Response): Promise<void>;
 }
 
 /**
@@ -34,8 +39,7 @@ export function createPedidosController(service: PedidosService): PedidosControl
   return {
     async crear(req, res) {
       const dto = validarCrearPedido(req.body);
-      const sesion = obtenerSesion(res);
-      const pedido = await service.crearPedido(dto, sesion.usuarioId);
+      const pedido = await service.crearPedido(dto, obtenerSesion(res).usuarioId);
 
       res.status(201)
         .location(`${RUTA_PEDIDOS}/${pedido.id}`)
@@ -113,6 +117,29 @@ export function createPedidosController(service: PedidosService): PedidosControl
       }
 
       res.status(200).json({ data: { procesado: true } });
+    },
+
+    async listarMios(req, res) {
+      const { data, paginacion } = await service.listarDelComprador(obtenerSesion(res).usuarioId, validarFiltroPedidos(req.query));
+      res.json({
+        data: data.map(({ id, cooperativaId, cooperativaNombre, estado, medioPago, estadoPago, totalCentavos, cantidadLineas, creadoEn, actualizadoEn }) => ({
+          id, cooperativaId, cooperativaNombre, estado, medioPago, estadoPago, totalCentavos, moneda: 'ARS', cantidadLineas, creadoEn, actualizadoEn,
+        })),
+        paginacion,
+      });
+    },
+
+    async obtenerMio(req, res) {
+      const id = validarIdPedido(req.params);
+      const { pedido, cooperativaNombre } = await service.obtenerDelComprador(id, obtenerSesion(res).usuarioId);
+
+      res.json({
+        data: {
+          ...pedidoARespuesta(pedido),
+          cooperativaNombre,
+          comprador: { nombre: pedido.compradorNombre, contacto: pedido.compradorContacto },
+        },
+      });
     },
   };
 }

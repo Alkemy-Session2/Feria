@@ -89,6 +89,16 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await ver('¡Pedido recibido!');
   await ver('Carrito · 0');
   assert.ok(await page.evaluate(() => !JSON.stringify(localStorage).includes('example.test')));
+  // El pedido queda en la cuenta: el comprador lo consulta en Mis pedidos, también tras recargar.
+  await pulsar('Ver en Mis pedidos');
+  await ver('Detalle del pedido');
+  await ver('Altiplano');
+  await ver('Datos de contacto');
+  await page.reload();
+  await ver('Detalle del pedido');
+  await pulsar('← Mis pedidos');
+  await page.locator('a.caja').filter({ hasText: 'Altiplano' }).filter({ hasText: 'pendiente' }).waitFor();
+  await capturar('mis-pedidos');
   // Comprador edita su perfil y cambia su contraseña con verificación de clave actual.
   await pulsar('Mi perfil');
   await ver('Datos personales');

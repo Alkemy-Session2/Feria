@@ -27,7 +27,7 @@ const MINUTO = 60_000;
 const pedido: Pedido = {
   id: PEDIDO_ID,
   cooperativaId: COOPERATIVA_ID,
-  compradorUsuarioId: null,
+  usuarioId: null,
   estado: 'pendiente',
   medioPago: 'efectivo',
   estadoPago: 'pendiente',
