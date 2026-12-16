@@ -12,6 +12,7 @@ import { DetalleProducto } from './productos/DetalleProducto';
 import { LogoCooperativa } from './productos/ImagenProducto';
 import { LogoPanel } from './productos/LogoPanel';
 import { Productos } from './productos/Productos';
+import { MisPedidos, VerMiPedido } from './pedidos/MisPedidos';
 import { Pedidos, VerPedido } from './pedidos/Pedidos';
 import { Recibo } from './pedidos/Recibo';
 import type { Cooperativa, Pedido, Publico, Sesion } from './shared/model';
@@ -64,6 +65,7 @@ export function App() {
   const privadaPanel = ruta.startsWith('/panel');
   const privadaAdmin = ruta.startsWith('/admin');
   const privadaPerfil = ruta === '/perfil';
+  const privadaMisPedidos = ruta === '/mis-pedidos' || ruta.startsWith('/mis-pedidos/');
   const rutaAcceso = ruta === '/ingresar' || ruta === '/registro';
   useEffect(() => {
     function navegar() {
@@ -79,7 +81,7 @@ export function App() {
       location.replace(sesion?.usuario.rol === 'admin' ? '#/admin' : sesion ? '#/' : '#/ingresar');
     } else if (privadaAdmin && sesion?.usuario.rol !== 'admin') {
       location.replace(sesion?.usuario.rol === 'cooperativa' ? '#/panel' : sesion ? '#/' : '#/ingresar');
-    } else if (privadaPerfil && !sesion) {
+    } else if ((privadaPerfil || privadaMisPedidos) && !sesion) {
       location.replace('#/ingresar');
     } else if (rutaAcceso && sesion) {
       location.replace(
@@ -88,7 +90,7 @@ export function App() {
           : items.length > 0 ? '#/carrito' : '#/',
       );
     }
-  }, [privadaPanel, privadaAdmin, privadaPerfil, rutaAcceso, sesion, items.length]);
+  }, [privadaPanel, privadaAdmin, privadaPerfil, privadaMisPedidos, rutaAcceso, sesion, items.length]);
   function cambiarItems(nuevos: Item[]) {
     guardar(nuevos);
     try {
@@ -104,10 +106,14 @@ export function App() {
       cambiarItems([]);
       location.hash = '/confirmacion';
     }}/>;
-    if (privadaPanel || privadaAdmin || privadaPerfil || rutaAcceso) {
+    if (privadaPanel || privadaAdmin || privadaPerfil || privadaMisPedidos || rutaAcceso) {
       if (sesion === undefined) return error ? <button onClick={reintentar}>Reintentar conexión</button> : <p>Verificando sesión…</p>;
       if (!sesion) return ruta === '/registro' ? <Registro entrar={s => cambiar(s)}/> : <Login entrar={s => cambiar(s)}/>;
       if (privadaPerfil) return <Perfil key={sesion.usuario.id} sesion={sesion} onActualizada={actualizarSesion}/>;
+      if (privadaMisPedidos) {
+        return ruta === '/mis-pedidos' ? <MisPedidos key={sesion.usuario.id}/>
+          : <VerMiPedido key={sesion.usuario.id} id={ruta.slice('/mis-pedidos/'.length)}/>;
+      }
       if (sesion.usuario.rol === 'cooperativa') {
         return <Panel
           key={sesion.usuario.id}
@@ -124,7 +130,8 @@ export function App() {
     }
     if (ruta === '/confirmacion') return <section className="estrecha caja">
       {pedido ? <><h2>¡Pedido recibido!</h2><Recibo pedido={pedido}/></> :
-        <p>El comprobante solo está disponible durante la compra.</p>}
+        <p>El comprobante solo está disponible durante la compra. Podés consultarlo en Mis pedidos.</p>}
+      <a href={pedido ? '#/mis-pedidos/' + pedido.id : '#/mis-pedidos'}>Ver en Mis pedidos</a>
       <a href="#/">Volver a la feria</a>
     </section>;
     const sumarProducto = (p: Publico, cantidad = 1) => {
@@ -153,6 +160,7 @@ export function App() {
           </>
           : <span className="cuentaNav">
             <span>{sesion.usuario.nombre || sesion.usuario.correo}</span>
+            <a href="#/mis-pedidos">Mis pedidos</a>
             <a href="#/perfil">Mi perfil</a>
             <Salir salir={() => cambiar(null, '/')}/>
           </span>
@@ -163,13 +171,13 @@ export function App() {
     </nav></header>
     <main key={visible}>
       {sinGuardar && <p role="alert">No se pudo guardar el carrito en este navegador.</p>}
-      {error && (privadaPanel || privadaAdmin || privadaPerfil || rutaAcceso) && <p role="alert">{error}</p>}
+      {error && (privadaPanel || privadaAdmin || privadaPerfil || privadaMisPedidos || rutaAcceso) && <p role="alert">{error}</p>}
       {pagina()}
     </main>
     <footer>
       <div className="pie">
         <section><h3>Feria Andina</h3>Mercado de cooperativas locales</section>
-        <section><h3>Compras</h3><a href="#/">Explorar catálogo</a><a href="#/carrito">Mi carrito</a></section>
+        <section><h3>Compras</h3><a href="#/">Explorar catálogo</a><a href="#/carrito">Mi carrito</a>{sesion?.usuario.rol === 'comprador' && <a href="#/mis-pedidos">Mis pedidos</a>}</section>
         <section><h3>Cuentas</h3><a href={sesion?.usuario.rol === 'cooperativa' ? '#/panel' : sesion?.usuario.rol === 'admin' ? '#/admin' : '#/ingresar'}>
           {sesion?.usuario.rol === 'cooperativa' ? 'Ir al panel' : sesion?.usuario.rol === 'admin' ? 'Administración' : 'Iniciar sesión'}
         </a>{sesion ? <a href="#/perfil">Mi perfil</a> : <a href="#/registro">Crear cuenta</a>}</section>

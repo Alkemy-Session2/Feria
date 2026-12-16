@@ -22,6 +22,8 @@ const sinUso = (): never => {
 const pedidosRepository: PedidosRepository = {
   crear: sinUso,
   listar: sinUso,
+  listarDelComprador: sinUso,
+  buscarDelComprador: sinUso,
   buscarPorId: sinUso,
   actualizarEstado: sinUso,
   cancelar: sinUso,

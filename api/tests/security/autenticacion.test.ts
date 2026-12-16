@@ -195,7 +195,7 @@ function crearRepositorioEnMemoria(usuario: UsuarioParaInicioSesion) {
 const sinPersistencia = (): never => {
   throw new Error('La prueba no usa pedidos ni productos.');
 };
-const pedidosRepository: PedidosRepository = { crear: sinPersistencia, listar: sinPersistencia, buscarPorId: sinPersistencia, actualizarEstado: sinPersistencia, cancelar: sinPersistencia };
+const pedidosRepository: PedidosRepository = { crear: sinPersistencia, listar: sinPersistencia, listarDelComprador: sinPersistencia, buscarDelComprador: sinPersistencia, buscarPorId: sinPersistencia, actualizarEstado: sinPersistencia, cancelar: sinPersistencia };
 const productosRepository: ProductosRepository = {
   listarCooperativas: sinPersistencia,
   verificarCooperativaActiva: sinPersistencia,

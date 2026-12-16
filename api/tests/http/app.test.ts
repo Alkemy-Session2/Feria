@@ -18,6 +18,8 @@ const sinPersistencia = (): never => {
 const pedidosRepository: PedidosRepository = {
   crear: sinPersistencia,
   listar: sinPersistencia,
+  listarDelComprador: sinPersistencia,
+  buscarDelComprador: sinPersistencia,
   buscarPorId: sinPersistencia,
   actualizarEstado: sinPersistencia,
   cancelar: sinPersistencia,

@@ -27,6 +27,7 @@ const MINUTO = 60_000;
 const pedido: Pedido = {
   id: PEDIDO_ID,
   cooperativaId: COOPERATIVA_ID,
+  usuarioId: null,
   estado: 'pendiente',
   compradorNombre: 'Ana Ejemplo',
   compradorContacto: 'ana@example.com',
@@ -61,6 +62,8 @@ function crearEscenario(opciones: Partial<OpcionesLimitadorPeticiones> = {}) {
   const repositorio = {
     crear: mock.fn<PedidosRepository['crear']>(async (): Promise<ResultadoCrearPedido> => ({ tipo: 'creado', pedido })),
     listar: async () => [],
+    listarDelComprador: async () => [],
+    buscarDelComprador: async () => null,
     buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(async () => pedido),
     actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(
       async (): Promise<ResultadoCambioEstado> => ({ tipo: 'actualizado', pedido: { ...pedido, estado: 'confirmado' } }),

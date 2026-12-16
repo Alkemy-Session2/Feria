@@ -35,6 +35,7 @@ interface FilaProducto {
 interface FilaPedido {
   id: string;
   cooperativa_id: string;
+  usuario_id: string | null;
   estado: EstadoPedido;
   comprador_nombre: string;
   comprador_contacto: string;
@@ -54,7 +55,7 @@ interface FilaLinea {
 
 const COLUMNAS_PRODUCTO = `id, cooperativa_id, nombre, precio_centavos, descuento_pb, stock, activo,
   creado_en, actualizado_en`;
-const COLUMNAS_PEDIDO = `id, cooperativa_id, estado, comprador_nombre, comprador_contacto, total_centavos,
+const COLUMNAS_PEDIDO = `id, cooperativa_id, usuario_id, estado, comprador_nombre, comprador_contacto, total_centavos,
   creado_en, actualizado_en`;
 const COLUMNAS_LINEA = 'id, producto_id, nombre_producto, precio_unitario_centavos, descuento_pb, cantidad';
 
@@ -91,6 +92,7 @@ function aPedido(fila: FilaPedido, lineas: readonly FilaLinea[]): Pedido {
   return {
     id: fila.id,
     cooperativaId: fila.cooperativa_id,
+    usuarioId: fila.usuario_id,
     estado: fila.estado,
     compradorNombre: fila.comprador_nombre,
     compradorContacto: fila.comprador_contacto,
@@ -148,9 +150,9 @@ async function leerLineas(ejecutor: pg.Pool | pg.PoolClient, pedidoId: string): 
 
 async function insertarPedido(cliente: pg.PoolClient, pedido: Pedido): Promise<void> {
   await cliente.query(
-    `INSERT INTO pedidos (${COLUMNAS_PEDIDO}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `INSERT INTO pedidos (${COLUMNAS_PEDIDO}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
-      pedido.id, pedido.cooperativaId, pedido.estado, pedido.compradorNombre,
+      pedido.id, pedido.cooperativaId, pedido.usuarioId, pedido.estado, pedido.compradorNombre,
       pedido.compradorContacto, pedido.totalCentavos, pedido.creadoEn, pedido.actualizadoEn,
     ],
   );
@@ -262,6 +264,48 @@ export function createPedidosPostgresRepository(pool: pg.Pool): PedidosRepositor
         creadoEn: fila.creado_en,
         actualizadoEn: fila.actualizado_en,
       }));
+    },
+
+    async listarDelComprador(usuarioId, { limite, desplazamiento, estado }) {
+      const { rows } = await pool.query<Pick<FilaPedido, 'id' | 'cooperativa_id' | 'estado' | 'total_centavos' | 'creado_en' | 'actualizado_en'> & {
+        cooperativa_nombre: string;
+        cantidad_lineas: number;
+      }>(
+        `SELECT p.id, p.cooperativa_id, c.nombre AS cooperativa_nombre, p.estado, p.total_centavos,
+                p.creado_en, p.actualizado_en,
+                (SELECT count(*)::integer FROM lineas_pedido l WHERE l.pedido_id = p.id) AS cantidad_lineas
+         FROM pedidos p
+         JOIN cooperativas c ON c.id = p.cooperativa_id
+         WHERE p.usuario_id = $1 AND ($2::text IS NULL OR p.estado = $2)
+         ORDER BY p.creado_en DESC, p.id LIMIT $3 OFFSET $4`,
+        [usuarioId, estado ?? null, limite, desplazamiento],
+      );
+      return rows.map((fila) => ({
+        id: fila.id,
+        cooperativaId: fila.cooperativa_id,
+        cooperativaNombre: fila.cooperativa_nombre,
+        estado: fila.estado,
+        totalCentavos: aEnteroSeguro(fila.total_centavos),
+        cantidadLineas: fila.cantidad_lineas,
+        creadoEn: fila.creado_en,
+        actualizadoEn: fila.actualizado_en,
+      }));
+    },
+
+    async buscarDelComprador(id, usuarioId) {
+      const { rows } = await pool.query<FilaPedido & { cooperativa_nombre: string }>(
+        `SELECT p.id, p.cooperativa_id, p.usuario_id, p.estado, p.comprador_nombre, p.comprador_contacto,
+                p.total_centavos, p.creado_en, p.actualizado_en, c.nombre AS cooperativa_nombre
+         FROM pedidos p
+         JOIN cooperativas c ON c.id = p.cooperativa_id
+         WHERE p.id = $1 AND p.usuario_id = $2`,
+        [id, usuarioId],
+      );
+      const fila = rows[0];
+
+      return fila === undefined
+        ? null
+        : { pedido: aPedido(fila, await leerLineas(pool, id)), cooperativaNombre: fila.cooperativa_nombre };
     },
 
     async buscarPorId(id, cooperativaId) {

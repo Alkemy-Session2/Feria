@@ -14,6 +14,8 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ### Added
 
+- Pedidos del comprador: cada pedido creado con `POST /api/pedidos` queda asociado a la cuenta de la sesión, que puede consultarlo con `GET /api/mis-pedidos` (filtro por `estado` y paginación) y `GET /api/mis-pedidos/{id}` (detalle con líneas, cooperativa y datos de contacto; un pedido de otra cuenta responde `404 ORDER_NOT_FOUND`). En la web, `#/mis-pedidos` y `#/mis-pedidos/:id`, con acceso desde el menú del comprador y desde la confirmación de compra.
+- Migración `1796860800008_pedidos_usuario`: agrega `usuario_id` (nulo en los pedidos anteriores, `ON DELETE SET NULL`) en `pedidos` y un índice para el listado del comprador.
 - Perfil propio editable (`#/perfil` en web, `PATCH /api/auth/perfil` y `PATCH /api/auth/clave` en API): permite actualizar `nombre`, `apellido` y `telefono` manteniendo el correo en solo lectura, y cambiar la contraseña exigiendo la actual con revocación de sesiones secundarias.
 - Documentación interactiva de la API con Scalar (`GET /api/docs`) y especificación en vivo (`GET /api/openapi.yaml`), habilitando también `http://localhost:3000` y `http://127.0.0.1:3000` en `ORIGENES_PERMITIDOS_PREDETERMINADOS`.
 - Página pública de detalle de producto (`#/producto/:id`) con productos relacionados de la misma cooperativa, filtro por rubro en el catálogo, subida de logo por cooperativa e imágenes y atributos (`descripcion`, `rubro`, `unidad`) en el editor de productos (`react-hook-form` + `zod`).

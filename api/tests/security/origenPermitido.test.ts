@@ -33,6 +33,7 @@ const MENSAJE = 'El origen de la petición no está permitido.';
 const pedido: Pedido = {
   id: PEDIDO_ID,
   cooperativaId: COOPERATIVA_ID,
+  usuarioId: null,
   estado: 'pendiente',
   compradorNombre: 'Ana Ejemplo',
   compradorContacto: 'ana@example.com',
@@ -61,6 +62,8 @@ function crearEscenario(origenesPermitidos: readonly string[] = ORIGENES_PERMITI
   const repositorio = {
     crear: mock.fn<PedidosRepository['crear']>(async (): Promise<ResultadoCrearPedido> => ({ tipo: 'creado', pedido })),
     listar: async () => [],
+    listarDelComprador: async () => [],
+    buscarDelComprador: async () => null,
     buscarPorId: mock.fn<PedidosRepository['buscarPorId']>(async () => pedido),
     actualizarEstado: mock.fn<PedidosRepository['actualizarEstado']>(
       async (): Promise<ResultadoCambioEstado> => ({ tipo: 'actualizado', pedido: { ...pedido, estado: 'confirmado' } }),
