@@ -843,7 +843,6 @@ describe('Registro público y roles en PostgreSQL', () => {
 
   test('PATCH /api/auth/clave verifica clave actual, cambia el hash y revoca otras sesiones', async () => {
     const app = crearAplicacion();
-    await crearUsuario(U1, C1, CORREO);
 
     const s1 = await iniciarSesion(app, CORREO, CLAVE).expect(201);
     const s2 = await iniciarSesion(app, CORREO, CLAVE).expect(201);
