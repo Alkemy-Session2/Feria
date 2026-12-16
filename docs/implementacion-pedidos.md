@@ -107,3 +107,10 @@ El control de acceso y la gestión del catálogo se actualizaron en el MVP segú
 * La lista de hosts permitidos es fija. Publicar la API detrás de un proxy o con otro nombre requiere revisar esa lista junto con la autenticación, la autorización y TLS.
 * Reponer stock puede superar el máximo del `CHECK` solo si el stock creció en el medio, lo que hoy no es posible sin endpoints de catálogo. En ese caso la cancelación se revierte y responde `500`.
 * `db:migrate` ejecuta `node-pg-migrate` desde `../node_modules`, así que depende de que npm workspaces instale las dependencias en la raíz, como ocurre por defecto.
+
+## Ampliación de pagos con Mercado Pago (Checkout Pro)
+
+* `POST /api/pedidos` acepta `medioPago` (`efectivo` por defecto o `mercadopago`) y registra `comprador_usuario_id` del usuario autenticado, junto con `estadoPago` (`pendiente`, `aprobado`, `rechazado`).
+* Los cuatro estados aprobados del pedido (`pendiente`, `confirmado`, `entregado`, `cancelado`) se mantienen sin cambios.
+* Cuando `medioPago === 'mercadopago'`, el comprador puede iniciar el pago en `POST /api/pedidos/:id/pago/preferencia` y sincronizarlo al volver desde Mercado Pago en `POST /api/pedidos/:id/pago/sincronizar` (además de `POST /api/pagos/webhook` con firma HMAC-SHA256 `x-signature`). Al verificarse el cobro `approved` contra Mercado Pago con monto exacto en `ARS` y `external_reference`, el pedido pasa automáticamente de `pendiente` a `confirmado`.
+* Los pedidos en `efectivo` conservan la transición manual desde el panel de la cooperativa; al marcarse como `entregado`, `estadoPago` pasa a `aprobado`.

@@ -8,12 +8,14 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ### Changed
 
+- `POST /api/pedidos`, `GET /api/pedidos`, `GET /api/pedidos/{id}` y `PATCH /api/pedidos/{id}/estado` incluyen `medioPago` (`efectivo` | `mercadopago`) y `estadoPago` (`pendiente` | `aprobado` | `rechazado`). Los pedidos en efectivo mantienen confirmación manual por la cooperativa (y marcan `estadoPago = aprobado` al entregarse); los pedidos con pago aprobado en Mercado Pago pasan automáticamente de `pendiente` a `confirmado` y no pueden cancelarse desde el panel (`409 INVALID_STATE_TRANSITION`).
 - `GET /api/cooperativas`, `GET` / `POST /api/auth/sesion` y las respuestas públicas de productos incluyen `logoUrl` en las cooperativas y los nuevos atributos `descripcion`, `rubro`, `unidad` e `imagenUrl` (URL `https://res.cloudinary.com/...`) en los productos.
 - **Cambio incompatible.** `POST /api/pedidos` exige sesión vigente (`401 AUTHENTICATION_REQUIRED`).
 - `POST /api/auth/sesion` y `GET /api/auth/sesion` devuelven `usuario.rol` (`comprador`, `cooperativa` o `admin`), `nombre`, `apellido`, `telefono` y `cooperativa` (`null` para `comprador` y `admin`). Las rutas privadas de cooperativas responden `403 FORBIDDEN` ante otros roles.
 
 ### Added
 
+- Integración con Mercado Pago Checkout Pro mediante cuenta única en la API (`MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_URL_RETORNO_BASE`, `MP_MODO_SANDBOX` y `LIMITE_PAGOS_*`), migración `1796860800008_pagos_mercadopago`, endpoints `GET /api/pedidos/{id}/comprobante`, `POST /api/pedidos/{id}/pago/preferencia`, `POST /api/pedidos/{id}/pago/sincronizar` y `POST /api/pagos/webhook` (HMAC-SHA256), más selector de medio de pago y retorno en `#/carrito` y `#/confirmacion/:id`.
 - Perfil propio editable (`#/perfil` en web, `PATCH /api/auth/perfil` y `PATCH /api/auth/clave` en API): permite actualizar `nombre`, `apellido` y `telefono` manteniendo el correo en solo lectura, y cambiar la contraseña exigiendo la actual con revocación de sesiones secundarias.
 - Documentación interactiva de la API con Scalar (`GET /api/docs`) y especificación en vivo (`GET /api/openapi.yaml`), habilitando también `http://localhost:3000` y `http://127.0.0.1:3000` en `ORIGENES_PERMITIDOS_PREDETERMINADOS`.
 - Página pública de detalle de producto (`#/producto/:id`) con productos relacionados de la misma cooperativa, filtro por rubro en el catálogo, subida de logo por cooperativa e imágenes y atributos (`descripcion`, `rubro`, `unidad`) en el editor de productos (`react-hook-form` + `zod`).

@@ -168,13 +168,19 @@ function crearAplicacion() {
         preferenciaId: 'pref-openapi-1',
         urlPago: `https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-openapi-1&pedido=${pedidoId}`,
       }),
-      consultarPago: async (mpPaymentId) => ({
-        mpPaymentId,
-        estado: 'approved',
-        externalReference: null,
-        moneda: 'ARS',
-        montoCentavos: null,
-      }),
+      consultarPago: async (mpPaymentId) => {
+        const { rows } = await base.pool.query<{ id: string; total_centavos: string }>(
+          'SELECT id, total_centavos FROM pedidos ORDER BY creado_en DESC LIMIT 1',
+        );
+        const ultimo = rows[0];
+        return {
+          mpPaymentId,
+          estado: 'approved',
+          externalReference: ultimo?.id ?? null,
+          moneda: 'ARS',
+          montoCentavos: ultimo === undefined ? null : Number(ultimo.total_centavos),
+        };
+      },
       verificarFirmaWebhook: () => {},
     },
     sesionCookieSegura: true,
@@ -232,6 +238,10 @@ const POAS = '/api/openapi.yaml';
 const PP = '/api/pedidos';
 const PI = '/api/pedidos/{id}';
 const PE = '/api/pedidos/{id}/estado';
+const PCOMP = '/api/pedidos/{id}/comprobante';
+const PPREF = '/api/pedidos/{id}/pago/preferencia';
+const PSYNC = '/api/pedidos/{id}/pago/sincronizar';
+const PWH = '/api/pagos/webhook';
 const PS = '/api/auth/sesion';
 const PPERFIL = '/api/auth/perfil';
 const PCLAVE = '/api/auth/clave';
@@ -289,6 +299,43 @@ const casos: readonly Caso[] = [
   { ruta: PR, metodo: 'get', estado: 403, descripcion: 'acceso con rol comprador', enviar: () => request(crearAplicacion()).get(PR).set('Cookie', cookieComprador) },
   { ruta: PI, metodo: 'get', estado: 200, descripcion: 'pedido creado', enviar: async () => request(crearAplicacion()).get(`${PP}/${await idDePedidoNuevo()}`).set('Cookie', cookiePropia) },
   { ruta: PE, metodo: 'patch', estado: 200, descripcion: 'confirmar', enviar: async () => cambiarEstado(await idDePedidoNuevo(), { estado: 'confirmado' }) },
+  { ruta: PCOMP, metodo: 'get', estado: 200, descripcion: 'comprobante propio del comprador', enviar: async () => request(crearAplicacion()).get(`${PP}/${await idDePedidoNuevo()}/comprobante`).set('Cookie', cookieComprador) },
+  {
+    ruta: PPREF,
+    metodo: 'post',
+    estado: 201,
+    descripcion: 'crea preferencia de pago en Mercado Pago',
+    enviar: async () => {
+      const creado = await crearPedido(crearAplicacion(), { ...cuerpoDeCreacion, medioPago: 'mercadopago' });
+      assert.equal(creado.status, 201);
+      return request(crearAplicacion()).post(`${PP}/${creado.body.data.id}/pago/preferencia`).set('Cookie', cookieComprador);
+    },
+  },
+  {
+    ruta: PSYNC,
+    metodo: 'post',
+    estado: 200,
+    descripcion: 'sincroniza pago aprobado desde retorno',
+    enviar: async () => {
+      const creado = await crearPedido(crearAplicacion(), { ...cuerpoDeCreacion, medioPago: 'mercadopago' });
+      assert.equal(creado.status, 201);
+      return request(crearAplicacion())
+        .post(`${PP}/${creado.body.data.id}/pago/sincronizar`)
+        .set('Cookie', cookieComprador)
+        .send({ paymentId: '987654321' });
+    },
+  },
+  {
+    ruta: PWH,
+    metodo: 'post',
+    estado: 200,
+    descripcion: 'procesa notificación webhook firmada',
+    enviar: async () => {
+      const creado = await crearPedido(crearAplicacion(), { ...cuerpoDeCreacion, medioPago: 'mercadopago' });
+      assert.equal(creado.status, 201);
+      return request(crearAplicacion()).post(PWH).send({ type: 'payment', data: { id: '987654322' } });
+    },
+  },
   { ruta: PS, metodo: 'post', estado: 201, descripcion: 'ejemplo del documento', enviar: () => iniciarSesion() },
   { ruta: PS, metodo: 'post', estado: 401, descripcion: 'contraseña incorrecta', enviar: () => iniciarSesion(crearAplicacion(), { correo: CORREO_SEED, clave: 'otra-clave-ficticia' }) },
   { ruta: PS, metodo: 'get', estado: 200, descripcion: 'sesión vigente', enviar: async () => request(crearAplicacion()).get(PS).set('Cookie', await cookieDeSesion()) },
