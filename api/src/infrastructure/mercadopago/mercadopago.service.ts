@@ -96,6 +96,7 @@ export function crearServicioMercadoPago(
         throw new AppError('PAYMENT_GATEWAY_UNAVAILABLE');
       }
 
+      const esHttps = config.urlRetornoBase.startsWith('https://');
       const urlRetorno = `${config.urlRetornoBase}/#/confirmacion/${encodeURIComponent(pedidoId)}`;
       const cuerpo = {
         items: [
@@ -108,12 +109,14 @@ export function crearServicioMercadoPago(
           },
         ],
         external_reference: pedidoId,
-        back_urls: {
-          success: urlRetorno,
-          pending: urlRetorno,
-          failure: urlRetorno,
-        },
-        auto_return: 'approved',
+        ...(esHttps ? {
+          back_urls: {
+            success: urlRetorno,
+            pending: urlRetorno,
+            failure: urlRetorno,
+          },
+          auto_return: 'approved',
+        } : {}),
       };
 
       let respuesta: Response;
@@ -133,6 +136,7 @@ export function crearServicioMercadoPago(
       }
 
       if (!respuesta.ok) {
+        console.error('Error de Mercado Pago al crear preferencia:', respuesta.status);
         await respuesta.body?.cancel().catch(() => {});
         throw new AppError('PAYMENT_GATEWAY_UNAVAILABLE');
       }
@@ -187,6 +191,7 @@ export function crearServicioMercadoPago(
       }
 
       if (!respuesta.ok) {
+        console.error('Error de Mercado Pago al crear preferencia:', respuesta.status);
         await respuesta.body?.cancel().catch(() => {});
         throw new AppError('PAYMENT_GATEWAY_UNAVAILABLE');
       }

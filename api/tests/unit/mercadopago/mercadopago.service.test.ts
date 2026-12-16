@@ -50,6 +50,8 @@ describe('crearServicioMercadoPago', () => {
 
     assert.equal(resultado.preferenciaId, 'pref-123');
     assert.equal(resultado.urlPago, 'https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-123');
+    assert.equal(cuerpoEnviado?.back_urls, undefined);
+    assert.equal(cuerpoEnviado?.auto_return, undefined);
     assert.deepEqual(cuerpoEnviado?.items, [{
       id: 'c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07',
       title: 'Feria Andina · Pedido c2a8f4d1',
@@ -57,6 +59,38 @@ describe('crearServicioMercadoPago', () => {
       currency_id: 'ARS',
       unit_price: 33.98,
     }]);
+  });
+
+  test('crearPreferencia incluye back_urls y auto_return cuando MP_URL_RETORNO_BASE es https', async () => {
+    let cuerpoEnviado: Record<string, unknown> | undefined;
+    const fetchMock: typeof fetch = async (_url, init) => {
+      cuerpoEnviado = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify({
+        id: 'pref-https',
+        init_point: 'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=pref-https',
+      }), { status: 201 });
+    };
+
+    const servicio = crearServicioMercadoPago({
+      accessToken: 'mp-token',
+      webhookSecret: null,
+      urlRetornoBase: 'https://feria.example',
+      modoSandbox: false,
+    }, { fetchFn: fetchMock, now: () => AHORA });
+
+    const resultado = await servicio.crearPreferencia({
+      pedidoId: 'c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07',
+      titulo: 'Pedido',
+      montoCentavos: 1000,
+    });
+
+    assert.equal(resultado.preferenciaId, 'pref-https');
+    assert.equal(cuerpoEnviado?.auto_return, 'approved');
+    assert.deepEqual(cuerpoEnviado?.back_urls, {
+      success: 'https://feria.example/#/confirmacion/c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07',
+      pending: 'https://feria.example/#/confirmacion/c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07',
+      failure: 'https://feria.example/#/confirmacion/c2a8f4d1-7e3b-4c9a-b5d2-8f1e3a6c9b07',
+    });
   });
 
   test('consultarPago convierte transaction_amount a centavos y traduce 404 a PAYMENT_MISMATCH', async () => {
