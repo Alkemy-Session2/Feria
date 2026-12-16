@@ -272,7 +272,7 @@ async function recorrido(page: Page, base: BaseDePruebas) {
   await ancho();
 
   // Compra con Mercado Pago (redirección simulada -> sincronización automática -> pedido confirmado).
-  await pulsar('Carrito');
+  await page.locator('a[href="#/carrito"]').first().click();
   await page.getByLabel(/Mercado Pago/i).check();
   await page.getByRole('button', { name: 'Ir a pagar con Mercado Pago' }).click();
   await ver('¡Pago aprobado y pedido confirmado!');

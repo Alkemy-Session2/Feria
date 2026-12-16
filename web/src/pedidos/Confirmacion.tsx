@@ -80,6 +80,9 @@ export function Confirmacion({
     </> : !cargando && !errorCarga && (
       <p>El comprobante solo está disponible durante la compra.</p>
     )}
-    <a href="#/">Volver a la feria</a>
+    <div className="fila">
+      <a href={pedido ? '#/mis-pedidos/' + pedido.id : '#/mis-pedidos'}>Ver en Mis pedidos</a>
+      <a href="#/">Volver a la feria</a>
+    </div>
   </section>;
 }
