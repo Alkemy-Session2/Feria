@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { total } from '../carrito/carrito';
-import { adminDashboardUrl, api, Fallo, mensaje, sesionUrl } from '../shared/api';
+import { adminDashboardUrl, api, Fallo, mensaje } from '../shared/api';
 import {
   acciones,
   type Cooperativa,
@@ -14,6 +14,8 @@ import {
   type Sesion,
 } from '../shared/model';
 import { pesos } from '../shared/valores';
+import { Salir } from '../auth/Sesion';
+import { Icono } from '../shared/Icono';
 import s from './Dashboard.module.css';
 import {
   calcularMetricasDashboard,
@@ -29,12 +31,6 @@ import {
 
 type VistaDashboard = 'resumen' | 'inventario' | 'pedidos' | 'explorar';
 
-const ETIQUETAS_VISTA: Record<VistaDashboard, string> = {
-  resumen: 'Resumen General',
-  inventario: 'Inventario y Reabastecimiento',
-  pedidos: 'Pedidos y Envíos',
-  explorar: 'Buscar en Sucursales',
-};
 
 const ETIQUETAS_ACCION: Record<'confirmado' | 'entregado' | 'cancelado', string> = {
   confirmado: 'Confirmar pedido',
@@ -42,14 +38,6 @@ const ETIQUETAS_ACCION: Record<'confirmado' | 'entregado' | 'cancelado', string>
   cancelado: 'Cancelar pedido',
 };
 
-function inicialesUsuario(sesion: Sesion): string {
-  const base = sesion.usuario.nombre || sesion.cooperativa?.nombre || sesion.usuario.correo;
-  const partes = base.trim().split(/\s+/);
-  if (partes.length >= 2) {
-    return ((partes[0][0] ?? '') + (partes[1][0] ?? '')).toUpperCase();
-  }
-  return base.slice(0, 2).toUpperCase();
-}
 
 function badgeEstadoPedido(estado: Estado): string {
   if (estado === 'entregado') return `${s.badge} ${s.badgeGreen}`;
@@ -125,8 +113,6 @@ export function Dashboard({ sesion, salir }: { sesion: Sesion; salir: () => void
   const esAdmin = sesion.usuario.rol === 'admin';
   const coopSesion = sesion.cooperativa;
 
-  const [tema, setTema] = useState<'oscuro' | 'claro'>('oscuro');
-  const [menuAbierto, setMenuAbierto] = useState(false);
   const [vista, setVista] = useState<VistaDashboard>('resumen');
 
   const [sucursalesAdmin, setSucursalesAdmin] = useState<readonly CooperativaAdmin[]>([]);
@@ -149,7 +135,6 @@ export function Dashboard({ sesion, salir }: { sesion: Sesion; salir: () => void
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [ocupadoId, setOcupadoId] = useState<string | null>(null);
-  const [cerrandoSesion, setCerrandoSesion] = useState(false);
 
   const recargarDatos = useCallback(() => {
     setRecarga((n) => n + 1);
@@ -338,23 +323,9 @@ export function Dashboard({ sesion, salir }: { sesion: Sesion; salir: () => void
     }
   }
 
-  async function cerrarSesion() {
-    setCerrandoSesion(true);
-    try {
-      await api(sesionUrl, 'DELETE');
-    } catch (err) {
-      if (!(err instanceof Fallo && err.code === 'AUTHENTICATION_REQUIRED')) {
-        setError(mensaje(err));
-        setCerrandoSesion(false);
-        return;
-      }
-    }
-    salir();
-  }
 
   function irVista(nueva: VistaDashboard) {
     setVista(nueva);
-    setMenuAbierto(false);
   }
 
   const nombreEntidadVisible = esAdmin
@@ -373,224 +344,30 @@ export function Dashboard({ sesion, salir }: { sesion: Sesion; salir: () => void
   const segFaltante = (metricas.productosFaltantes / totalProdsDonut) * circunferenciaDonut;
 
   return (
-    <div className={s.shell} data-tema={tema}>
-      <aside className={`${s.sidebar} ${menuAbierto ? s.sidebarOpen : ''}`} aria-label="Menú del Dashboard">
-        <div className={s.brandRow}>
-          <div className={s.brandLogo}>
-            <div className={s.brandMark}>FA</div>
-            <span>Feria Andina</span>
-          </div>
-          <span className={`${s.badge} ${esAdmin ? s.badgeBlue : s.badgeGreen}`}>
-            {esAdmin ? 'Modo Admin' : 'Modo Sucursal'}
-          </span>
-        </div>
+    <div className={s.shell}>
+      <nav className="panel caja" aria-label="Dashboard">
+        <a href="#/dashboard">
+          <Icono tipo="caja"/>
+          {esAdmin ? 'Feria Andina · Dashboard' : `${coopSesion?.nombre ?? 'Cooperativa'} · Dashboard`}
+        </a>
+        <a href={esAdmin ? '#/admin' : '#/panel'}>{esAdmin ? 'Administración' : 'Mi panel'}</a>
+        <Salir salir={salir}/>
+      </nav>
 
-        <div className={s.branchSwitcher}>
-          <label className={s.switcherLabel} htmlFor="dashboard-sucursal-select">
-            {esAdmin ? 'Filtrar Sucursal' : 'Sucursal Asignada'}
-          </label>
-          {esAdmin ? (
-            <select
-              id="dashboard-sucursal-select"
-              aria-label="Sucursal activa"
-              className={s.selectControl}
-              value={sucursalFiltroAdmin}
-              onChange={(e) => setSucursalFiltroAdmin(e.target.value)}
-            >
-              <option value="">Todas las sucursales ({sucursalesAdmin.length})</option>
-              {sucursalesAdmin.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombre}{c.activa ? '' : ' (inactiva)'}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div className={s.entityName}>
-              <span className={s.statusDot}/>
-              <strong>{coopSesion?.nombre}</strong>
-            </div>
-          )}
-          <div className={s.entityName}>
-            <span className={s.statusDot}/>
-            <span>
-              {esAdmin
-                ? 'Supervisión global y por local'
-                : 'Solo tus pedidos y tu stock privado'}
-            </span>
-          </div>
-        </div>
-
-        <div className={s.navGroup}>
-          <div className={s.navGroupTitle}>Gestión Feria Andina</div>
-          <button
-            type="button"
-            className={`${s.navBtn} ${vista === 'resumen' ? s.navBtnActive : ''}`}
-            onClick={() => irVista('resumen')}
-          >
-            <span>Resumen General</span>
-          </button>
-          <button
-            type="button"
-            className={`${s.navBtn} ${vista === 'inventario' ? s.navBtnActive : ''}`}
-            onClick={() => irVista('inventario')}
-          >
-            <span>Stock y Reabastecimiento</span>
-            <span className={`${s.navBadge} ${metricas.productosFaltantes > 0 ? s.navBadgeAlert : ''}`}>
-              {metricas.productosFaltantes > 0 ? `${metricas.productosFaltantes} sin stock` : metricas.productosTotales}
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`${s.navBtn} ${vista === 'pedidos' ? s.navBtnActive : ''}`}
-            onClick={() => irVista('pedidos')}
-          >
-            <span>Pedidos y Envíos</span>
-            <span className={s.navBadge}>{metricas.pedidosActivos}</span>
-          </button>
-          <button
-            type="button"
-            className={`${s.navBtn} ${vista === 'explorar' ? s.navBtnActive : ''}`}
-            onClick={() => irVista('explorar')}
-          >
-            <span>Buscar en Sucursales</span>
-            <span className={s.navBadge}>{sucursalesPublicas.length}</span>
-          </button>
-        </div>
-
-        <div className={s.navGroup}>
-          <div className={s.navGroupTitle}>Sucursales Activas</div>
-          <div className={s.branchMiniList}>
-            {sucursalesPublicas.map((c, idx) => (
-              <div className={s.branchMiniItem} key={c.id}>
-                <span className={s.branchMiniName}>
-                  <span
-                    className={s.branchColor}
-                    style={{ background: idx % 2 === 0 ? 'var(--accent-green)' : 'var(--accent-blue)' }}
-                  />
-                  <span>{c.nombre}</span>
-                </span>
-                {esAdmin ? (
-                  <button
-                    type="button"
-                    className={`${s.btn} ${s.btnSecondary} ${s.btnSmall}`}
-                    onClick={() => setSucursalFiltroAdmin(sucursalFiltroAdmin === c.id ? '' : c.id)}
-                  >
-                    {sucursalFiltroAdmin === c.id ? 'Todas' : 'Ver'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={`${s.btn} ${s.btnSecondary} ${s.btnSmall}`}
-                    onClick={() => {
-                      setSucursalExplorar(c.id);
-                      irVista('explorar');
-                    }}
-                  >
-                    Catálogo
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className={s.sidebarFooter}>
-          <div className={s.footerLinks}>
-            <a href="#/" className={`${s.btn} ${s.btnSecondary} ${s.btnSmall}`} style={{ flex: 1 }}>
-              Tienda pública
-            </a>
-            <a
-              href={esAdmin ? '#/admin' : '#/panel'}
-              className={`${s.btn} ${s.btnSecondary} ${s.btnSmall}`}
-              style={{ flex: 1 }}
-            >
-              {esAdmin ? 'Alta sucursales' : 'Panel clásico'}
-            </a>
-          </div>
-          <div className={s.userCard}>
-            <div className={s.userCardLeft}>
-              <div className={s.userAvatar}>{inicialesUsuario(sesion)}</div>
-              <div>
-                <div className={s.userName}>{sesion.usuario.nombre || sesion.usuario.correo}</div>
-                <div className={s.userRole}>
-                  {esAdmin ? 'Administrador Global' : coopSesion?.nombre}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              className={`${s.btn} ${s.btnSecondary} ${s.btnSmall}`}
-              disabled={cerrandoSesion}
-              onClick={() => void cerrarSesion()}
-            >
-              Salir
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      <div className={s.mainArea}>
-        <div role="banner" className={s.topbar}>
-          <div className={s.topbarLeft}>
-            <button
-              type="button"
-              className={s.mobileMenuBtn}
-              aria-label="Abrir menú lateral"
-              onClick={() => setMenuAbierto((v) => !v)}
-            >
-              ☰
-            </button>
-            <div className={s.breadcrumb}>
-              <span>Dashboard</span>
-              <span>›</span>
-              <strong>{ETIQUETAS_VISTA[vista]}</strong>
-            </div>
-          </div>
-
-          <div className={s.searchBox}>
-            <input
-              type="search"
-              aria-label="Buscar producto, cliente o sucursal"
-              className={s.searchInput}
-              placeholder="Buscar producto, cliente o sucursal…"
-              value={busquedaGlobal}
-              onChange={(e) => setBusquedaGlobal(e.target.value)}
-            />
-          </div>
-
-          <div className={s.topbarActions}>
-            <button
-              type="button"
-              className={`${s.btn} ${s.btnSecondary}`}
-              onClick={() => setTema((t) => (t === 'oscuro' ? 'claro' : 'oscuro'))}
-            >
-              {tema === 'oscuro' ? '☀ Tema claro' : '🌙 Tema oscuro'}
-            </button>
-            <button
-              type="button"
-              className={`${s.btn} ${s.btnPrimary}`}
-              onClick={() => {
-                setFiltroStock('faltantes');
-                irVista('inventario');
-              }}
-            >
-              + Reabastecer Stock
-            </button>
-          </div>
-        </div>
-
-        <div className={s.contentWrap}>
+      <div className={s.contentWrap}>
           <div className={s.pageHeader}>
             <div>
-              <h1 className={s.pageTitle}>Tablero Operativo · {nombreEntidadVisible}</h1>
+              <h2 className={s.pageTitle}>Tablero operativo · {nombreEntidadVisible}</h2>
               <p className={s.pageSubtitle}>
-                Control en tiempo real de ventas totales, productos en stock y faltantes, reabastecimiento y pedidos con envío
+                Ventas, productos en stock y faltantes, reabastecimiento y pedidos con envío
               </p>
             </div>
             {esAdmin && (
               <div className={s.headerControls}>
+                <label className={s.switcherLabel} htmlFor="dashboard-sucursal-select">Sucursal</label>
                 <select
-                  aria-label="Seleccionar sucursal"
+                  id="dashboard-sucursal-select"
+                  aria-label="Sucursal activa"
                   className={`${s.selectControl} ${s.headerSelect}`}
                   value={sucursalFiltroAdmin}
                   onChange={(e) => setSucursalFiltroAdmin(e.target.value)}
@@ -598,12 +375,74 @@ export function Dashboard({ sesion, salir }: { sesion: Sesion; salir: () => void
                   <option value="">Todas las sucursales ({sucursalesAdmin.length})</option>
                   {sucursalesAdmin.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.nombre}
+                      {c.nombre}{c.activa ? '' : ' (inactiva)'}
                     </option>
                   ))}
                 </select>
               </div>
             )}
+          </div>
+
+          <div className={s.toolbar}>
+            <div className={s.viewTabs} role="group" aria-label="Vistas del dashboard">
+              <button
+                type="button"
+                aria-pressed={vista === 'resumen'}
+                className={`${s.viewTab} ${vista === 'resumen' ? s.viewTabActive : ''}`}
+                onClick={() => irVista('resumen')}
+              >
+                Resumen general
+              </button>
+              <button
+                type="button"
+                aria-pressed={vista === 'inventario'}
+                className={`${s.viewTab} ${vista === 'inventario' ? s.viewTabActive : ''}`}
+                onClick={() => irVista('inventario')}
+              >
+                Stock y reabastecimiento
+                <span className={`${s.navBadge} ${metricas.productosFaltantes > 0 ? s.navBadgeAlert : ''}`}>
+                  {metricas.productosFaltantes > 0 ? `${metricas.productosFaltantes} sin stock` : metricas.productosTotales}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={vista === 'pedidos'}
+                className={`${s.viewTab} ${vista === 'pedidos' ? s.viewTabActive : ''}`}
+                onClick={() => irVista('pedidos')}
+              >
+                Pedidos y envíos
+                <span className={s.navBadge}>{metricas.pedidosActivos}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={vista === 'explorar'}
+                className={`${s.viewTab} ${vista === 'explorar' ? s.viewTabActive : ''}`}
+                onClick={() => irVista('explorar')}
+              >
+                Buscar en sucursales
+                <span className={s.navBadge}>{sucursalesPublicas.length}</span>
+              </button>
+            </div>
+            <div className={s.toolbarActions}>
+              <input
+                type="search"
+                aria-label="Buscar producto, cliente o sucursal"
+                className={s.searchInput}
+                placeholder="Buscar producto, cliente o sucursal…"
+                value={busquedaGlobal}
+                onChange={(e) => setBusquedaGlobal(e.target.value)}
+              />
+              <button
+                type="button"
+                className={`${s.btn} ${s.btnPrimary}`}
+                onClick={() => {
+                  setFiltroStock('faltantes');
+                  irVista('inventario');
+                }}
+              >
+                + Reabastecer stock
+              </button>
+            </div>
           </div>
 
           {aviso && (
@@ -1365,7 +1204,6 @@ export function Dashboard({ sesion, salir }: { sesion: Sesion; salir: () => void
               )}
             </>
           )}
-        </div>
       </div>
     </div>
   );
