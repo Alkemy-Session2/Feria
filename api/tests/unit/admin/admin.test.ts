@@ -67,6 +67,7 @@ describe('AdminService', () => {
     let seq = 0;
     const repo: AdminRepository = {
       listarCooperativas: mock.fn(async () => [coopEjemplo]),
+      obtenerDashboard: mock.fn(async () => ({ cooperativas: [coopEjemplo], productos: [], pedidos: [] })),
       crearCooperativa: mock.fn(async () => ({ tipo: 'creada' as const, cooperativa: coopEjemplo })),
       editarCooperativa: mock.fn(async () => ({ tipo: 'actualizada' as const, cooperativa: coopEjemplo })),
       crearUsuarioCooperativa: mock.fn(async () => ({ tipo: 'creado' as const, usuario: usuarioEjemplo })),
