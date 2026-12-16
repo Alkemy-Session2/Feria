@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { esClaveAceptable } from '../../shared/security/claves.js';
+import { esTokenSesionValido } from '../../shared/security/tokenSesion.js';
 import { validar } from '../../shared/validation.js';
 
 /** Claves que, si llegan como desconocidas, se informan con su nombre (no contienen datos). */
@@ -72,10 +73,17 @@ const cambiarClaveSchema = z.strictObject({
     error: 'La nueva contraseña debe ser distinta de la actual.',
   });
 
+const restablecerClaveSchema = z.strictObject({
+  token: z.string({ error: 'Debe ser un enlace de restablecimiento válido.' })
+    .refine(esTokenSesionValido, { error: 'Debe ser un enlace de restablecimiento válido.' }),
+  claveNueva: claveSchema,
+}, { error: 'Debe ser un objeto JSON.' });
+
 export type InicioSesionDto = z.output<typeof inicioSesionSchema>;
 export type RegistroDto = z.output<typeof registroSchema>;
 export type ActualizarPerfilDto = z.output<typeof actualizarPerfilSchema>;
 export type CambiarClaveDto = z.output<typeof cambiarClaveSchema>;
+export type RestablecerClaveDto = z.output<typeof restablecerClaveSchema>;
 
 /** Valida el cuerpo de `POST /api/auth/sesion`. Los errores nunca repiten el correo ni la clave. */
 export function validarInicioSesion(cuerpo: unknown): InicioSesionDto {
@@ -95,4 +103,9 @@ export function validarActualizarPerfil(cuerpo: unknown): ActualizarPerfilDto {
 /** Valida el cuerpo de `PATCH /api/auth/clave`. Los errores nunca repiten las contraseñas. */
 export function validarCambiarClave(cuerpo: unknown): CambiarClaveDto {
   return validar(cambiarClaveSchema, cuerpo, NOMBRES_CONOCIDOS);
+}
+
+/** Valida el cuerpo de `POST /api/auth/clave/restablecer`. Los errores nunca repiten el token ni la clave. */
+export function validarRestablecerClave(cuerpo: unknown): RestablecerClaveDto {
+  return validar(restablecerClaveSchema, cuerpo, NOMBRES_CONOCIDOS);
 }

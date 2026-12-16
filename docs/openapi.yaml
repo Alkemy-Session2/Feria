@@ -75,7 +75,7 @@ tags:
   - name: productos
     description: Catálogo, cooperativas y gestión de productos.
   - name: admin
-    description: Administración global de cooperativas y alta de usuarios de cooperativa.
+    description: Administración global de cooperativas, alta de usuarios de cooperativa y enlaces de restablecimiento de contraseña.
 paths:
   /api/docs:
     get:
@@ -1719,6 +1719,95 @@ paths:
                 const: PATCH
         '421':
           $ref: '#/components/responses/HostNoPermitidoSesion'
+  /api/auth/clave/restablecer:
+    post:
+      tags: [autenticacion]
+      operationId: restablecerClave
+      summary: Fija una contraseña nueva con un enlace de restablecimiento generado por un administrador.
+      security: []
+      description: |
+        No requiere sesión: el token del enlace es la credencial. El token es de un solo uso y vence a
+        los 30 minutos; la base guarda solo su SHA-256. Un token inválido, vencido, ya usado, reemplazado
+        por otro más nuevo o de un usuario inactivo responde igual (`400 RESET_TOKEN_INVALID`), y en ese
+        caso no se deriva la contraseña. Si es válido, guarda la clave con scrypt, marca el enlace como
+        usado, cierra todas las sesiones del usuario y limpia su bloqueo por intentos fallidos. Comparte el
+        límite por origen de conexión de `POST /api/auth/sesion`. Todas las respuestas llevan
+        `Cache-Control: no-store`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestablecerClave'
+            examples:
+              ejemplo:
+                value:
+                  token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                  claveNueva: clave-nueva-de-ejemplo-ficticia
+      responses:
+        '204':
+          description: Contraseña restablecida.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+        '400':
+          description: |
+            Cuerpo inválido (`INVALID_JSON` o `VALIDATION_ERROR`, como `ErrorDeCuerpo`) o enlace inválido,
+            vencido o ya usado (`RESET_TOKEN_INVALID`).
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/responses/ErrorDeCuerpo/content/application~1json/schema'
+                  - allOf:
+                      - $ref: '#/components/schemas/ErrorSinDetalles'
+                      - properties:
+                          code:
+                            const: RESET_TOKEN_INVALID
+        '403':
+          $ref: '#/components/responses/OrigenNoPermitidoSesion'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrandeSesion'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitidoSesion'
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
+        '429':
+          $ref: '#/components/responses/DemasiadasSolicitudesSesion'
+        '500':
+          $ref: '#/components/responses/ErrorInternoSesion'
+        '503':
+          $ref: '#/components/responses/ServicioOcupado'
+    options:
+      tags: [autenticacion]
+      operationId: opcionesRestablecerClave
+      summary: Métodos admitidos por /api/auth/clave/restablecer.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: POST
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitidoSesion'
   /api/auth/registro:
     post:
       tags: [autenticacion]
@@ -1806,6 +1895,214 @@ paths:
                 const: POST
         '421':
           $ref: '#/components/responses/HostNoPermitidoSesion'
+  /api/admin/dashboard:
+    get:
+      tags: [admin]
+      operationId: adminObtenerDashboard
+      summary: Obtiene el resumen consolidado de sucursales, productos (en stock y faltantes) y pedidos.
+      security:
+        - cookieSesion: []
+      parameters:
+        - $ref: '#/components/parameters/CooperativaIdQuery'
+      responses:
+        '200':
+          description: Estado consolidado del tablero para todas las sucursales o la sucursal filtrada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaDashboardAdmin'
+        '400':
+          $ref: '#/components/responses/ErrorDeValidacion'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    head:
+      tags: [admin]
+      operationId: adminEncabezadosDashboard
+      summary: Igual que GET /api/admin/dashboard, sin cuerpo.
+      security:
+        - cookieSesion: []
+      parameters:
+        - $ref: '#/components/parameters/CooperativaIdQuery'
+      responses:
+        '200':
+          $ref: '#/components/responses/SinCuerpo'
+        '400':
+          $ref: '#/components/responses/SinCuerpo'
+        '401':
+          $ref: '#/components/responses/SinCuerpo'
+        '403':
+          $ref: '#/components/responses/SinCuerpo'
+        '421':
+          $ref: '#/components/responses/SinCuerpo'
+        '500':
+          $ref: '#/components/responses/SinCuerpo'
+    options:
+      tags: [admin]
+      operationId: adminOpcionesDashboard
+      summary: Métodos admitidos por /api/admin/dashboard.
+      responses:
+        '200':
+          $ref: '#/components/responses/OpcionesGetHead'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/admin/cooperativas/{cooperativaId}/productos/{id}:
+    patch:
+      tags: [admin]
+      operationId: adminEditarProductoCooperativa
+      summary: Reabastece o edita un producto de una sucursal con control de versión.
+      security:
+        - cookieSesion: []
+      parameters:
+        - name: cooperativaId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EdicionProducto'
+      responses:
+        '200':
+          description: Producto actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaProducto'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenOProhibido'
+        '404':
+          $ref: '#/components/responses/ProductoNoEncontrado'
+        '409':
+          $ref: '#/components/responses/ConflictoProducto'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '422':
+          $ref: '#/components/responses/CooperativaInactiva'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    options:
+      tags: [admin]
+      operationId: adminOpcionesProductoCooperativa
+      summary: Métodos admitidos por /api/admin/cooperativas/{cooperativaId}/productos/{id}.
+      parameters:
+        - name: cooperativaId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdSinValidar'
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: PATCH
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: PATCH
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/admin/cooperativas/{cooperativaId}/pedidos/{id}/estado:
+    patch:
+      tags: [admin]
+      operationId: adminCambiarEstadoPedidoCooperativa
+      summary: Actualiza el estado de un pedido de una sucursal.
+      security:
+        - cookieSesion: []
+      parameters:
+        - name: cooperativaId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioEstado'
+      responses:
+        '200':
+          description: Pedido actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaPedido'
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenOProhibido'
+        '404':
+          $ref: '#/components/responses/PedidoNoEncontrado'
+        '409':
+          $ref: '#/components/responses/TransicionNoPermitida'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    options:
+      tags: [admin]
+      operationId: adminOpcionesEstadoPedidoCooperativa
+      summary: Métodos admitidos por /api/admin/cooperativas/{cooperativaId}/pedidos/{id}/estado.
+      parameters:
+        - name: cooperativaId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdSinValidar'
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: PATCH
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: PATCH
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
   /api/admin/cooperativas:
     get:
       tags: [admin]
@@ -2014,6 +2311,75 @@ paths:
       tags: [admin]
       operationId: adminOpcionesUsuarios
       summary: Métodos admitidos por /api/admin/usuarios.
+      responses:
+        '200':
+          description: Métodos admitidos.
+          headers:
+            Allow:
+              schema:
+                type: string
+                const: POST
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: POST
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+  /api/admin/restablecimientos:
+    post:
+      tags: [admin]
+      operationId: adminGenerarRestablecimiento
+      summary: Genera un enlace de restablecimiento de contraseña para una cuenta de comprador o cooperativa.
+      security:
+        - cookieSesion: []
+      description: |
+        Solo rol `admin`. La cuenta debe estar activa y tener rol `comprador` o `cooperativa`; un correo
+        inexistente, inactivo o de otro administrador responde `404 USER_NOT_FOUND`. El token se devuelve
+        **una sola vez**, para que el administrador arme el enlace `#/restablecer?token=…` y se lo entregue
+        al usuario por un canal propio; la base guarda solo su SHA-256 y quién lo generó. Generar un enlace
+        nuevo invalida los anteriores sin usar de esa cuenta. Vence a los 30 minutos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerarRestablecimiento'
+            examples:
+              ejemplo:
+                value:
+                  correo: cliente@example.test
+      responses:
+        '201':
+          description: Enlace generado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaRestablecimiento'
+              example:
+                data:
+                  token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                  expiraEn: 2026-12-16T12:30:00.000Z
+        '400':
+          $ref: '#/components/responses/ErrorDeCuerpo'
+        '401':
+          $ref: '#/components/responses/AutenticacionRequerida'
+        '403':
+          $ref: '#/components/responses/OrigenOProhibido'
+        '404':
+          $ref: '#/components/responses/UsuarioNoEncontrado'
+        '413':
+          $ref: '#/components/responses/CuerpoDemasiadoGrande'
+        '415':
+          $ref: '#/components/responses/TipoDeContenidoNoAdmitido'
+        '421':
+          $ref: '#/components/responses/HostNoPermitido'
+        '500':
+          $ref: '#/components/responses/ErrorInterno'
+    options:
+      tags: [admin]
+      operationId: adminOpcionesRestablecimientos
+      summary: Métodos admitidos por /api/admin/restablecimientos.
       responses:
         '200':
           description: Métodos admitidos.
@@ -2813,6 +3179,8 @@ components:
         - EMAIL_ALREADY_EXISTS
         - COOPERATIVE_NOT_FOUND
         - COOPERATIVE_NAME_CONFLICT
+        - USER_NOT_FOUND
+        - RESET_TOKEN_INVALID
         - HOST_NOT_ALLOWED
         - ORIGIN_NOT_ALLOWED
         - COOPERATIVE_UNAVAILABLE
@@ -2934,6 +3302,113 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/UsuarioCooperativaAdmin'
+    ProductoDashboardAdmin:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - cooperativaId
+        - cooperativaNombre
+        - nombre
+        - descripcion
+        - rubro
+        - unidad
+        - imagenUrl
+        - precioCentavos
+        - descuentoPb
+        - stock
+        - activo
+        - version
+      properties:
+        id:
+          $ref: '#/components/schemas/ProductoPropio/properties/id'
+        cooperativaId:
+          $ref: '#/components/schemas/UuidRespuesta'
+        cooperativaNombre:
+          type: string
+        nombre:
+          $ref: '#/components/schemas/ProductoPropio/properties/nombre'
+        descripcion:
+          $ref: '#/components/schemas/ProductoPropio/properties/descripcion'
+        rubro:
+          $ref: '#/components/schemas/ProductoPropio/properties/rubro'
+        unidad:
+          $ref: '#/components/schemas/ProductoPropio/properties/unidad'
+        imagenUrl:
+          $ref: '#/components/schemas/ProductoPropio/properties/imagenUrl'
+        precioCentavos:
+          $ref: '#/components/schemas/ProductoPropio/properties/precioCentavos'
+        descuentoPb:
+          $ref: '#/components/schemas/ProductoPropio/properties/descuentoPb'
+        stock:
+          $ref: '#/components/schemas/ProductoPropio/properties/stock'
+        activo:
+          $ref: '#/components/schemas/ProductoPropio/properties/activo'
+        version:
+          $ref: '#/components/schemas/ProductoPropio/properties/version'
+    PedidoDashboardAdmin:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - cooperativaId
+        - cooperativaNombre
+        - estado
+        - medioPago
+        - estadoPago
+        - lineas
+        - totalCentavos
+        - moneda
+        - creadoEn
+        - actualizadoEn
+        - comprador
+      properties:
+        id:
+          $ref: '#/components/schemas/Pedido/properties/id'
+        cooperativaId:
+          $ref: '#/components/schemas/Pedido/properties/cooperativaId'
+        cooperativaNombre:
+          type: string
+        estado:
+          $ref: '#/components/schemas/Pedido/properties/estado'
+        medioPago:
+          $ref: '#/components/schemas/Pedido/properties/medioPago'
+        estadoPago:
+          $ref: '#/components/schemas/Pedido/properties/estadoPago'
+        lineas:
+          $ref: '#/components/schemas/Pedido/properties/lineas'
+        totalCentavos:
+          $ref: '#/components/schemas/Pedido/properties/totalCentavos'
+        moneda:
+          $ref: '#/components/schemas/Pedido/properties/moneda'
+        creadoEn:
+          $ref: '#/components/schemas/Pedido/properties/creadoEn'
+        actualizadoEn:
+          $ref: '#/components/schemas/Pedido/properties/actualizadoEn'
+        comprador:
+          $ref: '#/components/schemas/CrearPedido/properties/comprador'
+    RespuestaDashboardAdmin:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [cooperativas, productos, pedidos]
+          properties:
+            cooperativas:
+              type: array
+              items:
+                $ref: '#/components/schemas/CooperativaAdmin'
+            productos:
+              type: array
+              items:
+                $ref: '#/components/schemas/ProductoDashboardAdmin'
+            pedidos:
+              type: array
+              items:
+                $ref: '#/components/schemas/PedidoDashboardAdmin'
     RegistroComprador:
       type: object
       additionalProperties: false
@@ -2995,6 +3470,41 @@ components:
           $ref: '#/components/schemas/InicioSesion/properties/clave'
         claveNueva:
           $ref: '#/components/schemas/InicioSesion/properties/clave'
+    RestablecerClave:
+      type: object
+      additionalProperties: false
+      required: [token, claveNueva]
+      properties:
+        token:
+          $ref: '#/components/schemas/TokenRestablecimiento'
+        claveNueva:
+          $ref: '#/components/schemas/InicioSesion/properties/clave'
+    TokenRestablecimiento:
+      type: string
+      description: 32 bytes aleatorios en base64url canónico, sin relleno. Nunca se repite en los errores.
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    GenerarRestablecimiento:
+      type: object
+      additionalProperties: false
+      required: [correo]
+      properties:
+        correo:
+          $ref: '#/components/schemas/InicioSesion/properties/correo'
+    RespuestaRestablecimiento:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [token, expiraEn]
+          properties:
+            token:
+              $ref: '#/components/schemas/TokenRestablecimiento'
+            expiraEn:
+              type: string
+              format: date-time
     RespuestaSesion:
       type: object
       additionalProperties: false
@@ -3560,6 +4070,19 @@ components:
           example:
             code: FORBIDDEN
             message: Esta operación requiere una cuenta de cooperativa.
+    UsuarioNoEncontrado:
+      description: '`USER_NOT_FOUND`: no hay una cuenta activa de comprador o cooperativa con ese correo.'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorSinDetalles'
+              - properties:
+                  code:
+                    const: USER_NOT_FOUND
+          example:
+            code: USER_NOT_FOUND
+            message: No existe una cuenta activa de comprador o cooperativa con ese correo.
     CorreoYaRegistrado:
       description: '`EMAIL_ALREADY_EXISTS`: el correo ya se encuentra registrado.'
       headers:

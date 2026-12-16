@@ -25,9 +25,11 @@ export function dependenciasAuthSinUso(): {
   return {
     adminRepository: {
       listarCooperativas: sinUso,
+      obtenerDashboard: sinUso,
       crearCooperativa: sinUso,
       editarCooperativa: sinUso,
       crearUsuarioCooperativa: sinUso,
+      crearRestablecimiento: sinUso,
     },
     authRepository: {
       buscarUsuarioPorCorreo: sinUso,
@@ -40,6 +42,8 @@ export function dependenciasAuthSinUso(): {
       buscarClaveHashPorId: sinUso,
       actualizarClave: sinUso,
       eliminarSesion: sinUso,
+      restablecimientoVigente: sinUso,
+      restablecerClave: sinUso,
     },
     servicioClaves: { hashear: sinUso, verificar: sinUso, verificarSinUsuario: sinUso },
     servicioImagenes: { subirImagenCooperativa: sinUso },

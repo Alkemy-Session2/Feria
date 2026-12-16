@@ -3,7 +3,7 @@ import { leerTokenDeSesion } from '../../shared/security/cookieSesion.js';
 import { hashTokenSesion } from '../../shared/security/tokenSesion.js';
 import { cookieDeSesion, cookieVencida, nombreCookieSesion } from './auth.cookie.js';
 import { sesionARespuesta } from './auth.model.js';
-import { validarActualizarPerfil, validarCambiarClave, validarInicioSesion, validarRegistro } from './auth.schemas.js';
+import { validarActualizarPerfil, validarCambiarClave, validarRestablecerClave, validarInicioSesion, validarRegistro } from './auth.schemas.js';
 import type { AuthService } from './auth.service.js';
 import { obtenerSesion } from './sesion.middleware.js';
 
@@ -15,6 +15,8 @@ export const RUTA_REGISTRO = '/api/auth/registro';
 export const RUTA_PERFIL = '/api/auth/perfil';
 /** Recurso de cambio de contraseña del usuario autenticado. */
 export const RUTA_CLAVE = '/api/auth/clave';
+/** Restablecimiento de contraseña con un enlace generado por un administrador (sin sesión). */
+export const RUTA_RESTABLECER_CLAVE = '/api/auth/clave/restablecer';
 
 export interface AuthController {
   iniciar(req: Request, res: Response): Promise<void>;
@@ -22,6 +24,7 @@ export interface AuthController {
   consultar(req: Request, res: Response): void;
   actualizarPerfil(req: Request, res: Response): Promise<void>;
   cambiarClave(req: Request, res: Response): Promise<void>;
+  restablecerClave(req: Request, res: Response): Promise<void>;
   cerrar(req: Request, res: Response): Promise<void>;
 }
 
@@ -66,6 +69,11 @@ export function createAuthController(service: AuthService, sesionCookieSegura: b
     async cambiarClave(req, res) {
       const dto = validarCambiarClave(req.body);
       await service.cambiarClave(obtenerSesion(res), dto);
+      res.status(204).end();
+    },
+
+    async restablecerClave(req, res) {
+      await service.restablecerClave(validarRestablecerClave(req.body));
       res.status(204).end();
     },
 

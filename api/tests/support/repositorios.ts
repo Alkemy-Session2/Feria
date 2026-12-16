@@ -14,9 +14,11 @@ export const gestionSinUso = {
 
 export const adminSinUso = {
   listarCooperativas: sinUso,
+  obtenerDashboard: sinUso,
   crearCooperativa: sinUso,
   editarCooperativa: sinUso,
   crearUsuarioCooperativa: sinUso,
+  crearRestablecimiento: sinUso,
 };
 
 export const pedidosSinUso = {

@@ -5,6 +5,7 @@ import {
   validarCambiarClave,
   validarInicioSesion,
   validarRegistro,
+  validarRestablecerClave,
 } from '../../../src/modules/auth/auth.schemas.js';
 import { AppError } from '../../../src/shared/errors/AppError.js';
 
@@ -129,5 +130,27 @@ describe('validarActualizarPerfil y validarCambiarClave', () => {
       () => validarCambiarClave({ claveActual: 'corta', claveNueva: nueva }),
       { code: 'VALIDATION_ERROR' },
     );
+  });
+});
+
+describe('validarRestablecerClave', () => {
+  const TOKEN = 'A'.repeat(43);
+  const nueva = 'otra-clave-de-prueba-ficticia';
+
+  test('acepta un token canónico de 32 bytes y una clave válida', () => {
+    assert.deepEqual(validarRestablecerClave({ token: TOKEN, claveNueva: nueva }), { token: TOKEN, claveNueva: nueva });
+  });
+
+  test('rechaza tokens con otro formato, claves fuera de la política y campos extra sin repetir los valores', () => {
+    for (const token of ['corto', 'A'.repeat(44), `${'A'.repeat(42)}B`, `${'A'.repeat(42)}+`, 42]) {
+      assert.throws(() => validarRestablecerClave({ token, claveNueva: nueva }), (e: unknown) => {
+        assert.ok(e instanceof AppError && e.code === 'VALIDATION_ERROR');
+        assert.equal(e.details?.[0]?.field, 'token');
+        assert.ok(!JSON.stringify(e.details).includes(String(token)));
+        return true;
+      });
+    }
+    assert.throws(() => validarRestablecerClave({ token: TOKEN, claveNueva: 'corta' }), { code: 'VALIDATION_ERROR' });
+    assert.throws(() => validarRestablecerClave({ token: TOKEN, claveNueva: nueva, correo: 'a@b.cd' }), { code: 'VALIDATION_ERROR' });
   });
 });

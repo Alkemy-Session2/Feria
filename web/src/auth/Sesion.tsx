@@ -24,6 +24,7 @@ export function Login({ entrar }: { entrar: (s: Sesion) => void }) {
     </div>
     <label>Correo electrónico<input required type="email" name="correo" autoComplete="username" maxLength={254}/></label>
     <label>Contraseña<input required type="password" name="clave" autoComplete="current-password"/></label>
+    <a href="#/recuperar">¿Olvidaste tu contraseña?</a>
     {alerta}
     <button disabled={ocupado}>{ocupado ? 'Ingresando…' : 'Ingresar'}</button>
     <p className="pieAcceso">¿No tenés cuenta? <a href="#/registro">Registrarse</a></p>
