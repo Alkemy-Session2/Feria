@@ -7,6 +7,7 @@ import { Registro } from './auth/Registro';
 import { Login, Salir } from './auth/Sesion';
 import { agregar, clave, recuperar, type Item } from './carrito/carrito';
 import { Carrito } from './carrito/VistaCarrito';
+import { Dashboard } from './dashboard/Dashboard';
 import { Catalogo } from './productos/Catalogo';
 import { DetalleProducto } from './productos/DetalleProducto';
 import { LogoCooperativa } from './productos/ImagenProducto';
@@ -37,6 +38,7 @@ function Panel({
   return <>
     <nav className="panel caja" aria-label="Panel">
       <a href="#/panel" aria-current={panelInicio ? 'page' : undefined}><LogoCooperativa nombre={cooperativa.nombre} logoUrl={cooperativa.logoUrl}/>{cooperativa.nombre}</a>
+      <a href="#/dashboard">Dashboard</a>
       <a href="#/panel/productos" aria-current={panelProductos ? 'page' : undefined}>Productos</a>
       <a href="#/panel/pedidos" aria-current={panelPedidos ? 'page' : undefined}>Pedidos</a>
       <Salir salir={salir}/>
@@ -70,6 +72,7 @@ export function App() {
   const privadaAdmin = ruta.startsWith('/admin');
   const privadaPerfil = ruta === '/perfil';
   const privadaMisPedidos = ruta === '/mis-pedidos' || ruta.startsWith('/mis-pedidos/');
+  const privadaDashboard = ruta.startsWith('/dashboard');
   const rutaAcceso = ruta === '/ingresar' || ruta === '/registro';
   useEffect(() => {
     function navegar() {
@@ -81,7 +84,9 @@ export function App() {
   }, []);
   useEffect(() => {
     if (sesion === undefined) return;
-    if (privadaPanel && sesion?.usuario.rol !== 'cooperativa') {
+    if (privadaDashboard && sesion?.usuario.rol === 'comprador') {
+      location.replace('#/');
+    } else if (privadaPanel && sesion?.usuario.rol !== 'cooperativa') {
       location.replace(sesion?.usuario.rol === 'admin' ? '#/admin' : sesion ? '#/' : '#/ingresar');
     } else if (privadaAdmin && sesion?.usuario.rol !== 'admin') {
       location.replace(sesion?.usuario.rol === 'cooperativa' ? '#/panel' : sesion ? '#/' : '#/ingresar');
@@ -94,7 +99,7 @@ export function App() {
           : items.length > 0 ? '#/carrito' : '#/',
       );
     }
-  }, [privadaPanel, privadaAdmin, privadaPerfil, privadaMisPedidos, rutaAcceso, sesion, items.length]);
+  }, [privadaPanel, privadaAdmin, privadaPerfil, privadaMisPedidos, privadaDashboard, rutaAcceso, sesion, items.length]);
   function cambiarItems(nuevos: Item[]) {
     guardar(nuevos);
     try {
@@ -104,6 +109,13 @@ export function App() {
   }
   // Mantener montado el formulario si se navega durante el POST.
   const visible = enviando ? '/carrito' : ruta;
+  if (
+    visible.startsWith('/dashboard')
+    && sesion
+    && (sesion.usuario.rol === 'admin' || sesion.usuario.rol === 'cooperativa')
+  ) {
+    return <Dashboard key={sesion.usuario.id} sesion={sesion} salir={() => cambiar(null, '/ingresar')}/>;
+  }
   function pagina() {
     if (visible === '/carrito') return <Carrito items={items} sesion={sesion} cambiar={cambiarItems} bloquear={bloquear} confirmar={(p, redirigiendo) => {
       recibir(p);
@@ -112,7 +124,7 @@ export function App() {
         location.hash = '/confirmacion/' + p.id;
       }
     }}/>;
-    if (privadaPanel || privadaAdmin || privadaPerfil || privadaMisPedidos || rutaAcceso) {
+    if (privadaPanel || privadaAdmin || privadaPerfil || privadaMisPedidos || privadaDashboard || rutaAcceso) {
       if (sesion === undefined) return error ? <button onClick={reintentar}>Reintentar conexión</button> : <p>Verificando sesión…</p>;
       if (!sesion) return ruta === '/registro' ? <Registro entrar={s => cambiar(s)}/> : <Login entrar={s => cambiar(s)}/>;
       if (privadaPerfil) return <Perfil key={sesion.usuario.id} sesion={sesion} onActualizada={actualizarSesion}/>;
@@ -176,6 +188,11 @@ export function App() {
               <Icono tipo="pedidos"/>Mis pedidos
             </a>
           )}
+          {(sesion?.usuario.rol === 'cooperativa' || sesion?.usuario.rol === 'admin') && (
+            <a href="#/dashboard" className="navLink" aria-current={privadaDashboard ? 'page' : undefined}>
+              <Icono tipo="caja"/>Dashboard
+            </a>
+          )}
           {sesion?.usuario.rol === 'cooperativa' && (
             <a href="#/panel" className="navLink" aria-current={privadaPanel ? 'page' : undefined}>
               <Icono tipo="caja"/>Mi panel
@@ -226,7 +243,7 @@ export function App() {
     </header>
     <main key={visible}>
       {sinGuardar && <p role="alert">No se pudo guardar el carrito en este navegador.</p>}
-      {error && (privadaPanel || privadaAdmin || privadaPerfil || privadaMisPedidos || rutaAcceso) && <p role="alert">{error}</p>}
+      {error && (privadaPanel || privadaAdmin || privadaPerfil || privadaMisPedidos || privadaDashboard || rutaAcceso) && <p role="alert">{error}</p>}
       {pagina()}
     </main>
     <footer>
