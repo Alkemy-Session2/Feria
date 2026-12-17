@@ -6,6 +6,8 @@ El formato se basa en [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
 ### Changed
 
 - El dashboard (`#/dashboard`) usa el mismo estilo que el resto de la web: se muestra con el encabezado y el pie comunes, reemplaza la barra lateral por la barra de navegación y pestañas de vistas, y adopta la paleta de la aplicación. Se quita el selector de tema oscuro y claro.
@@ -110,6 +112,7 @@ Primera versión de desarrollo. Resume todo el historial del proyecto, porque no
 - El servidor escucha solo en `127.0.0.1`. La API no tiene autenticación ni autorización: no debe exponerse fuera del entorno local.
 - Los datos del comprador se guardan, pero no se devuelven ni se registran. Los errores no exponen mensajes internos, valores recibidos, la cadena de conexión ni errores de PostgreSQL.
 
-[Unreleased]: https://github.com/Alkemy-Session2/Feria/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Alkemy-Session2/Feria/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Alkemy-Session2/Feria/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Alkemy-Session2/Feria/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Alkemy-Session2/Feria/releases/tag/v0.1.0
